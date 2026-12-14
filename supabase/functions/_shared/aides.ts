@@ -409,3 +409,40 @@ export function trouverMedia(liste: MediaSource[], urlPost: string): MediaSource
 export function nomCompte(compte: string): string {
   return compte.trim().replace(/^@/, "").replace(/\/+$/, "").split("/").pop() ?? "";
 }
+
+// ---------- Réécrire la légende d'un post (bouton « Réécrire » de l'écran Post) ----------
+
+export const CONSIGNES_LEGENDE = {
+  plus_court: "Rends-la plus courte : une seule phrase percutante.",
+  plus_drole: "Rends-la plus drôle et complice, avec une pointe d'humour.",
+  question: "Termine par une question qui donne envie de répondre en commentaire.",
+  plus_pro: "Rends-la plus sobre et professionnelle, sans perdre la chaleur.",
+} as const;
+export type ConsigneLegende = keyof typeof CONSIGNES_LEGENDE;
+
+export const SCHEMA_LEGENDE = {
+  type: "object",
+  properties: { legende: { type: "string" }, hashtags: { type: "array", items: { type: "string" } } },
+  required: ["legende", "hashtags"],
+};
+
+export function construirePromptLegende(
+  marque: Contexte["marque"], titreIdee: string, actuelle: string, consigne: ConsigneLegende,
+): string {
+  return [
+    "Tu écris des légendes Instagram pour des petites marques. Réécris la légende ci-dessous.",
+    `- Marque : ${v(marque.nom_marque)} (${v(marque.activite)}), cible : ${v(marque.cible)}, ton : ${v(marque.ton)}`,
+    `- Le post : ${titreIdee}`,
+    `- Légende actuelle : ${actuelle || "(vide)"}`,
+    `- Consigne : ${CONSIGNES_LEGENDE[consigne]}`,
+    "Règles : en français, au tutoiement ou au vouvoiement selon la légende actuelle, 2 phrases maximum, 1 ou 2 emojis maximum, pas de hashtag dans la légende.",
+    "« hashtags » : 5 hashtags pertinents pour ce post et cette marque, en minuscules, avec le #.",
+  ].join("\n");
+}
+
+export function normaliserLegende(brut: unknown): { legende: string; hashtags: string[] } {
+  const o = (brut ?? {}) as Record<string, unknown>;
+  const legende = texte(o.legende).replace(/\s#[\p{L}\p{N}_]+/gu, "").trim();
+  if (!legende) throw new ReponseInvalide("Gemini n'a pas renvoyé de légende.");
+  return { legende, hashtags: hashtags(o.hashtags) };
+}

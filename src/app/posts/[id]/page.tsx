@@ -13,7 +13,7 @@ import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { LecteurReel, type SegmentReel } from "@/components/post/LecteurReel";
 import { supabase, type Idee } from "@/lib/supabase";
-import { lireAide } from "@/lib/aides";
+import { lireAide, reecrireLegende } from "@/lib/aides";
 import { lireMedias, type Media, type Post } from "@/lib/posts";
 
 export default function PagePost() {
@@ -50,6 +50,7 @@ function PostEcran() {
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [modifier, setModifier] = useState(false);
+  const [reecriture, setReecriture] = useState<string | null>(null); // consigne en cours
 
   useEffect(() => {
     const sb = supabase();
@@ -89,6 +90,17 @@ function PostEcran() {
     const t = nouveauTag.trim().replace(/^#?/, "#").replace(/\s+/g, "").toLowerCase();
     if (t.length > 1 && !tags.includes(t) && tags.length < 5) setTags([...tags, t]);
     setNouveauTag("");
+  }
+
+  async function reecrire(consigne: string) {
+    if (!idee) return;
+    setReecriture(consigne); setErreur(null);
+    try {
+      const r = await reecrireLegende(supabase(), idee.id, consigne, legende);
+      setLegende(r.legende);
+      if (r.hashtags.length) setTags(r.hashtags.slice(0, 5));
+    } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+    finally { setReecriture(null); }
   }
 
   async function programmer() {
@@ -149,9 +161,20 @@ function PostEcran() {
 
       <label className="flex flex-col gap-1.5">
         <span className="flex justify-between text-[15px] font-extrabold">Ta légende <span className="text-[13px] font-semibold text-muted">proposée, à ta façon</span></span>
-        <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4}
-          className="champ !min-h-28 resize-y py-3 leading-snug" />
+        <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4} disabled={reecriture !== null}
+          className={`champ !min-h-28 resize-y py-3 leading-snug ${reecriture ? "animate-pulse" : ""}`} />
       </label>
+      <div className="-mt-2 flex flex-col gap-1.5">
+        <span className="text-xs font-extrabold text-muted">✦ Réécrire avec l&apos;IA</span>
+        <div className="flex flex-wrap gap-1.5">
+          {[["plus_court", "Plus court"], ["plus_drole", "Plus drôle"], ["question", "Avec une question"], ["plus_pro", "Plus pro"]].map(([c, l]) => (
+            <button key={c} disabled={reecriture !== null} onClick={() => reecrire(c)}
+              className={`chip chip-o !min-h-9 !px-3 !text-[13px] ${reecriture === c ? "!border-lagoon !text-lagoon" : ""}`}>
+              {reecriture === c ? "…" : l}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="flex flex-col gap-1.5">
         <span className="flex justify-between text-[15px] font-extrabold">Tes hashtags <span className="text-[13px] font-semibold text-muted">{tags.length} sur 5</span></span>

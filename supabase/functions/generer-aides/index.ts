@@ -2,6 +2,8 @@
 // Écrit le storyboard (idée vidéo) ou la composition (idée photo) d'une idée gardée, avec Gemini.
 //
 // Appel : POST /functions/v1/generer-aides   corps : { "idee_id": "<uuid>", "forcer": false }
+// Réécrire une légende : corps : { "idee_id": "<uuid>", "action": "legende", "consigne": "plus_court", "legende": "..." }
+//   -> { legende, hashtags } (rien n'est enregistré : l'app enregistre quand Léa programme)
 //   - depuis l'app, avec le jeton de la créatrice connectée (elle ne peut viser que ses idées)
 //   - depuis Make, avec la clé service_role
 //
@@ -20,6 +22,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, SCHEMA_COMPOSITION, SCHEMA_STORYBOARD, trouverMedia, type Contexte, type MediaSource,
+  CONSIGNES_LEGENDE, construirePromptLegende, normaliserLegende, SCHEMA_LEGENDE, type ConsigneLegende,
 } from "../_shared/aides.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -164,7 +167,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!GEMINI_API_KEY) return repondre(500, { erreur: "Le secret GEMINI_API_KEY n'est pas défini." });
 
-  let corps: { idee_id?: string; forcer?: boolean };
+  let corps: { idee_id?: string; forcer?: boolean; action?: string; consigne?: string; legende?: string };
   try { corps = await req.json(); } catch { return repondre(400, { erreur: "Corps JSON attendu : { idee_id }." }); }
   if (!corps.idee_id) return repondre(400, { erreur: "idee_id manquant." });
 
@@ -183,6 +186,22 @@ Deno.serve(async (req) => {
   const { data: idee, error: eIdee } = await admin.from("idee").select("*").eq("id", corps.idee_id).maybeSingle();
   if (eIdee || !idee) return repondre(404, { erreur: "Idée introuvable." });
   if (creatriceAppelante && idee.creatrice_id !== creatriceAppelante) return repondre(404, { erreur: "Idée introuvable." });
+
+  // Mode « réécrire la légende » : rapide, sans média, rien d'enregistré
+  if (corps.action === "legende") {
+    const consigne = (corps.consigne && corps.consigne in CONSIGNES_LEGENDE ? corps.consigne : "plus_court") as ConsigneLegende;
+    const { data: cr } = await admin.from("creatrice").select("nom_marque, activite, cible, ton").eq("id", idee.creatrice_id).maybeSingle();
+    const marque = { nom_marque: cr?.nom_marque ?? null, activite: cr?.activite ?? null, cible: cr?.cible ?? null, ton: cr?.ton ?? null, niche: null, territoire_marque: null };
+    try {
+      const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE);
+      return repondre(200, normaliserLegende(lireJson(brut)));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (e instanceof GeminiSature) return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });
+      return repondre(502, { erreur: message });
+    }
+  }
+
   if (idee.statut !== "gardee" && !corps.forcer) return repondre(409, { erreur: "Garde l'idée avant de générer ses aides." });
 
   const video = estVideo(idee.format);

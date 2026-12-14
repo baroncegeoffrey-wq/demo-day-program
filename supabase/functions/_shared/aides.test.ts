@@ -1,6 +1,7 @@
 // Tests de la logique des aides : node --experimental-strip-types supabase/functions/_shared/aides.test.ts
 import assert from "node:assert/strict";
 import {
+  normaliserLegende, construirePromptLegende,
   codeCourt, construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, trouverMedia, type Contexte,
 } from "./aides.ts";
@@ -123,4 +124,14 @@ console.log(`\n${ok} tests OK`);
   assert.equal(sb.plans[0].titre_court, "Montre la tenue A");
   assert.equal(sb.plans[0].figures.length, 2);
   console.log("ok  rôles, titres courts et concept");
+}
+
+// --- Légende réécrite ---
+{
+  const r = normaliserLegende({ legende: "Le duel de l'échauffement : tu votes pour qui ? #sport", hashtags: ["SportEnCouple", "#tenues", "x y"] });
+  assert.equal(r.legende, "Le duel de l'échauffement : tu votes pour qui ?");
+  assert.ok(r.hashtags.every((h) => h.startsWith("#")));
+  const p = construirePromptLegende({ nom_marque: "Magwear", activite: "Tenues", cible: "Couples", ton: "Complice", niche: null, territoire_marque: null }, "Lui vs elle", "Ancienne", "question");
+  assert.ok(p.includes("question qui donne envie"));
+  console.log("ok  légende réécrite");
 }

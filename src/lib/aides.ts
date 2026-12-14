@@ -42,3 +42,21 @@ export async function genererAide(supabase: SupabaseClient, ideeId: string, forc
   if (data?.erreur) throw new Error(data.erreur);
   return data.aide as Aide;
 }
+
+// Réécrit la légende d'un post avec Gemini (bouton « Réécrire » de l'écran Post). Rien n'est enregistré :
+// l'app enregistre quand Léa programme. Consignes : plus_court, plus_drole, question, plus_pro.
+export async function reecrireLegende(
+  supabase: SupabaseClient, ideeId: string, consigne: string, legende: string,
+): Promise<{ legende: string; hashtags: string[] }> {
+  const { data, error } = await supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "legende", consigne, legende } });
+  if (error) {
+    const reponse = (error as { context?: unknown }).context;
+    if (reponse instanceof Response) {
+      const corps = await reponse.json().catch(() => null);
+      if (corps?.erreur) throw new Error(corps.erreur);
+    }
+    throw new Error(error.message);
+  }
+  if (!data?.legende) throw new Error("Gemini n'a pas proposé de légende. Réessaie.");
+  return data;
+}
