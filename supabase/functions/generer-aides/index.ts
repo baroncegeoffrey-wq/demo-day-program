@@ -23,6 +23,16 @@ import {
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+// Les clés « serveur » acceptées : l'ancienne service_role et les nouvelles clés secrètes de Supabase
+function clesServeur(): string[] {
+  const cles = [SERVICE_ROLE];
+  try {
+    const nouvelles = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    for (const v of Object.values(nouvelles)) if (typeof v === "string") cles.push(v);
+  } catch { /* pas de nouvelles clés */ }
+  return cles.filter(Boolean);
+}
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash";
 const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
@@ -129,7 +139,7 @@ Deno.serve(async (req) => {
   // Qui appelle ?
   const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   let creatriceAppelante: string | null = null;
-  if (jeton !== SERVICE_ROLE) {
+  if (!clesServeur().includes(jeton)) {
     const { data, error } = await admin.auth.getUser(jeton);
     if (error || !data?.user) return repondre(401, { erreur: "Connecte-toi pour générer les aides." });
     creatriceAppelante = data.user.id;

@@ -150,12 +150,17 @@ Le moment où on appelle `genererAide` : juste après le swipe à droite (en arr
 | `INSTAGRAM_USER_ID` | non | L'id Instagram du compte magwear |
 | `META_GRAPH_VERSION` | non | Par défaut `v25.0` |
 
-3. Déployer depuis un terminal, à la racine du dépôt :
+Le nom du secret doit être **exactement** celui du tableau (`GEMINI_API_KEY`), sinon la fonction ne le trouve pas.
 
-```bash
-npx supabase login
-npx supabase functions deploy generer-aides --project-ref mawttztpdzwjpropkvnl
-```
+3. Déployer, au choix :
+   - **Depuis un terminal**, à la racine du dépôt :
+     ```bash
+     npx supabase login
+     npx supabase functions deploy generer-aides --project-ref mawttztpdzwjpropkvnl
+     ```
+   - **Depuis le tableau de bord Supabase** (c'est ce qui a été fait le 14/12) : lancer `python3 scripts/fichier-unique.py`, qui écrit `dist/generer-aides.ts` (tout le code en un seul fichier), puis le coller dans *Edge Functions > generer-aides > Code* et cliquer sur *Deploy*.
+
+4. Tester : la fonction refuse les appels sans jeton valide (réponse 401 « Connecte-toi... »). Il faut soit être connecté dans l'app (cas normal), soit ajouter l'en-tête `Authorization: Bearer <clé secrète>` dans l'outil *Test* de Supabase (clé dans *Project Settings > API Keys*). Corps de test : `{ "idee_id": "<id>", "forcer": true }`.
 
 ## Les limites à connaître
 
