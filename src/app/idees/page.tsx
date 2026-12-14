@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Protege, Chargement } from "@/components/Protege";
 import { supabase, type Idee } from "@/lib/supabase";
 import { genererAide } from "@/lib/aides";
+import { ReelSource } from "@/components/aides/ReelSource";
 
 // 420 → "420", 4 100 → "4,1 k", 88 000 → "88 k", 4 004 964 → "4 M"
 const nombre = (n: number | null) => {
@@ -79,13 +80,16 @@ function Idees() {
                 <span>{carte.compte_source} · {carte.format}</span>
                 <span>{idees.length} à voir</span>
               </div>
+              {/* Le vrai post, avec le lecteur officiel d'Instagram (key : on le recharge à chaque carte) */}
+              <div className="overflow-hidden rounded-2xl bg-black/5 dark:bg-white/5">
+                <ReelSource key={carte.id} url={carte.url_post} />
+              </div>
               <h2 className="text-2xl font-semibold leading-tight">{carte.titre}</h2>
               <p className="opacity-80">{carte.pourquoi_proposee}</p>
-              <div className="mt-auto flex gap-4 text-sm opacity-70">
+              <div className="flex gap-4 text-sm opacity-70">
                 <span>{nombre(carte.nb_vues)} vues</span><span>{nombre(carte.nb_jaime)} j&apos;aime</span>
                 {carte.ambiance && <span>{carte.ambiance}</span>}
               </div>
-              <a className="text-sm underline opacity-70" href={carte.url_post} target="_blank" rel="noreferrer">Voir le post source</a>
             </article>
             <nav className="sticky bottom-4 grid grid-cols-2 gap-3">
               <button onClick={() => swiper(carte, "ecartee")} className="h-14 rounded-2xl border border-black/20 text-base dark:border-white/25">Écarter</button>
