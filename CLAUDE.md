@@ -11,7 +11,7 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 
 ## La stack
 
-- **Front** : Next.js, déployé sur Vercel (relié à ce dépôt GitHub).
+- **Front** : Next.js 16 (App Router, TypeScript, Tailwind), déployé sur Vercel. **Lire `AGENTS.md`** : Next 16 a changé beaucoup de choses, la doc à jour est dans `node_modules/next/dist/docs/`. `cacheComponents` est volontairement désactivé. Les pages sont des composants client (`"use client"`) qui lisent Supabase avec `supabase()` (`src/lib/supabase.ts`) et sont entourées de `<Protege>` quand il faut être connecté.
 - **Base, comptes, fichiers** : Supabase, projet hébergé dans l'org « magwear » (région eu-west-3).
 - **Données Instagram** : API Meta (Instagram API with Facebook Login). Business Discovery pour lire les comptes pro de la niche. Appelée côté serveur uniquement.
 - **Automatisations** : Make, qui appelle l'API Meta et écrit dans Supabase avec la clé `service_role`.
@@ -31,6 +31,12 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 3. **On ne modifie jamais une migration déjà appliquée.** On ajoute un nouveau fichier `supabase/migrations/AAAAMMJJHHMMSS_description.sql` (date et heure, format Supabase).
 4. **Chaque changement de la base met à jour la doc** : la fiche de la table dans `docs/base-de-donnees/` et le schéma de `00_vue-ensemble.md`.
 5. **Un commit par étape qui marche**, une branche par nouveauté.
+
+## Le front
+
+- Mobile d'abord (`max-w-md`), boutons d'action importants **en bas, sous le pouce**.
+- Avant de pousser : `npm run lint` et `npm run build` doivent passer.
+- Variables d'environnement côté navigateur : seulement `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
 ## Conventions de nommage
 

@@ -61,13 +61,45 @@ demo-day-program/
 │       ├── ...
 │       └── 07_statistique.md
 ├── src/
+│   ├── app/                 ← les pages (une page = un dossier, voir « Les écrans déjà là »)
 │   ├── components/aides/    ← les écrans « Comment filmer » et « Comment photographier »
-│   └── lib/aides.ts         ← lire ou générer une aide depuis l'app
+│   └── lib/                 ← le client Supabase (supabase.ts) et les aides (aides.ts)
 └── supabase/
     ├── functions/           ← les fonctions serveur (generer-aides)
     ├── migrations/          ← le code SQL qui crée la base, dans l'ordre
     └── seed/                ← les données de démo
 ```
+
+## Lancer l'app sur ton ordi
+
+Il faut Node.js 20 ou plus.
+
+```bash
+git clone https://github.com/baroncegeoffrey-wq/demo-day-program
+cd demo-day-program
+npm install
+cp .env.example .env.local      # puis remplis NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY
+npm run dev                      # l'app tourne sur http://localhost:3000
+```
+
+Les deux valeurs se trouvent dans Supabase : *Project Settings > API*. Pour tester, connecte-toi avec le compte de démo magwear.
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `npm run dev` | Lance l'app en local, avec rechargement automatique |
+| `npm run build` | Vérifie que tout compile, comme sur Vercel |
+| `npm run lint` | Vérifie le style du code |
+| `npm test` | Lance les tests des aides de création |
+
+## Les écrans déjà là
+
+| Adresse | Écran |
+|---|---|
+| `/connexion` | Connexion et inscription (le prénom part au trigger qui crée la créatrice) |
+| `/idees` | Les idées à swiper (Garder / Écarter en bas) et l'onglet des idées gardées |
+| `/idees/[id]` | L'aide d'une idée gardée : « Comment filmer » ou « Comment photographier » |
+
+À faire : onboarding (profil), calendrier, création du post, stats.
 
 ## Par où commencer si tu découvres le projet
 
@@ -86,7 +118,8 @@ demo-day-program/
 | Documentation (ce dépôt) | ✅ À jour avec la base |
 | Espace de stockage des photos et vidéos (bucket `medias`) | ✅ Créé le 14/12/2026 |
 | Données de démo (compte magwear, tenues de sport pour couples) | ✅ Chargées le 14/12/2026 |
-| Front (les écrans de l'app) | ⬜ À faire |
+| Front Next.js : connexion, idées, aides de création | ✅ Squelette en place le 14/12/2026 |
+| Front : onboarding, calendrier, création du post, stats | ⬜ À faire |
 | Connexion API Meta (Business Discovery) | 🟡 Connexion réussie le 14/12, branchement dans Make à faire |
 | Aides de création avec Gemini (storyboard, composition) | 🟡 Code prêt et testé, à déployer avec la clé Gemini ([doc](docs/aides-creation.md)) |
 | Publication sur Instagram | ⬜ À faire |
