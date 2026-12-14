@@ -10,6 +10,9 @@
     "test": "node --experimental-strip-types supabase/functions/_shared/aides.test.ts && node --experimental-strip-types supabase/functions/_shared/idees.test.ts && node --experimental-strip-types supabase/functions/_shared/publication.test.ts"
   },
   "dependencies": {
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@fontsource/outfit": "^5.3.1",
+    "@remotion/fonts": "^4.0.550",
     "@remotion/google-fonts": "^4.0.550",
     "@remotion/media": "^4.0.550",
     "@remotion/player": "^4.0.550",
@@ -22,6 +25,8 @@
     "remotion": "^4.0.550"
   },
   "devDependencies": {
+    "@remotion/bundler": "^4.0.550",
+    "@remotion/renderer": "^4.0.550",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
