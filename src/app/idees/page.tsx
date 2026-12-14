@@ -1,122 +1,95 @@
 "use client";
-// Les idées : une carte à la fois, à garder ou écarter (boutons en bas, sous le pouce).
-// Garder une idée lance en arrière-plan la génération de son storyboard ou de sa composition.
+// E2 Idées : les idées de la semaine, une carte à la fois (design du prototype V1).
+// ✕ pour passer, ♥ pour garder (boutons en bas, sous le pouce). Garder lance en arrière-plan
+// la génération du storyboard ou de la composition. Les idées gardées sont dans « Créer ».
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Protege, Chargement } from "@/components/Protege";
+import { Ecran, Vide } from "@/components/ui/Ecran";
+import { Icone } from "@/components/ui/Icone";
+import { ReelSource } from "@/components/aides/ReelSource";
 import { supabase, type Idee } from "@/lib/supabase";
 import { genererAide } from "@/lib/aides";
-import { ReelSource } from "@/components/aides/ReelSource";
-
-// 420 → "420", 4 100 → "4,1 k", 88 000 → "88 k", 4 004 964 → "4 M"
-const nombre = (n: number | null) => {
-  if (n === null) return "?";
-  const court = (x: number, unite: string) => `${x.toFixed(x >= 10 ? 0 : 1).replace(".0", "").replace(".", ",")} ${unite}`;
-  if (n >= 1_000_000) return court(n / 1_000_000, "M");
-  if (n >= 1_000) return court(n / 1_000, "k");
-  return String(n);
-};
-
-function lireIdees(statut: "proposee" | "gardee") {
-  return supabase().from("idee").select("*").eq("statut", statut)
-    .order(statut === "proposee" ? "nb_vues" : "jour_prevu", { ascending: statut !== "proposee", nullsFirst: false });
-}
+import { lundiCourt, nombre } from "@/lib/format";
 
 export default function PageIdees() {
   return <Protege>{() => <Idees />}</Protege>;
 }
 
 function Idees() {
-  const [onglet, setOnglet] = useState<"proposee" | "gardee">("proposee");
   const [idees, setIdees] = useState<Idee[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [gardees, setGardees] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  const charger = useCallback(() => {
-    lireIdees(onglet).then(({ data, error }) => {
-      if (error) setErreur(error.message); else setIdees(data as Idee[]);
-    });
-  }, [onglet]);
-
   useEffect(() => {
-    lireIdees(onglet).then(({ data, error }) => {
-      if (error) setErreur(error.message); else setIdees(data as Idee[]);
-    });
-  }, [onglet]);
+    const sb = supabase();
+    sb.from("idee").select("*").eq("statut", "proposee").order("nb_vues", { ascending: false, nullsFirst: false })
+      .then(({ data, error }) => {
+        if (error) { setErreur(error.message); return; }
+        setIdees(data as Idee[]);
+        setTotal(data.length);
+      });
+    sb.from("idee").select("id", { count: "exact", head: true }).eq("statut", "gardee")
+      .then(({ count }) => setGardees(count ?? 0));
+  }, []);
 
   async function swiper(idee: Idee, statut: "gardee" | "ecartee") {
     setIdees((l) => l?.filter((x) => x.id !== idee.id) ?? null);
+    if (statut === "gardee") setGardees((n) => n + 1);
     const { error } = await supabase().from("idee").update({ statut }).eq("id", idee.id);
-    if (error) { setErreur(error.message); charger(); return; }
+    if (error) { setErreur(error.message); return; }
     if (statut === "gardee") genererAide(supabase(), idee.id).catch((e) => console.warn("Aide non générée :", e.message));
   }
 
   const carte = idees?.[0];
+  const rang = total - (idees?.length ?? 0) + 1;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 p-5">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Tes idées</h1>
-        <button className="text-sm opacity-60" onClick={() => supabase().auth.signOut()}>Déconnexion</button>
-      </header>
-
-      <div className="flex gap-2 text-sm">
-        {(["proposee", "gardee"] as const).map((o) => (
-          <button key={o} onClick={() => { if (o !== onglet) { setIdees(null); setOnglet(o); } }}
-            className={`rounded-full px-4 py-1.5 ${onglet === o ? "bg-black text-white dark:bg-white dark:text-black" : "bg-black/5 dark:bg-white/10"}`}>
-            {o === "proposee" ? "À swiper" : "Gardées"}
-          </button>
-        ))}
+    <Ecran>
+      <div>
+        <p className="eyebrow">Semaine du {lundiCourt()} · {gardees} gardée{gardees > 1 ? "s" : ""}</p>
+        <h1 className="mt-1 text-[28px] leading-tight">Tes idées <em>de la semaine</em></h1>
       </div>
 
-      {erreur && <p className="text-sm text-red-600">{erreur}</p>}
-      {idees === null && <Chargement />}
+      {erreur && <p className="insight !border-plum">{erreur}</p>}
+      {idees === null && !erreur && <Chargement texte="On cherche ce qui marche dans ta niche..." />}
 
-      {onglet === "proposee" && idees && (
-        carte ? (
-          <>
-            <article className="flex flex-1 flex-col gap-3 rounded-3xl border border-black/10 p-5 dark:border-white/15">
-              <div className="flex items-center justify-between text-xs opacity-60">
-                <span>{carte.compte_source} · {carte.format}</span>
-                <span>{idees.length} à voir</span>
-              </div>
-              <h2 className="text-xl font-semibold leading-tight">{carte.titre}</h2>
-              <p className="text-sm opacity-80">{carte.pourquoi_proposee}</p>
-              {/* Le vrai post, avec le lecteur officiel d'Instagram (key : on le recharge à chaque carte).
-                  Hauteur limitée : on garde la vidéo, on coupe le bas (commentaires). */}
-              <div className="max-h-[52dvh] overflow-hidden rounded-2xl bg-black/5 dark:bg-white/5">
-                <ReelSource key={carte.id} url={carte.url_post} />
-              </div>
-              <div className="flex gap-4 text-sm opacity-70">
-                <span>{nombre(carte.nb_vues)} vues</span><span>{nombre(carte.nb_jaime)} j&apos;aime</span>
-                {carte.ambiance && <span>{carte.ambiance}</span>}
-              </div>
-            </article>
-            <nav className="sticky bottom-0 z-10 -mx-5 grid grid-cols-2 gap-3 bg-white/90 px-5 pb-4 pt-3 backdrop-blur dark:bg-[#0a0a0a]/90">
-              <button onClick={() => swiper(carte, "ecartee")} className="h-14 rounded-2xl border border-black/20 text-base dark:border-white/25">Écarter</button>
-              <button onClick={() => swiper(carte, "gardee")} className="h-14 rounded-2xl bg-black text-base font-medium text-white dark:bg-white dark:text-black">Garder</button>
-            </nav>
-          </>
-        ) : <p className="py-16 text-center opacity-60">Tu as tout swipé. Nouvelles idées lundi.</p>
+      {idees && !carte && (
+        <Vide titre={<>Tout est <em>swipé</em></>} texte="Tes nouvelles idées arrivent lundi. En attendant, prépare celles que tu as gardées."
+          action={<Link href="/creer" className="btn mt-2 max-w-64">Préparer mes posts <Icone nom="fleche" taille={18} /></Link>} />
       )}
 
-      {onglet === "gardee" && idees && (
-        idees.length ? (
-          <ul className="flex flex-col gap-2">
-            {idees.map((i) => (
-              <li key={i.id}>
-                <Link href={`/idees/${i.id}`} className="flex items-center justify-between rounded-2xl border border-black/10 p-4 dark:border-white/15">
-                  <span>
-                    <span className="block font-medium">{i.titre}</span>
-                    <span className="text-xs opacity-60">{i.format}{i.jour_prevu ? ` · prévu le ${new Date(i.jour_prevu).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}` : ""}</span>
-                  </span>
-                  <span className="text-xl opacity-40">›</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="py-16 text-center opacity-60">Aucune idée gardée pour l&apos;instant.</p>
+      {carte && (
+        <article key={carte.id} className="apparait flex flex-col gap-3">
+          <div className="cadre-reel">
+            <div className="flex items-center justify-between px-3 py-2.5">
+              <span className="chip chip-sombre">{carte.format === "reel" ? "Reel" : carte.format === "photo" ? "Photo" : "Carrousel"} · {carte.compte_source}</span>
+              <span className="chip chip-sombre">Idée {rang} sur {total}</span>
+            </div>
+            {/* Le vrai post, avec le lecteur d'Instagram. Hauteur limitée : on garde la vidéo, on coupe les commentaires. */}
+            <div className="max-h-[50dvh] overflow-hidden bg-white">
+              <ReelSource url={carte.url_post} />
+            </div>
+          </div>
+
+          <h2 className="text-[22px] leading-tight">{carte.titre}</h2>
+          <p className="insight m-0"><b>Pourquoi on te la propose :</b> {carte.pourquoi_proposee}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {carte.nb_vues !== null && <span className="chip chip-o">{nombre(carte.nb_vues)} vues</span>}
+            {carte.nb_jaime !== null && <span className="chip chip-o">{nombre(carte.nb_jaime)} j&apos;aime</span>}
+            {carte.ambiance && <span className="chip chip-o">{carte.ambiance}</span>}
+          </div>
+
+          {/* Les actions, sous le pouce, au-dessus de la barre du bas */}
+          <div className="sticky bottom-24 z-20 -mx-5 flex items-center justify-center gap-5 bg-gradient-to-b from-cream/0 via-cream to-cream px-5 pb-2 pt-4">
+            <button className="rond" aria-label="Passer cette idée" onClick={() => swiper(carte, "ecartee")}><Icone nom="croix" /></button>
+            <p className="m-0 max-w-32 text-center text-xs leading-tight text-muted">Garde ce qui te ressemble, passe le reste</p>
+            <button className="rond rond-lagon" aria-label="Garder cette idée" onClick={() => swiper(carte, "gardee")}><Icone nom="coeur" plein /></button>
+          </div>
+        </article>
       )}
-    </main>
+    </Ecran>
   );
 }

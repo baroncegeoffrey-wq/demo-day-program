@@ -26,5 +26,5 @@ export function Protege({ children }: { children: (session: Session) => ReactNod
 }
 
 export function Chargement({ texte = "Chargement..." }: { texte?: string }) {
-  return <div className="flex min-h-dvh items-center justify-center text-sm opacity-60">{texte}</div>;
+  return <div className="flex min-h-[40dvh] flex-1 items-center justify-center text-sm font-bold text-muted">{texte}</div>;
 }

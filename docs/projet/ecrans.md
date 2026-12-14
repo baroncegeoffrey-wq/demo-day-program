@@ -2,22 +2,26 @@
 
 Source : brief design (écrans E1 à E14) et prototype V1. La colonne « Adresse » donne la page Next.js qui porte l'écran.
 
-Navigation du bas : **Accueil, Idées, Calendrier, Stats, Profil**.
+Navigation du bas (prototype V1) : **Accueil, Idées, Créer, Calendrier, Stats**. Le profil s'ouvre par l'avatar en haut à droite.
+
+| Écran | Ce qu'il montre | Adresse | État |
+|---|---|---|---|
+| Créer | Les idées gardées, à préparer, avec l'état de leur storyboard | `/creer` | ✅ |
 
 | Écran | Ce qu'il montre | Adresse | État |
 |---|---|---|---|
 | Connexion | Se connecter ou créer son compte | `/connexion` | ✅ |
-| E1 Accueil | Les idées de la semaine, le prochain post à préparer | `/accueil` | ⬜ |
+| E1 Accueil | Les idées de la semaine, le prochain post à préparer | `/accueil` | ✅ |
 | E2 Idées | Les idées à swiper : titre, raison, chiffres, Garder ou Écarter | `/idees` | ✅ |
 | E3 Détail d'une idée | La publication source (lecteur Instagram) | dans la carte de `/idees` | ✅ |
 | E4 À filmer | Le storyboard (vidéo) ou la composition (photo), plan par plan, à côté du Reel source | `/idees/[id]` | ✅ |
 | E5 Envoi galerie | Envoyer les 3 photos ou vidéos depuis le téléphone | `/posts/[id]` | ⬜ |
 | E6 Post | Photos ou vidéos, description, 5 hashtags, date, heure, statut. Valider, modifier, régénérer | `/posts/[id]` | ⬜ |
-| E7 Calendrier | La semaine : un post par jour prévu, à cocher | `/calendrier` | ⬜ |
+| E7 Calendrier | La semaine : un post par jour prévu, à cocher | `/calendrier` | 🟡 page vide en place |
 | E8 Détail du jour | Ajouter, modifier, supprimer | `/calendrier` | ⬜ |
-| E9 Stats | Les 3 meilleurs posts du mois | `/stats` | ⬜ |
+| E9 Stats | Les 3 meilleurs posts du mois | `/stats` | 🟡 page vide en place |
 | E10 Détail d'un post | Vues, j'aime, abonnés gagnés, jour par jour | `/stats/[id]` | ⬜ |
-| E11 Profil | L'accès aux réglages | `/profil` | ⬜ |
+| E11 Profil | Ce qu'on sait de la marque, déconnexion | `/profil` | 🟡 lecture seule |
 | E12 Ma marque | Nom, prénom, activité, cible, ton | `/profil` | ⬜ |
 | E13 Mes comptes | Instagram, site | `/profil` | ⬜ |
 | E14 Mon rythme | Objectif, posts par semaine | `/profil` | ⬜ |

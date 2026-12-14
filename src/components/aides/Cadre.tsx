@@ -14,7 +14,7 @@ export interface CadreProps {
 // Taille des silhouettes selon le cadrage (1 = plan moyen)
 const ECHELLE: Record<Cadrage, number> = { tres_large: 0.35, large: 0.55, moyen: 0.85, serre: 1.15, gros_plan: 1.6, detail: 2.2 };
 const X: Record<Position, number> = { gauche: 28, centre: 45, droite: 62 };
-const COULEURS = ["#7F77DD", "#D4537E", "#1D9E75"];
+const COULEURS = ["#0F7D74", "#2B1B3D", "#6E6278"]; // lagon, prune, gris prune (design du prototype)
 
 const MOUVEMENT_FLECHE: Record<string, string> = {
   travelling: "M20 128 L70 128", panoramique: "M25 128 Q45 118 65 128", zoom: "M45 120 L45 132",

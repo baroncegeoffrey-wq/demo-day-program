@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
+/* Program : la direction du prototype V1 (voir docs/projet/design.md).
+   Crème ~70 %, prune ~20 %, lagon ~10 %. Rien d'autre. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --cream: #FFF8EC;
+  --paper: #FFFDF8;
+  --plum: #2B1B3D;
+  --muted: #6E6278;
+  --lagoon: #0F7D74;
+  --lagoon-d: #0A635C;
+  --soft: #E6F2EF;
+  --line: #EDE3D3;
+  /* compatibilité avec les anciens composants */
+  --background: var(--cream);
+  --foreground: var(--plum);
+  color-scheme: light;
 }
 
 @theme inline {
+  --color-cream: var(--cream);
+  --color-paper: var(--paper);
+  --color-plum: var(--plum);
+  --color-muted: var(--muted);
+  --color-lagoon: var(--lagoon);
+  --color-lagoon-d: var(--lagoon-d);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
+  --font-sans: Nunito, ui-sans-serif, system-ui, sans-serif;
+  --font-titre: Outfit, ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+* { min-width: 0; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--cream);
+  color: var(--plum);
+  font: 16px/1.5 Nunito, ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
 }
+
+h1, h2, h3 {
+  font-family: Outfit, ui-sans-serif, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Les mots clés : italique serif, en lagon */
+h1 em, h2 em, h3 em, .kw {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--lagoon);
+  letter-spacing: 0;
+}
+
+:focus-visible { outline: 3px solid var(--lagoon); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+@layer components {
+  .eyebrow { font: 800 11px/1.2 Nunito, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .btn {
+    min-height: 52px; border-radius: 12px; border: 0; background: var(--lagoon); color: #fff; font-weight: 800;
+    display: flex; gap: 8px; align-items: center; justify-content: center; width: 100%; padding: 0 16px;
+    transition: transform .1s, background .2s; cursor: pointer;
+  }
+  .btn:active { transform: scale(.98); background: var(--lagoon-d); }
+  .btn:disabled { background: var(--line); color: var(--muted); cursor: default; }
+  .btn-ghost { background: var(--paper); color: var(--plum); border: 1px solid var(--line); }
+  .btn-ghost:active { background: var(--soft); }
+  .lien { color: var(--lagoon); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+  .chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: var(--soft); color: var(--lagoon); }
+  .chip-o { background: transparent; border: 1px solid var(--line); color: var(--plum); }
+  .chip-sombre { background: rgba(255, 248, 236, .92); color: var(--plum); }
+  .insight { border-left: 3px solid var(--lagoon); background: var(--soft); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+  .champ {
+    width: 100%; min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper);
+    padding: 0 14px; font: 600 16px Nunito, sans-serif; color: var(--plum); outline: none;
+  }
+  .champ:focus { border-color: var(--lagoon); }
+  .rond {
+    width: 60px; height: 60px; flex: none; border-radius: 50%; border: 1px solid var(--line); background: var(--paper);
+    color: var(--plum); display: grid; place-items: center; box-shadow: 0 8px 16px -10px rgba(43, 27, 61, .5); cursor: pointer;
+  }
+  .rond:active { transform: scale(.94); }
+  .rond-lagon { background: var(--lagoon); border-color: var(--lagoon); color: #fff; }
+  .cadre-reel { border-radius: 18px; overflow: hidden; background: var(--plum); box-shadow: 0 18px 30px -18px rgba(43, 27, 61, .6); }
+  .apparait { animation: apparait .25s ease; }
+}
+
+@keyframes apparait { from { opacity: 0; transform: translateY(6px); } }
