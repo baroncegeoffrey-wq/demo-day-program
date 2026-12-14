@@ -49,25 +49,27 @@ export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardVi
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        <div style={{ position: "relative" }}>
-          <ReelSource url={urlPost} />
-          {p.debut_source && (
-            <span style={{ position: "absolute", top: 6, left: 6, fontSize: 12, background: "rgba(0,0,0,.7)", color: "#fff", padding: "2px 8px", borderRadius: 8 }}>
-              Regarde à {p.debut_source}
-            </span>
-          )}
-        </div>
-        <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 12, aspectRatio: "9 / 14", position: "relative" }}>
+      {/* Le Reel source en entier (hauteur limitée : on garde la vidéo, on coupe les commentaires) */}
+      <div style={{ position: "relative", maxHeight: "46dvh", overflow: "hidden", borderRadius: 12 }}>
+        <ReelSource url={urlPost} />
+        {p.debut_source && (
+          <span style={{ position: "absolute", top: 8, right: 8, fontSize: 12, background: "rgba(0,0,0,.75)", color: "#fff", padding: "3px 9px", borderRadius: 8 }}>
+            Regarde à {p.debut_source}
+          </span>
+        )}
+      </div>
+
+      {/* Ton cadre à gauche, les réglages du plan à droite */}
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 0.8fr) minmax(0, 1fr)", gap: 12, alignItems: "start" }}>
+        <div style={{ border: "1px solid rgba(127,127,127,.35)", borderRadius: 12, aspectRatio: "9 / 14", position: "relative", overflow: "hidden" }}>
           <Cadre cadrage={p.cadrage} figures={p.figures} mouvement={p.mouvement} />
           <span style={{ position: "absolute", left: 6, bottom: 6, fontSize: 11, opacity: 0.7 }}>Ton cadre</span>
         </div>
-      </div>
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
-        {[`${p.duree_s} s`, LIBELLE_CADRAGE[p.cadrage], LIBELLE_ANGLE[p.angle], LIBELLE_MOUVEMENT[p.mouvement]].map((t) => (
-          <span key={t} style={{ padding: "3px 8px", borderRadius: 8, background: "rgba(127,127,127,.15)" }}>{t}</span>
-        ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12, alignContent: "flex-start" }}>
+          {[`${p.duree_s} s`, LIBELLE_CADRAGE[p.cadrage], LIBELLE_ANGLE[p.angle], LIBELLE_MOUVEMENT[p.mouvement]].map((t) => (
+            <span key={t} style={{ padding: "3px 8px", borderRadius: 8, background: "rgba(127,127,127,.15)" }}>{t}</span>
+          ))}
+        </div>
       </div>
 
       <p style={{ margin: 0, fontSize: 17, lineHeight: 1.45 }}>{p.action}</p>
@@ -96,9 +98,9 @@ export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardVi
         </section>
       )}
 
-      <nav style={{ display: "flex", gap: 8, marginTop: "auto", position: "sticky", bottom: 12 }}>
+      <nav style={barre}>
         <button aria-label="Plan précédent" disabled={i === 0} onClick={() => setI(i - 1)} style={btnRond}>‹</button>
-        <button onClick={() => onFilmer?.(p.numero)} style={{ ...btnRond, flex: 1, background: "#191919", color: "#fff", fontSize: 16 }}>
+        <button onClick={() => onFilmer?.(p.numero)} style={{ ...btnRond, flex: 1, background: "var(--foreground)", color: "var(--background)", fontSize: 16, fontWeight: 600 }}>
           Filmer ce plan
         </button>
         <button aria-label="Plan suivant" disabled={dernier} onClick={() => setI(i + 1)} style={btnRond}>›</button>
@@ -106,6 +108,12 @@ export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardVi
     </div>
   );
 }
+
+// Barre du bas : toujours au-dessus du contenu (et du lecteur Instagram), fond opaque
+export const barre: React.CSSProperties = {
+  display: "flex", gap: 8, position: "sticky", bottom: 0, zIndex: 10,
+  margin: "auto -16px 0", padding: "12px 16px 16px", background: "var(--background)",
+};
 
 const btnRond: React.CSSProperties = {
   minWidth: 52, height: 52, borderRadius: 16, border: "1px solid rgba(127,127,127,.4)", background: "transparent",
