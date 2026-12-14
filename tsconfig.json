@@ -42,6 +42,7 @@
     "supabase/functions/**/*.test.ts",
     "dist",
     "supabase/functions/chercher-idees",
+    "supabase/functions/publier-posts",
     "supabase/functions/_shared/gemini.ts"
   ]
 }

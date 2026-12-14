@@ -133,7 +133,8 @@ Les écrans `/accueil` à `/profil` complets sont sur la branche `dev/refonte`, 
 | Recherche des idées (`chercher-idees`) | 🟡 Déployée, test en cours ([doc](docs/recherche-idees.md)). À déclencher chaque lundi depuis Make |
 | Aides de création avec Gemini (storyboard, composition) | ✅ En ligne, testé de bout en bout le 14/12 ([doc](docs/aides-creation.md)) |
 | Front en ligne (Vercel) | ✅ https://demo-day-program.vercel.app |
-| Publication sur Instagram | ⬜ À faire |
+| Montage automatique du Reel (Remotion) | 🟡 Sur `dev/refonte`, testé le 14/12 ([doc](docs/montage-publication.md)) |
+| Publication sur Instagram (`publier-posts`) | 🟡 En ligne, testée en essai. Attend le jeton Meta avec le droit de publier |
 
 Le suivi détaillé (tickets, sprints, responsables) est dans Notion : page **Projet Démo Day** > **Roadmap Méthode Agile**.
 

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types supabase/functions/_shared/aides.test.ts && node --experimental-strip-types supabase/functions/_shared/idees.test.ts"
+    "test": "node --experimental-strip-types supabase/functions/_shared/aides.test.ts && node --experimental-strip-types supabase/functions/_shared/idees.test.ts && node --experimental-strip-types supabase/functions/_shared/publication.test.ts"
   },
   "dependencies": {
     "@remotion/google-fonts": "^4.0.550",
