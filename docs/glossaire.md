@@ -62,8 +62,9 @@ Tous les mots techniques du projet, expliqués comme à quelqu'un qui n'a jamais
 |---|---|---|
 | **Trigger** | Une action que la base fait toute seule quand quelque chose se passe | À l'inscription, la ligne `creatrice` est créée automatiquement |
 | **created_at / updated_at** | Date de création et date de dernière modification. `updated_at` se met à jour tout seul | Savoir quand Léa a changé son profil |
-| **Apify** | Un outil de scraping : il lit les pages publiques d'Instagram et renvoie les données | Les abonnés de Léa, les Reels qui marchent dans sa niche, les vues de ses posts |
-| **Scraping** | Récupérer automatiquement des infos publiques sur un site | Lire le nombre de vues d'un Reel |
+| **API Meta** | Le moyen officiel de lire les données Instagram d'un compte pro, avec l'autorisation de son propriétaire | Les abonnés de Léa, les stats de ses posts |
+| **Business Discovery** | Une fonction de l'API Meta : depuis notre compte pro, lire les chiffres publics d'un **autre** compte pro (abonnés, posts, j'aime, commentaires, vues des Reels) | Les Reels qui marchent chez @duo.fit |
+| **API Gemini** | L'IA de Google. Elle sait regarder une vidéo | Elle regarde le Reel source et écrit le storyboard |
 | **Serveur** | Tout ce qui tourne hors de l'app de Léa : Make, fonctions Supabase. Il utilise la clé `service_role` | Créer les idées du lundi |
 
 ## Le travail en équipe

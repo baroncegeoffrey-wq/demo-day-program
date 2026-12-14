@@ -14,7 +14,7 @@ Le sommaire. Lis dans l'ordre si tu découvres le projet.
 | Étape | Table | En une phrase |
 |---|---|---|
 | 1. Marque | [creatrice](base-de-donnees/01_creatrice.md) | Le profil de l'utilisatrice, créé tout seul à l'inscription |
-| 1. Marque | [univers_marque](base-de-donnees/02_univers_marque.md) | Ce que l'app a compris de sa marque (via Apify) |
+| 1. Marque | [univers_marque](base-de-donnees/02_univers_marque.md) | Ce que l'app a compris de sa marque (via l'API Meta) |
 | 2. Collecte et 3. Swipe | [idee](base-de-donnees/03_idee.md) | Les posts publics qui marchent, à swiper |
 | 4. Création | [post](base-de-donnees/04_post.md) | Sa publication : brouillon, programmée, publiée |
 | 4. Création | [media](base-de-donnees/05_media.md) | Les photos et vidéos d'un post |

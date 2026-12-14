@@ -5,9 +5,9 @@
 
 ## À quoi elle sert
 
-Une idée, c'est **un post Instagram public qui a bien marché**, trouvé par Apify sur le compte de la créatrice ou sur un compte de sa niche. On le lui montre sous forme de carte à swiper. Si elle le garde, elle le pose sur un jour de son calendrier, l'app lui écrit des **aides de création** (storyboard ou conseils de composition), et l'idée deviendra son post à elle.
+Une idée, c'est **un post Instagram public qui a bien marché**, trouvé via l'API Meta (Business Discovery) sur le compte pro de la créatrice ou sur un compte de sa niche. On le lui montre sous forme de carte à swiper. Si elle le garde, elle le pose sur un jour de son calendrier, l'app lui écrit des **aides de création** (storyboard ou conseils de composition), et l'idée deviendra son post à elle.
 
-**Exemple avec Léa** : lundi, Apify trouve un Reel de `@atelier_terre` à 12 400 vues : « tournage d'un bol au ralenti ». L'app le propose à Léa avec une explication : « marche fort dans ta niche ». Léa swipe à droite et le pose sur jeudi 18 décembre. Aussitôt, l'API Claude lui écrit un storyboard : « Plan 1 : la motte de terre posée sur le tour, gros plan, 2 s. Plan 2 : tes mains qui montent la terre, ralenti... »
+**Exemple avec Léa** : lundi, l'API Meta trouve un Reel de `@atelier_terre` à 12 400 vues : « tournage d'un bol au ralenti ». L'app le propose à Léa avec une explication : « marche fort dans ta niche ». Léa swipe à droite et le pose sur jeudi 18 décembre. Aussitôt, Gemini regarde le Reel source et lui écrit un storyboard : « Plan 1 : la motte de terre posée sur le tour, gros plan, 2 s. Plan 2 : tes mains qui montent la terre, ralenti... »
 
 **Pas de table « inspiration » à part** : ce qu'on swipe, c'est directement le post public. Chaque ligne appartient à une créatrice.
 
@@ -15,9 +15,9 @@ Une idée, c'est **un post Instagram public qui a bien marché**, trouvé par Ap
 
 ```mermaid
 flowchart LR
-    AP["Apify<br/>(posts publics)"] -->|"via le serveur"| I(("idee"))
+    AP["API Meta<br/>(Business Discovery)"] -->|"via le serveur"| I(("idee"))
     C["creatrice"] --> I
-    CL["API Claude"] -.->|"aides de création<br/>quand elle est gardée"| I
+    CL["API Gemini<br/>(regarde le Reel)"] -.->|"aides de création<br/>quand elle est gardée"| I
     I -->|"gardée : devient au plus 1"| P["post"]
     style I fill:#ffd6e7,stroke:#c2185b
 ```
@@ -26,7 +26,7 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-    [*] --> proposee : le serveur la crée (Apify)
+    [*] --> proposee : le serveur la crée (API Meta)
     proposee --> gardee : Léa swipe à droite
     proposee --> ecartee : Léa swipe à gauche
     gardee --> gardee : elle choisit un jour (jour_prevu)<br/>le serveur écrit les aides
@@ -38,7 +38,7 @@ stateDiagram-v2
 
 Elles se rangent en quatre groupes.
 
-**Le post public trouvé par Apify**
+**Le post public trouvé via l'API Meta**
 
 | Colonne | Type | Obligatoire | Ce que c'est | Exemple |
 |---|---|---|---|---|
@@ -48,7 +48,7 @@ Elles se rangent en quatre groupes.
 | `ambiance` | texte | non | Le style, l'énergie | `Ralenti, apaisant` |
 | `nb_jaime` | entier | non | Ses j'aime | `860` |
 | `nb_vues` | entier | non | Ses vues | `12400` |
-| `date_scrape` | date et heure | oui, défaut maintenant | Quand Apify l'a récupéré | `2026-12-14 08:00` |
+| `date_scrape` | date et heure | oui, défaut maintenant | Quand l'API Meta l'a récupéré | `2026-12-14 08:00` |
 
 **Ce que l'app en dit à Léa**
 
@@ -65,7 +65,7 @@ Elles se rangent en quatre groupes.
 | `statut` | texte | oui, défaut `proposee` | `proposee`, `gardee` ou `ecartee` | `gardee` |
 | `jour_prevu` | date | non | Le jour où elle veut la publier | `2026-12-18` |
 
-**Les aides de création** (écrites par le serveur avec l'API Claude, quand l'idée est gardée)
+**Les aides de création** (écrites par le serveur avec l'API Gemini, quand l'idée est gardée)
 
 | Colonne | Type | Obligatoire | Ce que c'est | Exemple |
 |---|---|---|---|---|
@@ -91,7 +91,7 @@ Plus `id` (uuid), `creatrice_id` (à qui on la propose), `created_at` et `update
 |---|---|
 | Lire | Seulement ses idées |
 | Modifier | Seulement ses idées (pour swiper et choisir un jour) |
-| Créer, supprimer | **Personne depuis l'app.** C'est le serveur qui les crée avec Apify |
+| Créer, supprimer | **Personne depuis l'app.** C'est le serveur qui les crée avec l'API Meta |
 
 Les aides de création (`storyboard`, `composition_image`) sont écrites par le serveur. L'app ne fait que les afficher.
 
@@ -118,7 +118,7 @@ Swiper à gauche :
 await supabase.from('idee').update({ statut: 'ecartee' }).eq('id', ideeId);
 ```
 
-Créer une idée (serveur, après Apify) :
+Créer une idée (serveur, après l'appel à l'API Meta) :
 
 ```sql
 insert into idee (creatrice_id, url_post, compte_source, format, nb_vues, titre, pourquoi_proposee, semaine)
@@ -127,7 +127,7 @@ values ('<id de Léa>', 'https://instagram.com/reel/Cx...', '@atelier_terre', 'r
 on conflict (creatrice_id, url_post) do nothing;
 ```
 
-Écrire les aides quand l'idée est gardée (serveur, après l'appel à l'API Claude) :
+Écrire les aides quand l'idée est gardée (serveur, après l'appel à l'API Gemini) :
 
 ```sql
 update idee

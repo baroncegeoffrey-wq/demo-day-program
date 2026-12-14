@@ -7,7 +7,7 @@
 
 Elle garde **les résultats de chaque post publié, jour par jour** : vues, j'aime, commentaires. Ça permet de montrer à la créatrice ce qui marche, et d'en tenir compte pour les idées suivantes.
 
-**Exemple avec Léa** : son Reel est publié jeudi. Chaque matin, le serveur demande à Apify les chiffres du post (grâce à `instagram_url`) :
+**Exemple avec Léa** : son Reel est publié jeudi. Chaque matin, le serveur demande à l'API Meta les chiffres du post :
 
 | Jour | Vues | J'aime | Commentaires |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Elle garde **les résultats de chaque post publié, jour par jour** : vues, j'ai
 
 ```mermaid
 flowchart LR
-    AP["Apify"] -->|"chaque jour, via le serveur"| S(("statistique"))
+    AP["API Meta"] -->|"chaque jour, via le serveur"| S(("statistique"))
     P["post publié"] --> S
     S -.->|"nourrit"| I["idées suivantes"]
     style S fill:#ffd6e7,stroke:#c2185b
@@ -40,7 +40,7 @@ flowchart LR
 
 La clé primaire est **le couple** (`post_id`, `date_releve`) : une ligne par post et par jour.
 
-**Pas de « nouveaux abonnés »** : Apify ne donne pas cette valeur post par post.
+**Pas de « nouveaux abonnés »** : on ne suit pas cette valeur post par post (choix du modèle d'Adeline).
 
 ## Les règles
 
@@ -106,4 +106,4 @@ limit 1;
 ## Pièges et questions fréquentes
 
 - **« Les chiffres sont cumulés ou du jour ? »** Cumulés : chaque ligne donne le total à cette date, comme Instagram.
-- **« Pour la démo, on n'a pas encore Apify branché. »** On remplit quelques lignes à la main dans l'éditeur SQL (données d'exemple, SB-09).
+- **« Pour la démo, l'API Meta n'est pas encore branchée dans Make. »** On remplit quelques lignes à la main dans l'éditeur SQL (données d'exemple, SB-09).

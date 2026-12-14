@@ -1,6 +1,6 @@
 -- Program : donnees de demo (ticket SB-09)
 -- Remplit la base pour le compte de demo, pour coder les ecrans et faire la demo
--- meme si Apify et Make ne sont pas encore branches.
+-- meme si l'API Meta et Make ne sont pas encore branches.
 --
 -- AVANT DE LANCER :
 --   1. Creer le compte de demo dans Supabase : Authentication > Users > Add user,
@@ -12,7 +12,7 @@
 -- (idees, posts, medias, rappels, stats), puis les recree. Il ne touche a rien d'autre.
 --
 -- Les comptes sources et les liens des posts sont FICTIFS (lien en /p/DEMO...).
--- Ils seront remplaces par les vrais posts quand Apify sera branche.
+-- Ils seront remplaces par les vrais posts quand Business Discovery sera branche.
 
 do $$
 declare

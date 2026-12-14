@@ -13,15 +13,15 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 
 - **Front** : Next.js, déployé sur Vercel (relié à ce dépôt GitHub).
 - **Base, comptes, fichiers** : Supabase, projet hébergé dans l'org « magwear » (région eu-west-3).
-- **Données Instagram** : Apify (scraping de données publiques), lancé côté serveur. Pas l'API Meta pour la lecture.
-- **Automatisations** : Make, qui lance Apify et écrit dans Supabase avec la clé `service_role`.
-- **API Claude** : aides de création des idées gardées (storyboard, composition), et plus tard les textes des posts.
+- **Données Instagram** : API Meta (Instagram API with Facebook Login). Business Discovery pour lire les comptes pro de la niche. Appelée côté serveur uniquement.
+- **Automatisations** : Make, qui appelle l'API Meta et écrit dans Supabase avec la clé `service_role`.
+- **API Gemini** : aides de création des idées gardées. Elle regarde la vidéo du Reel source et écrit le storyboard (ou la composition pour une photo).
 - **Plus tard** : API Instagram (publication).
 
 ## Qui écrit où
 
 - **Le front** (clé `anon`, RLS) : met à jour `creatrice`, swipe `idee` (statut, jour_prevu), crée et modifie `post` et `media`.
-- **Le serveur** (Make, fonctions, clé `service_role`) : écrit `univers_marque`, crée les `idee` et écrit leurs aides (`storyboard`, `composition_image`, via l'API Claude), crée et envoie les `rappel`, écrit les `statistique`, passe les posts en `publie`.
+- **Le serveur** (Make, fonctions, clé `service_role`) : écrit `univers_marque`, crée les `idee` et écrit leurs aides (`storyboard`, `composition_image`, via l'API Gemini), crée et envoie les `rappel`, écrit les `statistique`, passe les posts en `publie`.
 - **Le trigger `a_l_inscription`** : crée la ligne `creatrice` à chaque nouveau compte. Ne jamais faire d'insert dans `creatrice` depuis le front.
 
 ## Règles absolues
@@ -54,7 +54,7 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 | `idee.statut` | `proposee`, `gardee`, `ecartee` |
 | `post.statut` | `brouillon`, `programme`, `publie` |
 | `media.type` | `photo`, `video` |
-| `univers_marque.source` | `apify` |
+| `univers_marque.source` | `meta` |
 | `creatrice.posts_par_semaine` | de 1 à 7 |
 
 Toutes les tables ont `created_at` et `updated_at` (mis à jour par le trigger `maj_updated_at`). Toute nouvelle table doit les avoir aussi.

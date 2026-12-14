@@ -38,9 +38,9 @@ Le fil rouge de toute la doc : **Léa**, qui tient une petite marque de céramiq
 | GitHub | Garder les versions | Ce dépôt. Un commit par étape qui marche |
 | Supabase | Base de données, comptes, fichiers | Toutes les données de l'app, protégées par utilisatrice |
 | Next.js + Vercel | Le front, mis en ligne | Chaque envoi sur GitHub met le site à jour |
-| Apify | Données Instagram | Lit les pages publiques : profil, posts qui marchent, stats |
-| Make | Automatisations | Lance Apify, crée les idées et les rappels, relève les stats |
-| API Claude | Aides de création | Écrit le storyboard ou les conseils de composition d'une idée gardée |
+| API Meta (Business Discovery) | Données Instagram | Lit le compte de la créatrice, les posts qui marchent chez les comptes pro de sa niche, les stats |
+| Make | Automatisations | Appelle l'API Meta, crée les idées et les rappels, relève les stats |
+| API Gemini | Aides de création | Regarde le Reel source et écrit le storyboard ou les conseils de composition d'une idée gardée |
 
 Plus tard : API Instagram (publication).
 
@@ -82,7 +82,8 @@ demo-day-program/
 | Espace de stockage des photos et vidéos (bucket `medias`) | ✅ Créé le 14/12/2026 |
 | Données de démo (compte magwear, tenues de sport pour couples) | ✅ Chargées le 14/12/2026 |
 | Front (les écrans de l'app) | ⬜ À faire |
-| Branchement Apify (univers, idées, stats) via Make | ⬜ À faire |
+| Connexion API Meta (Business Discovery) | 🟡 Connexion réussie le 14/12, branchement dans Make à faire |
+| Aides de création avec Gemini (storyboard, composition) | ⬜ À faire |
 | Publication sur Instagram | ⬜ À faire |
 
 Le suivi détaillé (tickets, sprints, responsables) est dans Notion : page **Projet Démo Day** > **Roadmap Méthode Agile**.
