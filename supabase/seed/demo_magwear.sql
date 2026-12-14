@@ -20,14 +20,14 @@ declare
   v_email        text := 'magwearofficiel@gmail.com';
   v_prenom       text := 'Magwear';
   v_marque       text := 'Magwear';
-  v_activite     text := 'Marque de vêtements';
-  v_cible        text := 'Femmes et hommes 20-35 ans, style urbain';
-  v_ton          text := 'Direct, complice';
+  v_activite     text := 'Tenues de sport assorties pour les couples';
+  v_cible        text := 'Couples 25-40 ans qui s''entraînent ensemble (running, salle, yoga)';
+  v_ton          text := 'Complice, motivant, un peu d''humour';
   v_instagram    text := '@magwear';
-  v_niche        text := 'Mode';
-  v_territoire   text := 'Vêtements du quotidien, style urbain et pièces faites pour durer';
+  v_niche        text := 'Sport en couple';
+  v_territoire   text := 'Le sport à deux : tenues assorties, complicité, motivation partagée';
   v_abonnes      int  := 1200;
-  v_bio          text := 'Des basiques qui ont du caractère.';
+  v_bio          text := 'Tenues de sport assorties pour les couples qui bougent ensemble.';
   -- ====================
 
   v_id     uuid;
@@ -63,45 +63,45 @@ begin
 
   -- 3. Les idees : 8 a swiper cette semaine, 2 gardees la semaine derniere
   insert into public.idee (creatrice_id, url_post, compte_source, format, ambiance, nb_jaime, nb_vues, titre, pourquoi_proposee, semaine, statut) values
-  (v_id, 'https://www.instagram.com/p/DEMO01/', '@studio.basique', 'reel', 'Avant / après, rythmé', 2100, 48000,
-   'Une pièce, trois looks', 'Les Reels « 1 pièce, 3 looks » font 3 fois plus de vues que la moyenne dans ta niche', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO02/', '@atelier.coupe', 'reel', 'Coulisses, calme', 1450, 31000,
-   'Les coulisses d''une coupe', 'Le fait main rassure : les coulisses génèrent beaucoup de commentaires', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO03/', '@vestiaire.urbain', 'carrousel', 'Lumineux, éditorial', 980, 12500,
-   'Comment porter le surchemise', 'Les carrousels conseils sont les plus enregistrés dans ta niche', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO04/', '@maison.denim', 'photo', 'Lumière naturelle', 760, 8900,
-   'La matière en gros plan', 'Les gros plans matière donnent envie de toucher : bon taux de j''aime', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO05/', '@studio.basique', 'reel', 'Humour', 3200, 61000,
-   'Ce que mes clientes me demandent le plus', 'Les Reels humour + FAQ sont très partagés', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO06/', '@la.friperie.chic', 'carrousel', 'Avant / après', 1120, 15400,
-   'Avant / après : un look transformé', 'Le format avant / après fait rester les gens jusqu''à la fin', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO07/', '@atelier.coupe', 'reel', 'Doux, ralenti', 890, 19800,
-   'Plier et emballer une commande', 'Les vidéos d''emballage plaisent : satisfaisantes et rassurantes', v_lundi, 'proposee'),
-  (v_id, 'https://www.instagram.com/p/DEMO08/', '@vestiaire.urbain', 'photo', 'Street, contrasté', 640, 7300,
-   'Un look porté dans la rue', 'Les photos portées en situation convertissent mieux que les photos produit', v_lundi, 'proposee');
+  (v_id, 'https://www.instagram.com/p/DEMO01/', '@duo.fit', 'reel', 'Rythmé, complice', 3400, 72000,
+   'Notre séance à deux en 30 secondes', 'Les Reels « séance en duo » font 3 fois plus de vues que la moyenne dans ta niche', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO02/', '@run.together', 'reel', 'Humour', 4100, 88000,
+   'Lui vs elle : l''échauffement', 'Le format « lui vs elle » avec humour est le plus partagé chez les couples sportifs', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO03/', '@matching.sport', 'carrousel', 'Lumineux, éditorial', 1200, 15800,
+   '3 façons d''assortir vos tenues', 'Les carrousels conseils sont les plus enregistrés dans ta niche', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO04/', '@yoga.a.deux', 'reel', 'Doux, ralenti', 2200, 41000,
+   'Une posture de yoga à deux', 'Les postures en duo fascinent : les gens regardent jusqu''à la fin', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO05/', '@duo.fit', 'photo', 'Lumière naturelle', 980, 9400,
+   'Le gros plan sur la matière', 'Montrer que le tissu respire et ne bouge pas rassure avant l''achat', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO06/', '@couple.running.club', 'reel', 'Motivant', 2700, 53000,
+   'Notre premier 10 km ensemble', 'Les histoires de défis à deux génèrent beaucoup de commentaires', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO07/', '@matching.sport', 'carrousel', 'Avant / après', 1500, 19900,
+   'Avant / après : la tenue qui change tout', 'Le format avant / après fait rester les gens jusqu''à la dernière image', v_lundi, 'proposee'),
+  (v_id, 'https://www.instagram.com/p/DEMO08/', '@run.together', 'photo', 'Street, contrasté', 870, 8100,
+   'Votre duo en plein effort', 'Les photos en situation convertissent mieux que les photos produit', v_lundi, 'proposee');
 
   insert into public.idee (creatrice_id, url_post, compte_source, format, ambiance, nb_jaime, nb_vues, titre, pourquoi_proposee, semaine, statut, jour_prevu, storyboard)
-  values (v_id, 'https://www.instagram.com/p/DEMO09/', '@studio.basique', 'reel', 'Rythmé', 2600, 52000,
+  values (v_id, 'https://www.instagram.com/p/DEMO09/', '@duo.fit', 'reel', 'Rythmé', 3900, 67000,
    'La nouvelle collection en 15 secondes', 'Les présentations de collection courtes font le plus de vues chez toi', v_lundi - 7, 'gardee', current_date + 3,
-   'Plan 1 : la pile de vêtements pliés, plan large, 2 s. Plan 2 : une main qui déplie la pièce phare, gros plan, 3 s. Plan 3 : la pièce portée, de face, 4 s. Plan 4 : le logo Magwear, 2 s. Musique tendance, texte « Nouvelle collection ».')
+   'Plan 1 : les deux tenues pliées côte à côte, plan large, 2 s. Plan 2 : vous enfilez la veste en même temps, plan moyen, 3 s. Plan 3 : départ de course côte à côte, ralenti, 4 s. Plan 4 : high five et logo Magwear, 2 s. Musique tendance, texte « Nouvelle collection duo ».')
   returning id into v_idee_prog;
 
   insert into public.idee (creatrice_id, url_post, compte_source, format, ambiance, nb_jaime, nb_vues, titre, pourquoi_proposee, semaine, statut, jour_prevu, composition_image)
-  values (v_id, 'https://www.instagram.com/p/DEMO10/', '@maison.denim', 'photo', 'Lumière naturelle', 1300, 16000,
-   'Le basique parfait, à plat', 'Les photos à plat épurées sont très enregistrées dans ta niche', v_lundi - 7, 'gardee', current_date - 4,
-   'Pièce posée à plat sur fond clair, lumière du jour à gauche, un accessoire au tiers droit, beaucoup d''espace vide autour.')
+  values (v_id, 'https://www.instagram.com/p/DEMO10/', '@matching.sport', 'photo', 'Lumière naturelle', 1600, 18500,
+   'Les deux tenues à plat, côte à côte', 'Les photos à plat épurées sont très enregistrées dans ta niche', v_lundi - 7, 'gardee', current_date - 4,
+   'Les deux tenues posées à plat, symétriques, sur fond clair. Lumière du jour à gauche, une gourde et des baskets au tiers bas, beaucoup d''espace vide autour.')
   returning id into v_idee_pub;
 
   -- 4. Les posts : un programme (dans 3 jours), un publie (il y a 4 jours)
   insert into public.post (creatrice_id, idee_id, date_publication, description, statut)
   values (v_id, v_idee_prog, ((current_date + 3) + time '18:00') at time zone 'Europe/Paris',
-   'La nouvelle collection est là. 15 secondes pour tomber amoureux. #magwear #nouvellecollection #modeurbaine #basiques #madeinfrance',
+   'La nouvelle collection duo est là. Parce qu''on s''entraîne mieux à deux. #magwear #sportencouple #tenuesassorties #fitcouple #runningensemble',
    'programme')
   returning id into v_post_prog;
 
   insert into public.post (creatrice_id, idee_id, date_publication, description, statut, instagram_url)
   values (v_id, v_idee_pub, ((current_date - 4) + time '18:00') at time zone 'Europe/Paris',
-   'Le basique qu''on porte tous les jours, sans y penser. #magwear #basiques #modeurbaine #slowfashion #ootd',
+   'Deux tenues, une même énergie. #magwear #sportencouple #matchingoutfits #fitcouple #sportwear',
    'publie', 'https://www.instagram.com/p/DEMO_PUBLIE/')
   returning id into v_post_pub;
 
@@ -114,7 +114,7 @@ begin
 
   -- 6. Le rappel du post programme (1 h avant)
   insert into public.rappel (post_id, envoyer_a, message)
-  values (v_post_prog, ((current_date + 3) + time '17:00') at time zone 'Europe/Paris', 'Ton Reel « Nouvelle collection » part à 18 h.');
+  values (v_post_prog, ((current_date + 3) + time '17:00') at time zone 'Europe/Paris', 'Ton Reel « Nouvelle collection duo » part à 18 h.');
 
   -- 7. Les stats du post publie : 4 jours de releves, qui montent
   insert into public.statistique (post_id, date_releve, vues, jaime, commentaires) values
