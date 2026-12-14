@@ -32,6 +32,18 @@ Parce qu'un gros compte fait toujours beaucoup de vues. Ce qui compte, c'est le 
 | Titre | la première ligne de la légende, sans hashtags ni mentions |
 | Déjà proposée | une idée avec le même lien n'est jamais recréée |
 
+## Le tri par Gemini (refonte)
+
+Les chiffres ne suffisent pas : un post viral de Skims avec une célébrité ne se refait pas dans un atelier. La fonction prend donc **2 fois plus de candidats**, puis Gemini lit leurs légendes et, pour chacun :
+
+| Gemini décide | Exemple |
+|---|---|
+| Garder ou écarter | Écarté : « célébrité, gros budget » |
+| Le titre-concept | « Arriver ultra stylé en duo à l'Hyrox » au lieu de « Hot or not with fabletics » |
+| Pourquoi ça accroche | Une phrase, suivie de « 12 k vues chez @gymshark, 6 fois sa moyenne » |
+
+Si Gemini ne répond pas, on garde l'ordre des chiffres et les titres d'avant (`tri: "chiffres"` dans la réponse, sinon `tri: "gemini"`). Les idées encore `proposee` sont mises à jour avec les nouveaux titres.
+
 ## Comment l'appeler
 
 | Qui | Comment |
