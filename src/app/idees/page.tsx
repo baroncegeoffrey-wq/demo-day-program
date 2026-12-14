@@ -54,7 +54,7 @@ function Idees() {
   const [rythme, setRythme] = useState(3);
   const [aPlanifier, setAPlanifier] = useState<Idee | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const jours = useMemo(semaine, []);
+  const jours = useMemo(() => semaine(), []);
 
   useEffect(() => {
     const sb = supabase();
