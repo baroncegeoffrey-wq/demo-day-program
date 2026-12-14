@@ -9,6 +9,7 @@ Le sommaire. Lis dans l'ordre si tu découvres le projet.
 | 3 | [Vue d'ensemble de la base](base-de-donnees/00_vue-ensemble.md) | Le plan complet des données et comment elles s'enchaînent | 10 min |
 | 4 | Les fiches des tables (ci-dessous) | Le détail de chaque table, de A à Z | 3 min par table |
 | 5 | [Aides de création](aides-creation.md) | Le storyboard et la composition écrits par Gemini, et l'écran qui les montre | 10 min |
+| 6 | [Recherche des idées](recherche-idees.md) | Comment la fonction `chercher-idees` trouve les posts qui marchent dans la niche | 5 min |
 
 ## Les 7 tables, dans l'ordre du parcours de Léa
 

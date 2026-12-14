@@ -33,6 +33,7 @@ Lien **un à un** : une créatrice a 0 ou 1 univers (0 tant que son compte n'a p
 | `nb_abonnes` | entier | oui, défaut 0 | Ses abonnés au moment de l'analyse | `4200` |
 | `bio` | texte | non | Sa bio Instagram | `Céramique faite main à Lyon` |
 | `source` | texte | oui, toujours `meta` | D'où viennent les données | `meta` |
+| `comptes_reference` | liste de textes | oui, défaut vide | Pseudos (sans @) de comptes **pro** de sa niche. La fonction `chercher-idees` y cherche les posts qui marchent ([doc](../recherche-idees.md)) | `{ceramique.paris, atelier.terre}` |
 | `created_at`, `updated_at` | date et heure | auto | Création, dernière modification | |
 
 ## Les règles

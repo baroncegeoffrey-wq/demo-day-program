@@ -50,6 +50,7 @@ erDiagram
         text niche
         int nb_abonnes
         text source "toujours meta"
+        text_array comptes_reference "comptes de la niche"
     }
     IDEE {
         uuid id PK
@@ -110,7 +111,7 @@ sequenceDiagram
     App->>Base: creatrice mise à jour
     Serveur->>Base: l'API Meta lit son Insta, 1 ligne univers_marque
     Note over Serveur,Base: Chaque lundi
-    Serveur->>Base: Business Discovery trouve des posts qui marchent, lignes idee (proposee)
+    Serveur->>Base: chercher-idees lit les comptes_reference (Business Discovery), lignes idee (proposee)
     L->>App: Swipe les idées, en garde une pour jeudi
     App->>Base: idee.statut = gardee, jour_prevu = jeudi
     Serveur->>Base: Gemini regarde le Reel source et écrit le storyboard
@@ -212,6 +213,7 @@ Les comptes sources et les liens des idées sont **fictifs** (liens en `/p/DEMO.
 | [`20261214120000_bucket_medias.sql`](../../supabase/migrations/20261214120000_bucket_medias.sql) | Crée le bucket `medias` et ses règles de sécurité |
 | [`20261214121500_source_meta_gemini.sql`](../../supabase/migrations/20261214121500_source_meta_gemini.sql) | Passage à l'API Meta (`source` = `meta`) et à Gemini pour les aides |
 | [`20261214150000_droits_api.sql`](../../supabase/migrations/20261214150000_droits_api.sql) | Droits (GRANT) des rôles de l'API : le minimum selon « qui écrit où » |
+| [`20261214163000_comptes_reference.sql`](../../supabase/migrations/20261214163000_comptes_reference.sql) | `univers_marque.comptes_reference` : les comptes de la niche lus par `chercher-idees` |
 
 Toutes ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
 

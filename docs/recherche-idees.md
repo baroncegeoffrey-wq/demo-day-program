@@ -1,0 +1,79 @@
+# Recherche des idées : la fonction `chercher-idees`
+
+Chaque lundi, l'app propose à Léa des idées de posts. Elles viennent de **vrais posts qui marchent** chez des comptes de sa niche.
+
+## Le principe en une phrase
+
+On regarde les derniers posts de quelques comptes pro de la niche, et on garde ceux qui ont fait **mieux que d'habitude** pour ce compte.
+
+Exemple avec Magwear : un Reel de @gymshark fait 2,4 M de vues, alors que leurs Reels font en général 600 k. Il a fait 4 fois sa moyenne : le format accroche, on le propose.
+
+```mermaid
+flowchart LR
+  A["univers_marque.comptes_reference<br/>gymshark, flashymatchy, fabletics, skims"] --> B["Business Discovery<br/>40 derniers posts de chaque compte"]
+  B --> C["Pour chaque post :<br/>vues (ou j'aime + commentaires)<br/>÷ médiane du compte"]
+  C --> D["On garde ceux au-dessus de 1<br/>les meilleurs d'abord<br/>3 max par compte"]
+  D --> E["6 à 10 lignes idee<br/>statut proposee"]
+```
+
+## Pourquoi comparer à la moyenne du compte ?
+
+Parce qu'un gros compte fait toujours beaucoup de vues. Ce qui compte, c'est le post qui **sort du lot** chez lui. Ça marche pareil pour un compte de 5 000 abonnés et pour Gymshark.
+
+## Les règles
+
+| Règle | Valeur |
+|---|---|
+| Mesure d'un Reel | les vues (si Meta les donne), sinon j'aime + commentaires |
+| Mesure d'une photo ou d'un carrousel | j'aime + commentaires |
+| Posts ignorés | plus vieux que 120 jours, ou en dessous de la moyenne du compte |
+| Maximum par compte | 3 idées |
+| Nombre d'idées | 2 fois `posts_par_semaine`, entre 6 et 10 (8 si pas renseigné) |
+| Titre | la première ligne de la légende, sans hashtags ni mentions |
+| Déjà proposée | une idée avec le même lien n'est jamais recréée |
+
+## Comment l'appeler
+
+| Qui | Comment |
+|---|---|
+| **Make, chaque lundi** | `POST https://<projet>.supabase.co/functions/v1/chercher-idees`, en-tête `Authorization: Bearer <clé secrète>`, corps `{ "creatrice_id": "<id>" }` |
+| **L'app** (bouton « nouvelles idées », plus tard) | `supabase.functions.invoke("chercher-idees", { body: {} })` : elle ne peut chercher que pour elle-même |
+| **Pour tester sans rien créer** | ajouter `"essai": true` au corps : la réponse montre les idées qui seraient créées |
+
+Réponse :
+
+```json
+{
+  "comptes_lus": [{ "compte": "@gymshark", "posts": 40 }],
+  "erreurs": { "@skims": "compte introuvable ou pas un compte pro" },
+  "idees_creees": 8
+}
+```
+
+Un compte qui ne marche pas n'empêche pas les autres d'être lus : il apparaît dans `erreurs`.
+
+## Les secrets nécessaires
+
+| Secret | À quoi il sert |
+|---|---|
+| `META_ACCESS_TOKEN` | Le jeton qui autorise les appels à l'API Meta |
+| `INSTAGRAM_USER_ID` | Le compte pro Instagram (magwear) qui fait la lecture |
+| `META_GRAPH_VERSION` | Facultatif, `v25.0` par défaut |
+
+## Les fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `supabase/functions/chercher-idees/index.ts` | La fonction : lit les comptes, appelle Meta, enregistre |
+| `supabase/functions/_shared/idees.ts` | Le calcul (sans réseau) : mesure, médiane, choix, titre |
+| `supabase/functions/_shared/idees.test.ts` | Les tests (`npm test`) |
+| `scripts/fichier-unique.py chercher-idees` | Fabrique `dist/chercher-idees.ts` pour l'éditeur du tableau de bord Supabase |
+
+## Limites connues
+
+| Limite | Conséquence | Solution |
+|---|---|---|
+| Business Discovery ne lit que les **comptes pro** | Un compte perso apparaît dans `erreurs` | Choisir des comptes pro (marques, créateurs) |
+| Pas de recherche par mot-clé | Il faut donner la liste des comptes | Les demander à la créatrice à l'inscription (écran à faire) |
+| Le jeton Meta expire | Tous les comptes en erreur : « le token Meta a expiré » | Le renouveler dans les secrets Supabase |
+| Pas d'ambiance détectée | `idee.ambiance` reste vide | Plus tard : demander à Gemini de la deviner |

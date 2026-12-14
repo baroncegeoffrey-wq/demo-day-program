@@ -1,0 +1,82 @@
+// Tests de la recherche d'idées : node --experimental-strip-types supabase/functions/_shared/idees.test.ts
+import assert from "node:assert/strict";
+import { choisirIdees, chiffre, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
+
+let ok = 0;
+const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
+const maintenant = new Date("2026-12-14T10:00:00Z");
+
+const reel = (code: string, vues: number, legende = "Lui vs elle", jours = 5) => ({
+  permalink: `https://www.instagram.com/reel/${code}/`, caption: legende, media_type: "VIDEO", media_product_type: "REELS",
+  view_count: vues, like_count: Math.round(vues / 20), comments_count: 10,
+  timestamp: new Date(maintenant.getTime() - jours * 86_400_000).toISOString(),
+});
+
+test("format", () => {
+  assert.equal(formatDuMedia({ media_product_type: "REELS", media_type: "VIDEO" }), "reel");
+  assert.equal(formatDuMedia({ media_type: "CAROUSEL_ALBUM" }), "carrousel");
+  assert.equal(formatDuMedia({ media_type: "IMAGE" }), "photo");
+});
+
+test("lundi de la semaine", () => {
+  assert.equal(lundiDe(new Date("2026-12-14T10:00:00Z")), "2026-12-14"); // lundi
+  assert.equal(lundiDe(new Date("2026-12-20T10:00:00Z")), "2026-12-14"); // dimanche
+  assert.equal(lundiDe(new Date("2026-12-16T10:00:00Z")), "2026-12-14");
+});
+
+test("médiane", () => {
+  assert.equal(mediane([3, 1, 2]), 2);
+  assert.equal(mediane([1, 2, 3, 4]), 2.5);
+  assert.equal(mediane([]), 0);
+});
+
+test("titre : première ligne, sans hashtags ni mentions", () => {
+  assert.equal(titreDepuisLegende("Leg day à deux 💪 #couple @duo\nla suite", "reel", "x"), "Leg day à deux 💪");
+  assert.equal(titreDepuisLegende("#fit #gym", "photo", "gymshark"), "Photo de @gymshark");
+  assert.ok(titreDepuisLegende("a ".repeat(80), "reel", "x").endsWith("…"));
+});
+
+test("chiffres lisibles", () => {
+  assert.equal(chiffre(88000), "88 k"); assert.equal(chiffre(1250000), "1,3 M"); assert.equal(chiffre(420), "420");
+});
+
+test("garde les posts au-dessus de la moyenne, les meilleurs d'abord", () => {
+  const comptes: CompteBD[] = [{ username: "gymshark", media: [reel("A", 1000), reel("B", 1000), reel("C", 5000), reel("D", 2000), reel("E", 100)] }];
+  const r = choisirIdees(comptes, { nb: 10, maxParCompte: 10, maintenant });
+  assert.deepEqual(r.map((i) => i.url_post.split("/")[4]), ["C", "D", "A", "B"]);
+  assert.equal(r[0].compte_source, "@gymshark");
+  assert.equal(r[0].nb_vues, 5000);
+  assert.ok(r[0].pourquoi_proposee.includes("5 k vues chez @gymshark, 5,0 fois sa moyenne"));
+});
+
+test("limite par compte, mélange des comptes, nombre total", () => {
+  const comptes: CompteBD[] = [
+    { username: "a", media: [reel("A1", 100), reel("A2", 900), reel("A3", 800), reel("A4", 700), reel("A5", 600)] },
+    { username: "b", media: [reel("B1", 100), reel("B2", 300), reel("B3", 300)] },
+  ];
+  const r = choisirIdees(comptes, { nb: 4, maxParCompte: 2, maintenant });
+  assert.equal(r.length, 4);
+  assert.equal(r.filter((i) => i.compte_source === "@a").length, 2);
+  assert.equal(r.filter((i) => i.compte_source === "@b").length, 2);
+});
+
+test("ignore les posts trop vieux et ceux sans lien", () => {
+  const comptes: CompteBD[] = [{ username: "a", media: [reel("V", 9000, "x", 400), reel("N", 1000), reel("M", 1000), { ...reel("X", 5000), permalink: undefined }] }];
+  const r = choisirIdees(comptes, { nb: 10, maintenant });
+  assert.ok(!r.some((i) => i.url_post.includes("/V/")));
+  assert.equal(r.length, 2);
+});
+
+test("photos : mesure en interactions", () => {
+  const photo = (code: string, j: number) => ({ permalink: `https://www.instagram.com/p/${code}/`, media_type: "IMAGE", like_count: j, comments_count: 0, caption: "Matching set" });
+  const r = choisirIdees([{ username: "skims", media: [photo("P1", 100), photo("P2", 300), photo("P3", 200)] }], { nb: 5, maintenant });
+  assert.equal(r[0].format, "photo");
+  assert.equal(r[0].nb_vues, null);
+  assert.ok(r[0].pourquoi_proposee.includes("interactions"));
+});
+
+test("nombre d'idées selon le rythme", () => {
+  assert.equal(nbIdees(1), 6); assert.equal(nbIdees(4), 8); assert.equal(nbIdees(7), 10); assert.equal(nbIdees(null), 8);
+});
+
+console.log(`\n${ok} tests OK`);

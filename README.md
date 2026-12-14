@@ -55,6 +55,7 @@ demo-day-program/
 │   ├── README.md            ← le sommaire de la doc
 │   ├── glossaire.md         ← tous les mots techniques expliqués simplement
 │   ├── aides-creation.md    ← le storyboard et la composition avec Gemini
+│   ├── recherche-idees.md   ← comment l'app trouve les idées de la semaine
 │   └── base-de-donnees/
 │       ├── 00_vue-ensemble.md   ← le schéma complet et comment tout s'enchaîne
 │       ├── 01_creatrice.md      ← une fiche par table
@@ -120,8 +121,10 @@ Les deux valeurs se trouvent dans Supabase : *Project Settings > API*. Pour test
 | Données de démo (compte magwear, tenues de sport pour couples) | ✅ Chargées le 14/12/2026 |
 | Front Next.js : connexion, idées, aides de création | ✅ Squelette en place le 14/12/2026 |
 | Front : onboarding, calendrier, création du post, stats | ⬜ À faire |
-| Connexion API Meta (Business Discovery) | 🟡 Connexion réussie le 14/12, branchement dans Make à faire |
-| Aides de création avec Gemini (storyboard, composition) | 🟡 Code prêt et testé, à déployer avec la clé Gemini ([doc](docs/aides-creation.md)) |
+| Connexion API Meta (Business Discovery) | ✅ Secrets en place dans Supabase |
+| Recherche des idées (`chercher-idees`) | 🟡 Déployée, test en cours ([doc](docs/recherche-idees.md)). À déclencher chaque lundi depuis Make |
+| Aides de création avec Gemini (storyboard, composition) | ✅ En ligne, testé de bout en bout le 14/12 ([doc](docs/aides-creation.md)) |
+| Front en ligne (Vercel) | ✅ https://demo-day-program.vercel.app |
 | Publication sur Instagram | ⬜ À faire |
 
 Le suivi détaillé (tickets, sprints, responsables) est dans Notion : page **Projet Démo Day** > **Roadmap Méthode Agile**.
