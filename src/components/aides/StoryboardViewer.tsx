@@ -146,8 +146,11 @@ export function StoryboardViewer({ storyboard, urlPost, source, medias, envoi, o
           )}
         </p>
 
+        {/* La consigne, en une phrase, avant l'image */}
+        <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">À toi :</span> {p.action}</p>
+
         {/* Ce qu'il faut refaire : l'extrait de l'original en boucle (ou ton plan) */}
-        <div className="relative mx-auto aspect-[9/16] w-[66%] max-w-[260px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_36px_-18px_rgba(43,27,61,.6)]">
+        <div className="relative mx-auto aspect-[9/16] w-[56%] max-w-[230px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_36px_-18px_rgba(43,27,61,.6)]">
           {montrerToi ? (
             m!.type === "video"
               ? <video src={m!.url} className="absolute inset-0 h-full w-full object-cover" muted loop playsInline autoPlay />
@@ -164,10 +167,9 @@ export function StoryboardViewer({ storyboard, urlPost, source, medias, envoi, o
           {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-sm font-extrabold text-cream">Envoi en cours…</span>}
         </div>
 
-        {/* La consigne, en une phrase */}
+        {/* Les repères et le texte du montage */}
         <div className="flex flex-col gap-2">
-          <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">À toi :</span> {p.action}</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap justify-center gap-1.5">
             {reperes.map((r) => <span key={r} className="chip !min-h-8 !text-[13px]">{r}</span>)}
           </div>
           {p.texte_ecran && (
