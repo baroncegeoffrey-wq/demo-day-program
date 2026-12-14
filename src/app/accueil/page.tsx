@@ -31,16 +31,19 @@ function Accueil() {
   const [aSwiper, setASwiper] = useState<number | null>(null);
   const [gardees, setGardees] = useState<Idee[]>([]);
   const [posts, setPosts] = useState<PostCourt[]>([]);
+  const [ideesAvecPost, setIdeesAvecPost] = useState<Set<string>>(new Set());
   const [recherche, setRecherche] = useState<"non" | "en_cours" | string>("non");
 
   const charger = useCallback(async () => {
     const sb = supabase();
-    const [{ count }, { data: g }, { data: p }] = await Promise.all([
+    const [{ count }, { data: g }, { data: p }, { data: tous }] = await Promise.all([
       sb.from("idee").select("id", { count: "exact", head: true }).eq("statut", "proposee"),
       sb.from("idee").select("*").eq("statut", "gardee"),
       sb.from("post").select("id, idee_id, date_publication, statut, idee(titre)").neq("statut", "publie")
         .gte("date_publication", new Date(Date.now() - 86_400_000).toISOString()).order("date_publication"),
+      sb.from("post").select("idee_id"),
     ]);
+    setIdeesAvecPost(new Set((tous ?? []).map((x) => x.idee_id as string)));
     setASwiper(count ?? 0);
     setGardees((g ?? []) as Idee[]);
     setPosts((p ?? []) as unknown as PostCourt[]);
@@ -62,9 +65,10 @@ function Accueil() {
   if (aSwiper === null) return <Ecran><Chargement /></Ecran>;
 
   // La prochaine action, dans l'ordre d'urgence
-  const avecPost = new Map(posts.map((p) => [p.idee_id, p]));
+  // À filmer : gardée, avec un jour, pas encore de post, et le jour n'est pas passé
+  const aujourdhui = new Date().toISOString().slice(0, 10);
   const aFilmer = gardees
-    .filter((i) => i.jour_prevu && !avecPost.has(i.id))
+    .filter((i) => i.jour_prevu && i.jour_prevu >= aujourdhui && !ideesAvecPost.has(i.id))
     .sort((a, b) => (a.jour_prevu! < b.jour_prevu! ? -1 : 1))[0];
   const brouillon = posts.find((p) => p.statut === "brouillon");
   const prochain = posts.find((p) => p.statut === "programme");
@@ -72,8 +76,8 @@ function Accueil() {
     ? { surtitre: `Pour ${jourDe(aFilmer.jour_prevu!)}`, titre: aFilmer.titre, texte: "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes.", bouton: "Filmer maintenant", lien: `/idees/${aFilmer.id}` }
     : brouillon
       ? { surtitre: "Presque fini", titre: brouillon.idee?.titre ?? "Ton post", texte: "Tes clips sont là. Relis la légende et programme-le.", bouton: "Finir mon post", lien: `/posts/${brouillon.id}` }
-      : gardees.some((i) => !i.jour_prevu)
-        ? { surtitre: "À planifier", titre: `${gardees.filter((i) => !i.jour_prevu).length} idée(s) sans jour`, texte: "Choisis quand tu les postes : ta semaine se remplit toute seule.", bouton: "Planifier ma semaine", lien: "/calendrier" }
+      : gardees.some((i) => !i.jour_prevu && !ideesAvecPost.has(i.id))
+        ? { surtitre: "À planifier", titre: `${gardees.filter((i) => !i.jour_prevu && !ideesAvecPost.has(i.id)).length} idée(s) sans jour`, texte: "Choisis quand tu les postes : ta semaine se remplit toute seule.", bouton: "Planifier ma semaine", lien: "/calendrier" }
         : aSwiper > 0
           ? { surtitre: "À choisir", titre: `${aSwiper} idées t'attendent`, texte: "Garde celles qui te ressemblent : on te prépare le plan de tournage.", bouton: "Voir mes idées", lien: "/idees" }
           : null;
