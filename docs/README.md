@@ -9,19 +9,17 @@ Le sommaire. Lis dans l'ordre si tu découvres le projet.
 | 3 | [Vue d'ensemble de la base](base-de-donnees/00_vue-ensemble.md) | Le plan complet des données et comment elles s'enchaînent | 10 min |
 | 4 | Les fiches des tables (ci-dessous) | Le détail de chaque table, de A à Z | 3 min par table |
 
-## Les 9 tables, dans l'ordre du parcours de Léa
+## Les 7 tables, dans l'ordre du parcours de Léa
 
 | Étape | Table | En une phrase |
 |---|---|---|
-| 1. Connaître la marque | [creatrice](base-de-donnees/01_creatrice.md) | Le profil de l'utilisatrice |
-| 1. Connaître la marque | [analyse_marque](base-de-donnees/02_analyse_marque.md) | Ce que l'app a compris de sa marque |
-| 2. Choisir ses inspirations | [inspiration](base-de-donnees/03_inspiration.md) | Le catalogue de publications qui marchent |
-| 2. Choisir ses inspirations | [choix_inspiration](base-de-donnees/04_choix_inspiration.md) | Ses swipes : j'aime ou je passe |
-| 3. Recevoir des idées | [idee](base-de-donnees/05_idee.md) | Les idées de posts proposées chaque lundi |
-| 4. Créer et programmer | [post](base-de-donnees/06_post.md) | Une publication prête ou programmée |
-| 4. Créer et programmer | [media](base-de-donnees/07_media.md) | Les photos et vidéos d'un post |
-| 4. Créer et programmer | [rappel](base-de-donnees/08_rappel.md) | Les notifications avant publication |
-| 5. Mesurer | [statistique](base-de-donnees/09_statistique.md) | Les résultats d'un post, jour par jour |
+| 1. Marque | [creatrice](base-de-donnees/01_creatrice.md) | Le profil de l'utilisatrice, créé tout seul à l'inscription |
+| 1. Marque | [univers_marque](base-de-donnees/02_univers_marque.md) | Ce que l'app a compris de sa marque (via Apify) |
+| 2. Collecte et 3. Swipe | [idee](base-de-donnees/03_idee.md) | Les posts publics qui marchent, à swiper |
+| 4. Création | [post](base-de-donnees/04_post.md) | Sa publication : brouillon, programmée, publiée |
+| 4. Création | [media](base-de-donnees/05_media.md) | Les photos et vidéos d'un post |
+| 4. Création | [rappel](base-de-donnees/06_rappel.md) | Les rappels avant publication |
+| 5. Résultats | [statistique](base-de-donnees/07_statistique.md) | Les résultats d'un post, jour par jour |
 
 ## Comment chaque fiche est construite
 

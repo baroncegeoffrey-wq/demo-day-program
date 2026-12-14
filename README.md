@@ -21,14 +21,14 @@ Notre question de départ (HMW) : *comment aider les entrepreneurs à rester ré
 
 ```mermaid
 flowchart LR
-    A["1. Connaître la marque<br/>Léa connecte Instagram"] --> B["2. Choisir ses inspirations<br/>Elle swipe des Reels"]
-    B --> C["3. Recevoir des idées<br/>3 idées chaque lundi"]
-    C --> D["4. Créer et programmer<br/>Photos, texte, date"]
-    D --> E["5. Mesurer<br/>Ce qui a marché"]
-    E -.nourrit.-> C
+    A["1. Marque<br/>Léa s'inscrit,<br/>l'app lit son Insta"] --> B["2. Collecte<br/>des posts qui marchent<br/>dans sa niche"]
+    B --> C["3. Swipe<br/>elle garde les meilleurs<br/>et les pose sur un jour"]
+    C --> D["4. Création<br/>ses photos, son texte,<br/>programmé"]
+    D --> E["5. Résultats<br/>vues, j'aime,<br/>commentaires"]
+    E -.nourrit.-> B
 ```
 
-Le fil rouge de toute la doc : **Léa**, qui tient une petite marque, « Atelier Léa ». Chaque exemple suit ce qu'elle fait dans l'app.
+Le fil rouge de toute la doc : **Léa**, qui tient une petite marque de céramique, « Atelier Léa ». Chaque exemple suit ce qu'elle fait dans l'app.
 
 ## La stack
 
@@ -37,10 +37,11 @@ Le fil rouge de toute la doc : **Léa**, qui tient une petite marque, « Atelier
 | Claude Code | Écrire le code | On décrit, il code, on teste, on corrige |
 | GitHub | Garder les versions | Ce dépôt. Un commit par étape qui marche |
 | Supabase | Base de données, comptes, fichiers | Toutes les données de l'app, protégées par utilisatrice |
-| Vercel | Mettre l'app en ligne | Chaque envoi sur GitHub met le site à jour |
-| Make | Automatisations | Rappels, relances, tâches répétitives |
+| Next.js + Vercel | Le front, mis en ligne | Chaque envoi sur GitHub met le site à jour |
+| Apify | Données Instagram | Lit les pages publiques : profil, posts qui marchent, stats |
+| Make | Automatisations | Lance Apify, crée les idées et les rappels, relève les stats |
 
-Plus tard selon les fonctions : API Claude (idées, textes) et API Instagram (publication, statistiques).
+Plus tard selon les fonctions : API Claude (textes, explications) et API Instagram (publication).
 
 ## Comment est rangé le dépôt
 
@@ -56,7 +57,7 @@ demo-day-program/
 │       ├── 00_vue-ensemble.md   ← le schéma complet et comment tout s'enchaîne
 │       ├── 01_creatrice.md      ← une fiche par table
 │       ├── ...
-│       └── 09_statistique.md
+│       └── 07_statistique.md
 └── supabase/
     └── migrations/          ← le code SQL qui crée la base, dans l'ordre
 ```
@@ -74,10 +75,11 @@ demo-day-program/
 |---|---|
 | Cadrage, personas, benchmark | ✅ Fait (Notion) |
 | Prototype Figma, tests utilisateurs, V2 | ✅ Fait |
-| Base de données Supabase (9 tables + sécurité) | ✅ Créée le 14/12/2026 |
+| Base de données Supabase (7 tables, sécurité, inscription automatique) | ✅ Créée le 14/12/2026, sur le modèle d'Adeline |
 | Espace de stockage des photos et vidéos | ⬜ À faire |
 | Front (les écrans de l'app) | ⬜ À faire |
-| Connexion Instagram, idées par IA, publication | ⬜ À faire |
+| Branchement Apify (univers, idées, stats) via Make | ⬜ À faire |
+| Publication sur Instagram | ⬜ À faire |
 
 Le suivi détaillé (tickets, sprints, responsables) est dans Notion : page **Projet Démo Day** > **Roadmap Méthode Agile**.
 

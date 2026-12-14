@@ -11,11 +11,17 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 
 ## La stack
 
-- **Front** : à définir avec l'équipe (on part sur une app web déployée sur Vercel).
+- **Front** : Next.js, déployé sur Vercel (relié à ce dépôt GitHub).
 - **Base, comptes, fichiers** : Supabase, projet hébergé dans l'org « magwear » (région eu-west-3).
-- **Mise en ligne** : Vercel, relié à ce dépôt GitHub.
-- **Automatisations** : Make, appelé par webhook, qui lit et écrit dans Supabase.
-- **Plus tard** : API Claude (idées, textes), API Instagram (publication, stats).
+- **Données Instagram** : Apify (scraping de données publiques), lancé côté serveur. Pas l'API Meta pour la lecture.
+- **Automatisations** : Make, qui lance Apify et écrit dans Supabase avec la clé `service_role`.
+- **Plus tard** : API Claude (textes), API Instagram (publication).
+
+## Qui écrit où
+
+- **Le front** (clé `anon`, RLS) : met à jour `creatrice`, swipe `idee` (statut, jour_prevu), crée et modifie `post` et `media`.
+- **Le serveur** (Make, fonctions, clé `service_role`) : écrit `univers_marque`, crée les `idee`, crée et envoie les `rappel`, écrit les `statistique`, passe les posts en `publie`.
+- **Le trigger `a_l_inscription`** : crée la ligne `creatrice` à chaque nouveau compte. Ne jamais faire d'insert dans `creatrice` depuis le front.
 
 ## Règles absolues
 
@@ -29,7 +35,8 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 
 - Tables et colonnes en **français, minuscules, sans accent, au singulier** : `creatrice`, `idee`, `date_publication`.
 - Clés étrangères : `nomtable_id` (ex. `creatrice_id`).
-- Valeurs de statut en minuscules sans accent : `proposee`, `a_preparer`, `jour_j`.
+- Valeurs de statut en minuscules sans accent : `proposee`, `ecartee`, `brouillon`.
+- Identifiants en uuid partout (`gen_random_uuid()`).
 - L'identifiant d'une créatrice est **le même uuid que son compte** (`auth.users.id`). C'est ce qui permet la RLS avec `auth.uid()`.
 
 ## Style de la doc et des textes
@@ -43,8 +50,10 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 
 | Table.colonne | Valeurs |
 |---|---|
-| `idee.statut` | `proposee`, `gardee`, `passee` |
-| `post.statut` | `a_preparer`, `programme`, `publie` |
+| `idee.statut` | `proposee`, `gardee`, `ecartee` |
+| `post.statut` | `brouillon`, `programme`, `publie` |
 | `media.type` | `photo`, `video` |
-| `rappel.moment` | `veille`, `jour_j` |
+| `univers_marque.source` | `apify` |
 | `creatrice.posts_par_semaine` | de 1 à 7 |
+
+Toutes les tables ont `created_at` et `updated_at` (mis à jour par le trigger `maj_updated_at`). Toute nouvelle table doit les avoir aussi.

@@ -4,7 +4,17 @@ Le plan complet des données de Program. Si tu ne lis qu'un fichier sur la base,
 
 ## En une phrase
 
-**Léa est au centre.** Elle swipe des inspirations, reçoit des idées, en transforme une en post, et on mesure le résultat.
+**Léa est au centre.** L'app récupère des posts Instagram qui ont marché (avec Apify), Léa les swipe, en garde un, le transforme en post, et on mesure le résultat.
+
+## D'où viennent les données
+
+| Source | Ce qu'elle apporte | Qui écrit dans la base |
+|---|---|---|
+| **Léa**, dans l'app | Son profil, ses swipes, ses posts, ses photos | Le front (avec la clé publique, protégée par la RLS) |
+| **Apify** | Les données publiques d'Instagram : son compte (abonnés, bio), les posts qui marchent dans sa niche, les stats de ses posts | Le serveur (Make ou fonction Supabase, clé `service_role`) |
+| **Supabase** lui-même | Le compte de connexion, et la ligne `creatrice` créée automatiquement à l'inscription | Un trigger |
+
+Apify est un outil de scraping : il lit les pages publiques d'Instagram. On n'utilise pas l'API officielle de Meta pour récupérer les données.
 
 ## Le schéma complet
 
@@ -14,12 +24,9 @@ Chaque boîte est une table. Les traits montrent les liens. Lis les symboles com
 ```mermaid
 erDiagram
     AUTH_USERS ||--|| CREATRICE : "est le compte de"
-    CREATRICE ||--o| ANALYSE_MARQUE : "a"
-    CREATRICE ||--o{ CHOIX_INSPIRATION : "swipe"
-    INSPIRATION ||--o{ CHOIX_INSPIRATION : "est swipée dans"
+    CREATRICE ||--o| UNIVERS_MARQUE : "a"
     CREATRICE ||--o{ IDEE : "reçoit"
-    INSPIRATION |o--o{ IDEE : "inspire"
-    CREATRICE ||--o{ POST : "publie"
+    CREATRICE ||--o{ POST : "programme"
     IDEE ||--o| POST : "devient"
     POST ||--o{ MEDIA : "contient"
     POST ||--o{ RAPPEL : "déclenche"
@@ -35,57 +42,54 @@ erDiagram
         int posts_par_semaine "1 à 7"
         text compte_instagram UK
     }
-    ANALYSE_MARQUE {
-        bigint id PK
+    UNIVERS_MARQUE {
+        uuid id PK
         uuid creatrice_id FK "unique"
         text territoire_marque
         text niche
-    }
-    INSPIRATION {
-        bigint id PK
-        text compte_source
-        text format
-        text niche
-    }
-    CHOIX_INSPIRATION {
-        uuid creatrice_id PK
-        bigint inspiration_id PK
-        boolean aimee
+        int nb_abonnes
+        text source "toujours apify"
     }
     IDEE {
-        bigint id PK
+        uuid id PK
         uuid creatrice_id FK
-        bigint inspiration_id FK "facultatif"
+        text url_post "unique par créatrice"
+        text compte_source
+        int nb_vues
         text titre
-        date semaine
-        text statut "proposee, gardee, passee"
+        text statut "proposee, gardee, ecartee"
+        date jour_prevu "facultatif"
     }
     POST {
-        bigint id PK
+        uuid id PK
         uuid creatrice_id FK
-        bigint idee_id FK "unique"
+        uuid idee_id FK "unique"
         timestamptz date_publication
-        text statut "a_preparer, programme, publie"
+        text statut "brouillon, programme, publie"
+        text instagram_url "facultatif"
     }
     MEDIA {
-        bigint id PK
-        bigint post_id FK
+        uuid id PK
+        uuid post_id FK
         text type "photo ou video"
         int ordre
     }
     RAPPEL {
-        bigint id PK
-        bigint post_id FK
-        text moment "veille ou jour_j"
-        boolean lu
+        uuid id PK
+        uuid post_id FK
+        timestamptz envoyer_a
+        boolean envoye
     }
     STATISTIQUE {
-        bigint post_id PK
-        date date PK
+        uuid post_id PK
+        date date_releve PK
         int vues
         int jaime
+        int commentaires
     }
 ```
+
+Toutes les tables ont aussi `created_at` (date de création) et `updated_at` (dernière modification, mise à jour toute seule). Elles ne sont pas dessinées pour garder le schéma lisible.
 
 ## Le parcours de Léa, étape par étape
 
@@ -93,46 +97,48 @@ erDiagram
 sequenceDiagram
     actor L as Léa
     participant App
+    participant Serveur as Serveur (Make + Apify)
     participant Base as Base Supabase
 
-    L->>App: Crée son compte, remplit son profil
-    App->>Base: 1 ligne dans creatrice
-    App->>Base: 1 ligne dans analyse_marque
-    L->>App: Swipe 10 Reels (j'aime / je passe)
-    App->>Base: 10 lignes dans choix_inspiration
-    Note over App,Base: Chaque lundi à 8 h
-    App->>Base: 3 lignes dans idee (statut proposee)
-    L->>App: Garde une idée, choisit jeudi 18 h
-    App->>Base: idee.statut = gardee, 1 ligne dans post
-    L->>App: Envoie 3 photos, valide le texte
-    App->>Base: 3 lignes dans media, post.statut = programme
-    App->>Base: 2 lignes dans rappel (veille, jour J)
-    Note over App,Base: Jeudi 18 h, publication
-    App->>Base: post.statut = publie
-    App->>Base: 1 ligne par jour dans statistique
+    L->>App: Crée son compte (email, mot de passe, prénom)
+    App->>Base: compte créé dans auth.users
+    Base->>Base: le trigger crée sa ligne creatrice
+    L->>App: Complète son profil (marque, Insta, rythme)
+    App->>Base: creatrice mise à jour
+    Serveur->>Base: Apify lit son Insta, 1 ligne univers_marque
+    Note over Serveur,Base: Chaque lundi
+    Serveur->>Base: Apify trouve des posts qui marchent, lignes idee (proposee)
+    L->>App: Swipe les idées, en garde une pour jeudi
+    App->>Base: idee.statut = gardee, jour_prevu = jeudi
+    L->>App: Prépare le post (photos, texte)
+    App->>Base: 1 post (brouillon) + lignes media
+    L->>App: Valide
+    App->>Base: post.statut = programme
+    Serveur->>Base: lignes rappel (avec l'heure d'envoi)
+    Note over Serveur,Base: Jeudi 18 h, publication
+    Serveur->>Base: post.statut = publie, instagram_url rempli
+    Serveur->>Base: chaque jour, 1 ligne statistique
 ```
 
-| Étape | Ce que fait Léa | Tables touchées |
+| Étape | Ce qui se passe | Tables touchées |
 |---|---|---|
-| 1. Connaître la marque | Elle crée son compte, connecte Instagram, l'app analyse son univers | `creatrice`, `analyse_marque` |
-| 2. Choisir ses inspirations | Elle swipe des Reels, l'app garde ce qu'elle aime | `inspiration`, `choix_inspiration` |
-| 3. Recevoir des idées | Chaque lundi, 3 idées avec « pourquoi on te la propose » | `idee` |
-| 4. Créer et programmer | Elle choisit un jour, envoie ses photos ou vidéos, valide le texte | `post`, `media`, `rappel` |
-| 5. Mesurer | Après publication, elle voit ce qui a marché | `statistique` |
+| 1. Marque | Léa s'inscrit et complète son profil. Apify lit son Instagram | `creatrice`, `univers_marque` |
+| 2. Collecte | Apify récupère des posts publics qui ont marché dans sa niche | `idee` |
+| 3. Swipe | Léa garde ou écarte chaque idée, et pose celles qu'elle garde sur un jour | `idee` |
+| 4. Création | L'idée gardée devient un post, avec ses photos et ses rappels | `post`, `media`, `rappel` |
+| 5. Résultats | Après publication, on relève les chiffres chaque jour | `statistique` |
 
-## Les 9 tables en un coup d'œil
+## Les 7 tables en un coup d'œil
 
-| Table | Contient | Une ligne = | Appartient à | Fiche |
+| Table | Contient | Une ligne = | Qui la remplit | Fiche |
 |---|---|---|---|---|
-| `creatrice` | Les profils | Une utilisatrice | Son compte | [01](01_creatrice.md) |
-| `analyse_marque` | L'analyse de la marque | L'analyse d'une créatrice | Une créatrice | [02](02_analyse_marque.md) |
-| `inspiration` | Le catalogue de publications | Une publication d'un autre compte | Personne (partagée) | [03](03_inspiration.md) |
-| `choix_inspiration` | Les swipes | Un swipe d'une créatrice sur une inspiration | Une créatrice | [04](04_choix_inspiration.md) |
-| `idee` | Les idées de posts | Une idée proposée | Une créatrice | [05](05_idee.md) |
-| `post` | Les publications | Un post | Une créatrice | [06](06_post.md) |
-| `media` | Les photos et vidéos | Un fichier | Un post | [07](07_media.md) |
-| `rappel` | Les notifications | Un rappel | Un post | [08](08_rappel.md) |
-| `statistique` | Les résultats | Les chiffres d'un post pour un jour | Un post | [09](09_statistique.md) |
+| `creatrice` | Les profils | Une utilisatrice | Le trigger, puis Léa | [01](01_creatrice.md) |
+| `univers_marque` | Ce que l'app a compris de la marque | L'analyse d'une créatrice | Le serveur (Apify) | [02](02_univers_marque.md) |
+| `idee` | Les posts publics à swiper | Une proposition pour une créatrice | Le serveur (Apify), puis Léa swipe | [03](03_idee.md) |
+| `post` | Les publications | Un post | Léa | [04](04_post.md) |
+| `media` | Les photos et vidéos | Un fichier | Léa | [05](05_media.md) |
+| `rappel` | Les notifications | Un rappel | Le serveur | [06](06_rappel.md) |
+| `statistique` | Les résultats | Les chiffres d'un post pour un jour | Le serveur (Apify) | [07](07_statistique.md) |
 
 ## La sécurité, en une image
 
@@ -142,43 +148,47 @@ Toutes les tables ont la **RLS activée**. Le principe : la base regarde qui est
 flowchart TD
     U["Léa est connectée<br/>auth.uid() = id de Léa"] --> Q{"Quelle table ?"}
     Q -->|creatrice| A["Seulement sa ligne"]
-    Q -->|"analyse_marque, choix_inspiration,<br/>idee, post"| B["Seulement les lignes où<br/>creatrice_id = son id"]
+    Q -->|"univers_marque, idee, post"| B["Seulement les lignes où<br/>creatrice_id = son id"]
     Q -->|"media, rappel, statistique"| C["Seulement celles<br/>de SES posts"]
-    Q -->|inspiration| D["Tout le catalogue,<br/>en lecture seule"]
 ```
 
 | Table | Lire | Créer | Modifier | Supprimer |
 |---|---|---|---|---|
-| `creatrice` | sa ligne | sa ligne | sa ligne | sa ligne |
-| `analyse_marque` | la sienne | la sienne | la sienne | la sienne |
-| `inspiration` | tout | non | non | non |
-| `choix_inspiration` | les siens | les siens | les siens | les siens |
-| `idee` | les siennes | les siennes | les siennes | les siennes |
-| `post` | les siens | les siens | les siens | les siens |
+| `creatrice` | sa ligne | non (le trigger le fait) | sa ligne | non |
+| `univers_marque` | le sien | non | non | non |
+| `idee` | les siennes | non | les siennes (swipe, jour) | non |
+| `post` | les siens | oui, depuis **une de ses** idées | les siens | les siens |
 | `media` | ceux de ses posts | ceux de ses posts | ceux de ses posts | ceux de ses posts |
-| `rappel` | ceux de ses posts | non | oui (marquer lu) | non |
+| `rappel` | ceux de ses posts | non | non | non |
 | `statistique` | celles de ses posts | non | non | non |
 
-Ce que la créatrice ne peut pas faire elle-même (remplir le catalogue d'inspirations, créer les rappels, écrire les stats) est fait par le serveur (fonctions Supabase ou Make) avec la clé `service_role`, qui passe outre la RLS.
+Tout ce qui est marqué « non » est fait par le serveur (Make ou fonction Supabase) avec la clé `service_role`, qui passe outre la RLS. Comme ça, les données qui viennent d'Instagram ne peuvent pas être trafiquées depuis l'app.
 
 ## Les choix qu'on a faits (et pourquoi)
 
 | Choix | Pourquoi |
 |---|---|
 | L'id de `creatrice` est l'id du compte Supabase | Un seul identifiant pour tout. La sécurité devient simple : `id = auth.uid()` |
-| `inspiration` est partagée entre toutes | Le même Reel peut inspirer plusieurs créatrices de la même niche. On ne le stocke qu'une fois |
-| `statistique` a une ligne par jour | Pour voir l'évolution d'un post (jour 1, jour 2...) et pas seulement le dernier chiffre |
-| Une idée ne donne qu'un seul post | Plus simple à suivre : on sait quelle idée a donné quel résultat |
-| Les ids des autres tables sont des numéros auto | Plus lisibles que des uuid pour le debug, et suffisants ici |
+| La ligne `creatrice` est créée par un trigger | Pas de compte sans profil. Les champs du profil sont facultatifs parce qu'à l'inscription on ne les a pas encore |
+| Pas de table « inspiration » séparée | Ce que Léa swipe, c'est le post public lui-même. Une seule table `idee`, plus simple, et chaque ligne appartient à une créatrice (sécurité facile) |
+| `url_post` unique **par créatrice** | Le même Reel ne peut pas être proposé deux fois à Léa, mais il peut l'être à Léa et à Sophie |
+| `post` garde un lien direct vers la créatrice | On pourrait le retrouver via l'idée, mais ce raccourci rend la sécurité simple et rapide |
+| `statistique` a une ligne par jour | Pour montrer une courbe : « ton Reel décolle » |
+| Des uuid partout | Des identifiants impossibles à deviner, et le même format que les comptes Supabase |
 
 ## Ce qui n'est pas encore dans la base
 
 | Besoin | Ticket | Quand |
 |---|---|---|
 | Espace de stockage des photos et vidéos (bucket) | SB-08 | Sprint 1 |
-| Jeton de connexion Instagram | SB-12 | Sprint 2 |
-| Données d'exemple pour la démo (Léa, inspirations) | SB-09 | Sprint 1 |
+| Données d'exemple pour la démo (Léa, idées, stats) | SB-09 | Sprint 1 |
+| Jeton de connexion Instagram (pour publier) | SB-12 | Sprint 2 |
 
 ## Où est le code
 
-Le SQL qui crée tout ça : [`supabase/migrations/20261214_schema_initial.sql`](../../supabase/migrations/20261214_schema_initial.sql). Il a été appliqué le 14/12/2026 sur le projet Supabase de l'org magwear.
+| Fichier | Ce qu'il fait |
+|---|---|
+| [`20261214_schema_initial.sql`](../../supabase/migrations/20261214_schema_initial.sql) | Première version (9 tables). **Remplacée**, gardée pour l'historique |
+| [`20261214b_modele_adeline.sql`](../../supabase/migrations/20261214b_modele_adeline.sql) | La version actuelle : les 7 tables d'Adeline, le trigger, la sécurité |
+
+Les deux ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre.
