@@ -69,7 +69,7 @@ function Idees() {
               <span className="chip chip-sombre">Idée {rang} sur {total}</span>
             </div>
             {/* Le vrai post, avec le lecteur d'Instagram. Hauteur limitée : on garde la vidéo, on coupe les commentaires. */}
-            <div className="max-h-[50dvh] overflow-hidden bg-white">
+            <div className="max-h-[42dvh] overflow-hidden bg-white">
               <ReelSource url={carte.url_post} />
             </div>
           </div>
@@ -83,7 +83,7 @@ function Idees() {
           </div>
 
           {/* Les actions, sous le pouce, au-dessus de la barre du bas */}
-          <div className="sticky bottom-24 z-20 -mx-5 flex items-center justify-center gap-5 bg-gradient-to-b from-cream/0 via-cream to-cream px-5 pb-2 pt-4">
+          <div className="sticky bottom-24 z-20 -mx-5 flex items-center justify-center gap-5 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-4">
             <button className="rond" aria-label="Passer cette idée" onClick={() => swiper(carte, "ecartee")}><Icone nom="croix" /></button>
             <p className="m-0 max-w-32 text-center text-xs leading-tight text-muted">Garde ce qui te ressemble, passe le reste</p>
             <button className="rond rond-lagon" aria-label="Garder cette idée" onClick={() => swiper(carte, "gardee")}><Icone nom="coeur" plein /></button>

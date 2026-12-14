@@ -64,7 +64,7 @@ export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardVi
         </div>
 
         {/* L'original (même lecteur pour tous les plans : il n'est pas rechargé) */}
-        <div className="cadre-reel max-h-[40dvh] overflow-hidden bg-white">
+        <div className="cadre-reel max-h-[34dvh] overflow-hidden bg-white">
           <ReelSource url={urlPost} />
         </div>
 
@@ -108,7 +108,7 @@ export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardVi
         </section>
       )}
 
-      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-gradient-to-b from-cream/0 via-cream to-cream px-5 pb-2 pt-5">
+      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
         <button aria-label="Plan précédent" disabled={i === 0} onClick={() => setI(i - 1)}
           className="btn btn-ghost !w-[52px] flex-none !p-0"><Icone nom="gauche" /></button>
         <button className="btn" onClick={() => onFilmer?.(p.numero)}>

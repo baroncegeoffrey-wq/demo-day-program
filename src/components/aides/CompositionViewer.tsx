@@ -27,7 +27,7 @@ export function CompositionViewer({ composition, urlPost, onPhotographier }: Com
 
       <p className="insight m-0"><b>Pourquoi ça marche :</b> {composition.pourquoi_ca_marche}</p>
 
-      <div className="cadre-reel max-h-[40dvh] overflow-hidden bg-white">
+      <div className="cadre-reel max-h-[34dvh] overflow-hidden bg-white">
         <ReelSource url={urlPost} />
       </div>
 
@@ -50,7 +50,7 @@ export function CompositionViewer({ composition, urlPost, onPhotographier }: Com
         </dl>
       </section>
 
-      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-gradient-to-b from-cream/0 via-cream to-cream px-5 pb-2 pt-5">
+      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
         {n > 1 && <button aria-label="Image précédente" disabled={i === 0} onClick={() => setI(i - 1)}
           className="btn btn-ghost !w-[52px] flex-none !p-0"><Icone nom="gauche" /></button>}
         <button className="btn" onClick={() => onPhotographier?.(im.numero)}>

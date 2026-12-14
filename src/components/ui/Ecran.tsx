@@ -70,7 +70,10 @@ export function BarreDuBas() {
       className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md px-3 pb-[max(10px,env(safe-area-inset-bottom))]">
       <div className="grid grid-cols-5 rounded-[22px] border border-line bg-paper/95 p-1.5 shadow-[0_14px_30px_-18px_rgba(43,27,61,.55)] backdrop-blur">
         {ONGLETS.map((o) => {
-          const actif = chemin === o.href || chemin.startsWith(o.href + "/");
+          // Le storyboard d'une idée (/idees/[id]) fait partie de « Créer »
+          const dansCreer = chemin.startsWith("/idees/");
+          const actif = o.href === "/creer" ? chemin.startsWith("/creer") || dansCreer
+            : o.href === "/idees" ? chemin === "/idees" : chemin === o.href || chemin.startsWith(o.href + "/");
           if (o.icone === "plus") {
             return (
               <Link key={o.href} href={o.href} aria-current={actif ? "page" : undefined}
@@ -109,7 +112,7 @@ export function Ecran({ children, barre = true, entete = true }: { children: Rea
 // Le bouton principal collé en bas de l'écran, au-dessus de la barre (sous le pouce)
 export function ActionDuBas({ children, auDessusDeLaBarre = true }: { children: ReactNode; auDessusDeLaBarre?: boolean }) {
   return (
-    <div className={`sticky z-20 -mx-5 mt-auto bg-gradient-to-b from-cream/0 via-cream to-cream px-5 pb-2 pt-5 ${auDessusDeLaBarre ? "bottom-24" : "bottom-0 pb-4"}`}>
+    <div className={`sticky z-20 -mx-5 mt-auto bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5 ${auDessusDeLaBarre ? "bottom-24" : "bottom-0 pb-4"}`}>
       {children}
     </div>
   );
