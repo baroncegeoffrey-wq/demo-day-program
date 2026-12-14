@@ -3,6 +3,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Composition, Storyboard } from "../../supabase/functions/_shared/aides";
 
+// Branche dev/refonte : on appelle la copie « -dev » de la fonction, pour ne pas toucher à celle en ligne.
+// À la fusion dans main : redéployer generer-aides avec ce code, puis remettre "generer-aides" ici.
+export const FONCTION_AIDES: string = "generer-aides-dev";
+
 export type Aide = Storyboard | Composition;
 
 // Lit storyboard / composition_image d'une idée (null si pas encore généré ou ancien format texte)
@@ -20,7 +24,12 @@ export function lireAide(idee: { storyboard: string | null; composition_image: s
 // Demande à Gemini (via la fonction Supabase) de générer l'aide d'une idée gardée.
 // Compter 10 à 40 secondes : afficher un écran d'attente.
 export async function genererAide(supabase: SupabaseClient, ideeId: string, forcer = false): Promise<Aide> {
-  const { data, error } = await supabase.functions.invoke("generer-aides", { body: { idee_id: ideeId, forcer } });
+  let { data, error } = await supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, forcer } });
+  // Si la copie -dev n'est pas (encore) déployée, on se rabat sur la fonction en ligne
+  const statut = (error as { context?: unknown } | null)?.context instanceof Response ? ((error as { context: Response }).context.status) : 0;
+  if (error && statut === 404 && FONCTION_AIDES !== "generer-aides") {
+    ({ data, error } = await supabase.functions.invoke("generer-aides", { body: { idee_id: ideeId, forcer } }));
+  }
   if (error) {
     // La fonction renvoie { erreur } en JSON : on affiche ce message plutôt que « non-2xx status code »
     const reponse = (error as { context?: unknown }).context;

@@ -21,7 +21,7 @@ test("format vidéo détecté", () => {
 
 test("prompt vidéo : contient la marque, l'idée et la consigne vidéo", () => {
   const p = construirePrompt(ctx);
-  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "3 à 8 plans"]) assert.ok(p.includes(m), m);
+  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "3 à 5 plans"]) assert.ok(p.includes(m), m);
 });
 
 test("prompt sans média : debut_source à null", () => {
@@ -104,3 +104,23 @@ test("nom du compte source", () => {
 });
 
 console.log(`\n${ok} tests OK`);
+
+// --- Rôles, titres courts, concept (ajoutés le 14/12) ---
+{
+  const sb = normaliserStoryboard({
+    titre: "T", concept: "Deux tenues, le public vote", adaptation: "On garde le vote, on montre nos tenues",
+    pourquoi_ca_marche: "x",
+    plans: [
+      { duree_s: 3, action: "Montre la tenue A", figures: [{ label: "Lui", position: "gauche" }, { label: "Elle", position: "droite" }] },
+      { duree_s: 3, action: "Montre la tenue B", role: "coeur", titre_court: "La tenue B" },
+      { duree_s: 3, action: "Demande de voter en commentaire" },
+    ],
+  }, true);
+  assert.equal(sb.concept, "Deux tenues, le public vote");
+  assert.equal(sb.plans[0].role, "accroche");
+  assert.equal(sb.plans[2].role, "chute");
+  assert.equal(sb.plans[1].titre_court, "La tenue B");
+  assert.equal(sb.plans[0].titre_court, "Montre la tenue A");
+  assert.equal(sb.plans[0].figures.length, 2);
+  console.log("ok  rôles, titres courts et concept");
+}

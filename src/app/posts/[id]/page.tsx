@@ -1,0 +1,191 @@
+"use client";
+// E5-E6 Post (étape 2 sur 2) : l'aperçu du Reel avec les clips de Léa, la légende et les 5 hashtags
+// (proposés par Gemini, modifiables), la date et l'heure, puis « Programmer ».
+//
+// Les hashtags sont rangés à la fin de post.description, comme sur Instagram :
+//   « Le duel de l'échauffement, vous votez pour qui ?\n\n#sportencouple #tenuesassorties ... »
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Protege, Chargement } from "@/components/Protege";
+import { Barre, Ecran } from "@/components/ui/Ecran";
+import { Icone } from "@/components/ui/Icone";
+import { LecteurReel, type SegmentReel } from "@/components/post/LecteurReel";
+import { supabase, type Idee } from "@/lib/supabase";
+import { lireAide } from "@/lib/aides";
+import { lireMedias, type Media, type Post } from "@/lib/posts";
+
+export default function PagePost() {
+  return <Protege>{() => <PostEcran />}</Protege>;
+}
+
+// Sépare la légende et les hashtags de la fin
+function decouper(description: string): { legende: string; tags: string[] } {
+  const lignes = description.trimEnd().split("\n");
+  const derniere = lignes[lignes.length - 1] ?? "";
+  if (/^(#[\p{L}\p{N}_]+\s*)+$/u.test(derniere.trim())) {
+    return { legende: lignes.slice(0, -1).join("\n").trim(), tags: derniere.trim().split(/\s+/) };
+  }
+  return { legende: description.trim(), tags: [] };
+}
+
+// datetime-local veut « AAAA-MM-JJTHH:MM » en heure locale
+function versChamp(iso: string): string {
+  const d = new Date(iso);
+  const z = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+
+function PostEcran() {
+  const { id } = useParams<{ id: string }>();
+  const [post, setPost] = useState<Post | null>(null);
+  const [idee, setIdee] = useState<Idee | null>(null);
+  const [medias, setMedias] = useState<Media[]>([]);
+  const [compte, setCompte] = useState("@toi");
+  const [legende, setLegende] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [nouveauTag, setNouveauTag] = useState("");
+  const [quand, setQuand] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [modifier, setModifier] = useState(false);
+
+  useEffect(() => {
+    const sb = supabase();
+    (async () => {
+      const { data: p } = await sb.from("post").select("*").eq("id", id).maybeSingle();
+      if (!p) { setErreur("Post introuvable."); return; }
+      const post = p as Post;
+      const [{ data: i }, m, { data: c }] = await Promise.all([
+        sb.from("idee").select("*").eq("id", post.idee_id).maybeSingle(),
+        lireMedias(sb, post.id),
+        sb.from("creatrice").select("compte_instagram, nom_marque").maybeSingle(),
+      ]);
+      const aide = i ? lireAide(i as Idee) : null;
+      const { legende: l, tags: t } = decouper(post.description);
+      setPost(post); setIdee(i as Idee); setMedias(m);
+      setCompte(c?.compte_instagram || (c?.nom_marque ? "@" + c.nom_marque.toLowerCase() : "@toi"));
+      setLegende(l || aide?.legende_suggeree || "");
+      setTags(t.length ? t : (aide?.hashtags ?? []).slice(0, 5));
+      setQuand(versChamp(post.date_publication));
+    })();
+  }, [id]);
+
+  const aide = idee ? lireAide(idee) : null;
+
+  // Les segments de l'aperçu : un par plan du storyboard (ou par média si c'est une photo)
+  const segments: SegmentReel[] = useMemo(() => {
+    if (aide?.type === "video") {
+      return aide.plans.map((p) => ({
+        media: medias.find((m) => m.ordre === p.numero) ?? null,
+        duree_s: p.duree_s, texte_ecran: p.texte_ecran, titre: p.titre_court || p.action,
+      }));
+    }
+    return medias.map((m) => ({ media: m, duree_s: 3, texte_ecran: null, titre: "Photo" }));
+  }, [aide, medias]);
+
+  function ajouterTag() {
+    const t = nouveauTag.trim().replace(/^#?/, "#").replace(/\s+/g, "").toLowerCase();
+    if (t.length > 1 && !tags.includes(t) && tags.length < 5) setTags([...tags, t]);
+    setNouveauTag("");
+  }
+
+  async function programmer() {
+    if (!post) return;
+    setEnvoi(true); setErreur(null);
+    const description = tags.length ? `${legende.trim()}\n\n${tags.join(" ")}` : legende.trim();
+    const { data, error } = await supabase().from("post")
+      .update({ description, date_publication: new Date(quand).toISOString(), statut: "programme" })
+      .eq("id", post.id).select("*").single();
+    setEnvoi(false);
+    if (error) { setErreur("Impossible de programmer : " + error.message); return; }
+    setPost(data as Post); setModifier(false);
+  }
+
+  if (erreur && !post) return <Ecran entete={false}><Barre retour="/creer" titre="Ton post" /><p className="insight">{erreur}</p></Ecran>;
+  if (!post || !idee) return <Ecran entete={false}><Barre retour="/creer" titre="Ton post" /><Chargement /></Ecran>;
+
+  const date = new Date(post.date_publication);
+  const dateTexte = `${date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+
+  // Le post est programmé (ou publié) : on montre la confirmation
+  if (post.statut !== "brouillon" && !modifier) {
+    return (
+      <Ecran entete={false}>
+        <Barre retour="/creer" titre="Ton post" />
+        <div className="flex flex-col items-center gap-2 pt-2 text-center">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-lagoon text-white"><Icone nom="coche" taille={30} /></span>
+          <h1 className="text-[30px] leading-tight">C&apos;est <em>{post.statut === "publie" ? "en ligne" : "programmé"}</em></h1>
+          <p className="m-0 text-muted">{post.statut === "publie" ? "Publié" : "Il partira tout seul"} <b className="text-plum">{dateTexte}</b>.</p>
+        </div>
+        <LecteurReel segments={segments} compte={compte} />
+        <p className="card m-0 whitespace-pre-line text-[15px]">{post.description}</p>
+        <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
+          {post.statut === "programme" && <button className="btn btn-ghost !w-auto flex-none" onClick={() => setModifier(true)}>Modifier</button>}
+          <Link href="/calendrier" className="btn">Voir ma semaine <Icone nom="fleche" taille={18} /></Link>
+        </div>
+      </Ecran>
+    );
+  }
+
+  const manquants = segments.filter((s) => !s.media).length;
+
+  return (
+    <Ecran entete={false}>
+      <Barre retour={`/idees/${idee.id}`} titre="Ton post" />
+      <p className="m-0 -mt-1 text-[13px] font-bold text-muted"><b className="text-lagoon">Étape 2 sur 2</b> · Vérifie et programme</p>
+
+      <div>
+        <p className="eyebrow">Aperçu</p>
+        <h1 className="mt-1 text-[26px] leading-tight">{aide?.titre ?? idee.titre}</h1>
+      </div>
+
+      <LecteurReel segments={segments} compte={compte} />
+      {manquants > 0 && (
+        <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
+          <Link href={`/idees/${idee.id}`} className="lien">les filmer</Link>.</p>
+      )}
+
+      <label className="flex flex-col gap-1.5">
+        <span className="flex justify-between text-[15px] font-extrabold">Ta légende <span className="text-[13px] font-semibold text-muted">proposée, à ta façon</span></span>
+        <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4}
+          className="champ !min-h-28 resize-y py-3 leading-snug" />
+      </label>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="flex justify-between text-[15px] font-extrabold">Tes hashtags <span className="text-[13px] font-semibold text-muted">{tags.length} sur 5</span></span>
+        <div className="flex flex-wrap gap-1.5">
+          {tags.map((t) => (
+            <button key={t} onClick={() => setTags(tags.filter((x) => x !== t))} className="chip gap-1" aria-label={`Retirer ${t}`}>
+              {t} <span aria-hidden>×</span>
+            </button>
+          ))}
+        </div>
+        {tags.length < 5 && (
+          <div className="flex gap-2">
+            <input className="champ" placeholder="#unautre" value={nouveauTag} onChange={(e) => setNouveauTag(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ajouterTag(); } }} />
+            <button className="btn btn-ghost !w-auto" onClick={ajouterTag}>Ajouter</button>
+          </div>
+        )}
+      </div>
+
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[15px] font-extrabold">Quand le publier</span>
+        <input type="datetime-local" value={quand} onChange={(e) => setQuand(e.target.value)} className="champ" />
+      </label>
+
+      {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
+
+      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
+        <button className="btn" disabled={envoi || !legende.trim() || !quand} onClick={programmer}>
+          {envoi ? "Un instant…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
+        </button>
+        {post.statut !== "brouillon" && (
+          <button onClick={() => setModifier(false)} className="lien self-center py-2 text-sm">Annuler les modifications</button>
+        )}
+      </div>
+    </Ecran>
+  );
+}

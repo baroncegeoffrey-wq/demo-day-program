@@ -9,6 +9,8 @@ export const CADRAGES = ["tres_large", "large", "moyen", "serre", "gros_plan", "
 export const ANGLES = ["face", "cote_gauche", "cote_droit", "dessus", "contre_plongee", "plongee", "dos"] as const;
 export const MOUVEMENTS = ["fixe", "main", "travelling", "panoramique", "zoom"] as const;
 export const POSITIONS = ["gauche", "centre", "droite"] as const;
+// Le rôle d'un plan dans le Reel : l'accroche (les 3 premières secondes), le cœur, la chute (la fin qui fait réagir)
+export const ROLES = ["accroche", "coeur", "chute"] as const;
 
 export interface Figure {
   label: string;        // qui est dans le cadre : « Lui », « Elle », « Le produit »
@@ -22,7 +24,9 @@ export interface Plan {
   cadrage: typeof CADRAGES[number];
   angle: typeof ANGLES[number];
   mouvement: typeof MOUVEMENTS[number];
-  figures: Figure[];            // 0 à 3 éléments dans le cadre
+  figures: Figure[];            // 0 à 3 éléments dans le cadre, une figure par personne
+  role?: typeof ROLES[number];  // accroche, coeur ou chute (facultatif : absent des anciens storyboards)
+  titre_court?: string;         // 3 à 5 mots pour la carte du plan : « Vous deux face caméra »
   action: string;               // quoi filmer, en une phrase
   texte_ecran: string | null;   // texte incrusté, ou null
   astuce: string | null;        // conseil pratique, ou null
@@ -34,6 +38,8 @@ export interface Storyboard {
   video_source_analysee: boolean;
   titre: string;
   pourquoi_ca_marche: string;
+  concept?: string;             // le format en une phrase : « Deux tenues, le public vote »
+  adaptation?: string;          // ce qu'on change pour la marque
   duree_totale_s: number;
   plans: Plan[];
   montage: { rythme: string; transitions: string; musique: string; sous_titres: boolean; outil: string };
@@ -107,12 +113,14 @@ export const SCHEMA_STORYBOARD = {
   type: "object",
   properties: {
     titre: str,
+    concept: str,
+    adaptation: str,
     pourquoi_ca_marche: str,
     duree_totale_s: { type: "integer" },
     plans: {
       type: "array",
       minItems: 3,
-      maxItems: 8,
+      maxItems: 6,
       items: {
         type: "object",
         properties: {
@@ -122,6 +130,8 @@ export const SCHEMA_STORYBOARD = {
           cadrage: enumDe(CADRAGES),
           angle: enumDe(ANGLES),
           mouvement: enumDe(MOUVEMENTS),
+          role: enumDe(ROLES),
+          titre_court: str,
           figures: {
             type: "array",
             maxItems: 3,
@@ -135,7 +145,7 @@ export const SCHEMA_STORYBOARD = {
           texte_ecran: strOuNull,
           astuce: strOuNull,
         },
-        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "figures", "action", "texte_ecran", "astuce"],
+        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "role", "titre_court", "figures", "action", "texte_ecran", "astuce"],
       },
     },
     montage: {
@@ -147,7 +157,7 @@ export const SCHEMA_STORYBOARD = {
     legende_suggeree: str,
     hashtags: { type: "array", items: str },
   },
-  required: ["titre", "pourquoi_ca_marche", "duree_totale_s", "plans", "montage", "materiel", "legende_suggeree", "hashtags"],
+  required: ["titre", "concept", "adaptation", "pourquoi_ca_marche", "duree_totale_s", "plans", "montage", "materiel", "legende_suggeree", "hashtags"],
 };
 
 export const SCHEMA_COMPOSITION = {
@@ -222,11 +232,16 @@ export function construirePrompt(c: Contexte): string {
   lignes.push("", "## Règles");
   if (video) {
     lignes.push(
-      "- Rends un storyboard de 3 à 8 plans, pour un Reel de 7 à 30 secondes au total.",
+      "- « concept » : le format du post source en UNE phrase simple, comme si tu l'expliquais à une amie (ex. « Deux tenues côte à côte, le public vote en commentaire »).",
+      "- « adaptation » : en une phrase, ce que la créatrice garde de l'original et ce qu'elle change pour SA marque.",
+      "- « pourquoi_ca_marche » : une phrase sur le ressort psychologique (curiosité, humour, avant/après, identification...).",
+      "- Rends un storyboard de 3 à 5 plans, pour un Reel de 7 à 20 secondes au total. Moins de plans, c'est plus facile à filmer.",
       "- « duree_totale_s » = la somme des « duree_s ».",
+      "- « role » : le 1er plan est « accroche » (il doit arrêter le pouce en moins de 3 secondes), le dernier est « chute » (la fin qui fait réagir, commenter ou partager), les autres « coeur ».",
+      "- « titre_court » : 3 à 5 mots qui résument le plan pour sa vignette (ex. « Vous deux face caméra », « Gros plan sur la matière »).",
       "- Chaque plan doit être filmable par une personne seule avec un téléphone (et un trépied si besoin).",
-      "- « figures » liste ce qui est dans le cadre (personnes ou produit), 3 maximum, avec leur place : gauche, centre ou droite. Si une seule chose : centre.",
-      "- « action » : une phrase courte, concrète, au tutoiement. Pas de jargon.",
+      "- « figures » : ce qui est dans le cadre, 3 maximum, avec leur place (gauche, centre, droite). UNE figure PAR PERSONNE : pour un couple, deux figures « Lui » et « Elle », jamais une seule figure « Couple ». Un produit seul : une figure « Le produit » au centre.",
+      "- « action » : une phrase courte qui commence par un verbe, au tutoiement, qui dit exactement quoi faire devant l'objectif. Pas de jargon de tournage.",
       "- « texte_ecran » : le texte incrusté (6 mots max) ou null.",
       "- « montage » : comment assembler les plans (rythme, transitions, type de musique sans citer de titre protégé, sous-titres, outil gratuit comme CapCut ou l'éditeur Instagram).",
     );
@@ -291,7 +306,7 @@ export function lireJson(brut: string): unknown {
 export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Storyboard {
   const o = (brut ?? {}) as Record<string, unknown>;
   const plansBruts = Array.isArray(o.plans) ? o.plans : [];
-  const plans: Plan[] = plansBruts.slice(0, 8).map((p, i) => {
+  const plans: Plan[] = plansBruts.slice(0, 6).map((p, i) => {
     const q = (p ?? {}) as Record<string, unknown>;
     const figures = Array.isArray(q.figures)
       ? q.figures.slice(0, 3).map((f) => {
@@ -307,6 +322,8 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
       angle: dans(q.angle, ANGLES, "face"),
       mouvement: dans(q.mouvement, MOUVEMENTS, "fixe"),
       figures,
+      role: dans(q.role, ROLES, i === 0 ? "accroche" : i === plansBruts.length - 1 ? "chute" : "coeur"),
+      titre_court: texte(q.titre_court) || texte(q.action).split(/\s+/).slice(0, 4).join(" "),
       action: texte(q.action),
       texte_ecran: texteOuNull(q.texte_ecran),
       astuce: texteOuNull(q.astuce),
@@ -320,6 +337,8 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
     video_source_analysee: videoAnalysee,
     titre: texte(o.titre),
     pourquoi_ca_marche: texte(o.pourquoi_ca_marche),
+    concept: texte(o.concept),
+    adaptation: texte(o.adaptation),
     duree_totale_s: plans.reduce((s, p) => s + p.duree_s, 0),
     plans,
     montage: {

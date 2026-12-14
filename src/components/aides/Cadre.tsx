@@ -9,18 +9,30 @@ export interface CadreProps {
   figures: { label: string; position: Position }[];
   angle?: string;
   mouvement?: string;
+  sombre?: boolean; // sur fond prune (cartes du storyboard) : couleurs claires
 }
 
 // Taille des silhouettes selon le cadrage (1 = plan moyen)
 const ECHELLE: Record<Cadrage, number> = { tres_large: 0.35, large: 0.55, moyen: 0.85, serre: 1.15, gros_plan: 1.6, detail: 2.2 };
 const X: Record<Position, number> = { gauche: 28, centre: 45, droite: 62 };
 const COULEURS = ["#0F7D74", "#2B1B3D", "#6E6278"]; // lagon, prune, gris prune (design du prototype)
+const COULEURS_SOMBRE = ["#7FD3C9", "#FFF8EC", "#C9B8D8"]; // lagon clair, crème, mauve clair
+
+// Les anciens storyboards dessinaient parfois une seule figure « Couple » : on la sépare en deux personnes
+function separerCouple(figures: CadreProps["figures"]): CadreProps["figures"] {
+  if (figures.length === 1 && /couple|vous deux|les deux|duo/i.test(figures[0].label)) {
+    return [{ label: "Lui", position: "gauche" }, { label: "Elle", position: "droite" }];
+  }
+  return figures;
+}
 
 const MOUVEMENT_FLECHE: Record<string, string> = {
   travelling: "M20 128 L70 128", panoramique: "M25 128 Q45 118 65 128", zoom: "M45 120 L45 132",
 };
 
-export function Cadre({ cadrage, figures, mouvement }: CadreProps) {
+export function Cadre({ cadrage, figures: brutes, mouvement, sombre = false }: CadreProps) {
+  const figures = separerCouple(brutes);
+  const couleurs = sombre ? COULEURS_SOMBRE : COULEURS;
   const s = ECHELLE[cadrage] ?? 0.85;
   const r = 8 * s;
   const yTete = 58 - r * 1.6;
@@ -36,7 +48,7 @@ export function Cadre({ cadrage, figures, mouvement }: CadreProps) {
       )}
       {figures.map((f, i) => {
         const cx = X[f.position] ?? 45;
-        const c = COULEURS[i % COULEURS.length];
+        const c = couleurs[i % couleurs.length];
         return (
           <g key={i}>
             <circle cx={cx} cy={yTete} r={r} fill={c} />
