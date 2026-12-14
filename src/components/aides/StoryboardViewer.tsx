@@ -65,14 +65,16 @@ export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardVi
           <Cadre cadrage={p.cadrage} figures={p.figures} mouvement={p.mouvement} />
           <span style={{ position: "absolute", left: 6, bottom: 6, fontSize: 11, opacity: 0.7 }}>Ton cadre</span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12, alignContent: "flex-start" }}>
-          {[`${p.duree_s} s`, LIBELLE_CADRAGE[p.cadrage], LIBELLE_ANGLE[p.angle], LIBELLE_MOUVEMENT[p.mouvement]].map((t) => (
-            <span key={t} style={{ padding: "3px 8px", borderRadius: 8, background: "rgba(127,127,127,.15)" }}>{t}</span>
-          ))}
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
+            {[`${p.duree_s} s`, LIBELLE_CADRAGE[p.cadrage], LIBELLE_ANGLE[p.angle], LIBELLE_MOUVEMENT[p.mouvement]].map((t) => (
+              <span key={t} style={{ padding: "3px 8px", borderRadius: 8, background: "rgba(127,127,127,.15)" }}>{t}</span>
+            ))}
+          </div>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.4 }}>{p.action}</p>
         </div>
       </div>
 
-      <p style={{ margin: 0, fontSize: 17, lineHeight: 1.45 }}>{p.action}</p>
       {p.texte_ecran && (
         <p style={{ margin: 0, fontSize: 14, padding: "8px 10px", borderRadius: 8, background: "rgba(212,83,126,.14)" }}>
           Texte à l&apos;écran : « {p.texte_ecran} »
