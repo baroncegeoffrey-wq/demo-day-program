@@ -43,6 +43,8 @@ stateDiagram-v2
 | `description` | texte | oui, défaut vide | La légende avec les hashtags | `Le tour, la terre, le temps... #ceramique` |
 | `statut` | texte | oui, défaut `brouillon` | `brouillon`, `programme` ou `publie` | `programme` |
 | `instagram_url` | texte | non | Le lien du post une fois publié | `https://instagram.com/p/...` |
+| `montage` | JSON | oui, défaut `{}` | Les réglages du montage automatique, changés par Léa à la voix ou à la main (voir [montage-publication.md](../montage-publication.md)) | `{"texte": "grand", "etalonnage": "chaud", "plans": {"3": {"vitesse": 0.5}}}` |
+| `audio` | JSON | non | Le son Instagram attaché au Reel à la publication | `{"id": "5877…", "titre": "Birthday Wish", "artiste": "Shuba"}` |
 | `created_at`, `updated_at` | date et heure | auto | Création, dernière modification | |
 
 **Pourquoi `creatrice_id` alors qu'on peut la retrouver via l'idée ?** C'est un raccourci pour la sécurité : la base vérifie directement `creatrice_id = auth.uid()`, sans passer par l'idée. Plus simple et plus rapide.

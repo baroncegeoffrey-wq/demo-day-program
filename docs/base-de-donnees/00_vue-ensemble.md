@@ -71,6 +71,8 @@ erDiagram
         timestamptz date_publication
         text statut "brouillon, programme, publie"
         text instagram_url "facultatif"
+        jsonb montage "réglages du montage"
+        jsonb audio "facultatif, son Instagram"
     }
     MEDIA {
         uuid id PK
