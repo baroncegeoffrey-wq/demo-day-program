@@ -40,8 +40,9 @@ Le fil rouge de toute la doc : **Léa**, qui tient une petite marque de céramiq
 | Next.js + Vercel | Le front, mis en ligne | Chaque envoi sur GitHub met le site à jour |
 | Apify | Données Instagram | Lit les pages publiques : profil, posts qui marchent, stats |
 | Make | Automatisations | Lance Apify, crée les idées et les rappels, relève les stats |
+| API Claude | Aides de création | Écrit le storyboard ou les conseils de composition d'une idée gardée |
 
-Plus tard selon les fonctions : API Claude (textes, explications) et API Instagram (publication).
+Plus tard : API Instagram (publication).
 
 ## Comment est rangé le dépôt
 

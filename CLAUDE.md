@@ -15,12 +15,13 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 - **Base, comptes, fichiers** : Supabase, projet hébergé dans l'org « magwear » (région eu-west-3).
 - **Données Instagram** : Apify (scraping de données publiques), lancé côté serveur. Pas l'API Meta pour la lecture.
 - **Automatisations** : Make, qui lance Apify et écrit dans Supabase avec la clé `service_role`.
-- **Plus tard** : API Claude (textes), API Instagram (publication).
+- **API Claude** : aides de création des idées gardées (storyboard, composition), et plus tard les textes des posts.
+- **Plus tard** : API Instagram (publication).
 
 ## Qui écrit où
 
 - **Le front** (clé `anon`, RLS) : met à jour `creatrice`, swipe `idee` (statut, jour_prevu), crée et modifie `post` et `media`.
-- **Le serveur** (Make, fonctions, clé `service_role`) : écrit `univers_marque`, crée les `idee`, crée et envoie les `rappel`, écrit les `statistique`, passe les posts en `publie`.
+- **Le serveur** (Make, fonctions, clé `service_role`) : écrit `univers_marque`, crée les `idee` et écrit leurs aides (`storyboard`, `composition_image`, via l'API Claude), crée et envoie les `rappel`, écrit les `statistique`, passe les posts en `publie`.
 - **Le trigger `a_l_inscription`** : crée la ligne `creatrice` à chaque nouveau compte. Ne jamais faire d'insert dans `creatrice` depuis le front.
 
 ## Règles absolues

@@ -5,9 +5,9 @@
 
 ## À quoi elle sert
 
-Une idée, c'est **un post Instagram public qui a bien marché**, trouvé par Apify sur le compte de la créatrice ou sur un compte de sa niche. On le lui montre sous forme de carte à swiper. Si elle le garde, elle le pose sur un jour de son calendrier, et il deviendra son post à elle.
+Une idée, c'est **un post Instagram public qui a bien marché**, trouvé par Apify sur le compte de la créatrice ou sur un compte de sa niche. On le lui montre sous forme de carte à swiper. Si elle le garde, elle le pose sur un jour de son calendrier, l'app lui écrit des **aides de création** (storyboard ou conseils de composition), et l'idée deviendra son post à elle.
 
-**Exemple avec Léa** : lundi, Apify trouve un Reel de `@atelier_terre` à 12 400 vues : « tournage d'un bol au ralenti ». L'app le propose à Léa avec une explication : « marche fort dans ta niche ». Léa swipe à droite et le pose sur jeudi 18 décembre.
+**Exemple avec Léa** : lundi, Apify trouve un Reel de `@atelier_terre` à 12 400 vues : « tournage d'un bol au ralenti ». L'app le propose à Léa avec une explication : « marche fort dans ta niche ». Léa swipe à droite et le pose sur jeudi 18 décembre. Aussitôt, l'API Claude lui écrit un storyboard : « Plan 1 : la motte de terre posée sur le tour, gros plan, 2 s. Plan 2 : tes mains qui montent la terre, ralenti... »
 
 **Pas de table « inspiration » à part** : ce qu'on swipe, c'est directement le post public. Chaque ligne appartient à une créatrice.
 
@@ -17,6 +17,7 @@ Une idée, c'est **un post Instagram public qui a bien marché**, trouvé par Ap
 flowchart LR
     AP["Apify<br/>(posts publics)"] -->|"via le serveur"| I(("idee"))
     C["creatrice"] --> I
+    CL["API Claude"] -.->|"aides de création<br/>quand elle est gardée"| I
     I -->|"gardée : devient au plus 1"| P["post"]
     style I fill:#ffd6e7,stroke:#c2185b
 ```
@@ -28,14 +29,14 @@ stateDiagram-v2
     [*] --> proposee : le serveur la crée (Apify)
     proposee --> gardee : Léa swipe à droite
     proposee --> ecartee : Léa swipe à gauche
-    gardee --> gardee : elle choisit un jour (jour_prevu)
+    gardee --> gardee : elle choisit un jour (jour_prevu)<br/>le serveur écrit les aides
     gardee --> [*] : elle devient un post
     ecartee --> [*]
 ```
 
 ## Ses colonnes
 
-Elles se rangent en trois groupes.
+Elles se rangent en quatre groupes.
 
 **Le post public trouvé par Apify**
 
@@ -64,6 +65,15 @@ Elles se rangent en trois groupes.
 | `statut` | texte | oui, défaut `proposee` | `proposee`, `gardee` ou `ecartee` | `gardee` |
 | `jour_prevu` | date | non | Le jour où elle veut la publier | `2026-12-18` |
 
+**Les aides de création** (écrites par le serveur avec l'API Claude, quand l'idée est gardée)
+
+| Colonne | Type | Obligatoire | Ce que c'est | Exemple |
+|---|---|---|---|---|
+| `storyboard` | texte | non | Pour une vidéo : le plan par plan à filmer | `Plan 1 : la motte sur le tour, gros plan, 2 s. Plan 2 : ...` |
+| `composition_image` | texte | non | Pour une photo : les conseils de cadrage et de mise en scène | `Lumière du matin à gauche, le bol au tiers droit, fond lin beige` |
+
+En général, une idée vidéo a un `storyboard` et une idée photo une `composition_image`. Les deux restent vides tant que l'idée n'est pas gardée.
+
 Plus `id` (uuid), `creatrice_id` (à qui on la propose), `created_at` et `updated_at`.
 
 ## Les règles
@@ -82,6 +92,8 @@ Plus `id` (uuid), `creatrice_id` (à qui on la propose), `created_at` et `update
 | Lire | Seulement ses idées |
 | Modifier | Seulement ses idées (pour swiper et choisir un jour) |
 | Créer, supprimer | **Personne depuis l'app.** C'est le serveur qui les crée avec Apify |
+
+Les aides de création (`storyboard`, `composition_image`) sont écrites par le serveur. L'app ne fait que les afficher.
 
 ## Exemples de requêtes
 
@@ -115,6 +127,14 @@ values ('<id de Léa>', 'https://instagram.com/reel/Cx...', '@atelier_terre', 'r
 on conflict (creatrice_id, url_post) do nothing;
 ```
 
+Écrire les aides quand l'idée est gardée (serveur, après l'appel à l'API Claude) :
+
+```sql
+update idee
+set storyboard = 'Plan 1 : la motte sur le tour, gros plan, 2 s. Plan 2 : tes mains qui montent la terre, ralenti.'
+where id = '<id de l''idée>' and statut = 'gardee';
+```
+
 ## Liens avec le backlog
 
 | Ticket | Ce qu'il utilise ici |
@@ -123,6 +143,7 @@ on conflict (creatrice_id, url_post) do nothing;
 | US-06 Idées du lundi | Affiche les cartes |
 | US-07 Garder ou passer une idée | Change le `statut` |
 | US-09 Calendrier automatique | Remplit `jour_prevu` |
+| US-12 Storyboard | `storyboard`, `composition_image` |
 
 ## Pièges et questions fréquentes
 

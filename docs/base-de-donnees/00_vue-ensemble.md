@@ -12,6 +12,7 @@ Le plan complet des données de Program. Si tu ne lis qu'un fichier sur la base,
 |---|---|---|
 | **Léa**, dans l'app | Son profil, ses swipes, ses posts, ses photos | Le front (avec la clé publique, protégée par la RLS) |
 | **Apify** | Les données publiques d'Instagram : son compte (abonnés, bio), les posts qui marchent dans sa niche, les stats de ses posts | Le serveur (Make ou fonction Supabase, clé `service_role`) |
+| **API Claude** | Les aides de création d'une idée gardée : storyboard (vidéo) ou conseils de composition (photo) | Le serveur |
 | **Supabase** lui-même | Le compte de connexion, et la ligne `creatrice` créée automatiquement à l'inscription | Un trigger |
 
 Apify est un outil de scraping : il lit les pages publiques d'Instagram. On n'utilise pas l'API officielle de Meta pour récupérer les données.
@@ -59,6 +60,8 @@ erDiagram
         text titre
         text statut "proposee, gardee, ecartee"
         date jour_prevu "facultatif"
+        text storyboard "facultatif, API Claude"
+        text composition_image "facultatif, API Claude"
     }
     POST {
         uuid id PK
@@ -110,6 +113,7 @@ sequenceDiagram
     Serveur->>Base: Apify trouve des posts qui marchent, lignes idee (proposee)
     L->>App: Swipe les idées, en garde une pour jeudi
     App->>Base: idee.statut = gardee, jour_prevu = jeudi
+    Serveur->>Base: l'API Claude écrit le storyboard de l'idée
     L->>App: Prépare le post (photos, texte)
     App->>Base: 1 post (brouillon) + lignes media
     L->>App: Valide
@@ -124,7 +128,7 @@ sequenceDiagram
 |---|---|---|
 | 1. Marque | Léa s'inscrit et complète son profil. Apify lit son Instagram | `creatrice`, `univers_marque` |
 | 2. Collecte | Apify récupère des posts publics qui ont marché dans sa niche | `idee` |
-| 3. Swipe | Léa garde ou écarte chaque idée, et pose celles qu'elle garde sur un jour | `idee` |
+| 3. Swipe | Léa garde ou écarte chaque idée, et pose celles qu'elle garde sur un jour. L'app lui écrit alors un storyboard ou des conseils de composition | `idee` |
 | 4. Création | L'idée gardée devient un post, avec ses photos et ses rappels | `post`, `media`, `rappel` |
 | 5. Résultats | Après publication, on relève les chiffres chaque jour | `statistique` |
 
@@ -134,7 +138,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | `creatrice` | Les profils | Une utilisatrice | Le trigger, puis Léa | [01](01_creatrice.md) |
 | `univers_marque` | Ce que l'app a compris de la marque | L'analyse d'une créatrice | Le serveur (Apify) | [02](02_univers_marque.md) |
-| `idee` | Les posts publics à swiper | Une proposition pour une créatrice | Le serveur (Apify), puis Léa swipe | [03](03_idee.md) |
+| `idee` | Les posts publics à swiper, et leurs aides de création | Une proposition pour une créatrice | Le serveur (Apify), Léa swipe, puis le serveur (API Claude) écrit les aides | [03](03_idee.md) |
 | `post` | Les publications | Un post | Léa | [04](04_post.md) |
 | `media` | Les photos et vidéos | Un fichier | Léa | [05](05_media.md) |
 | `rappel` | Les notifications | Un rappel | Le serveur | [06](06_rappel.md) |
@@ -189,9 +193,10 @@ Tout ce qui est marqué « non » est fait par le serveur (Make ou fonction Supa
 | Fichier | Ce qu'il fait |
 |---|---|
 | [`20261214100000_schema_initial.sql`](../../supabase/migrations/20261214100000_schema_initial.sql) | Première version (9 tables). **Remplacée**, gardée pour l'historique |
-| [`20261214110000_modele_adeline.sql`](../../supabase/migrations/20261214110000_modele_adeline.sql) | La version actuelle : les 7 tables d'Adeline, le trigger, la sécurité |
+| [`20261214110000_modele_adeline.sql`](../../supabase/migrations/20261214110000_modele_adeline.sql) | Les 7 tables d'Adeline, le trigger, la sécurité |
+| [`20261214113500_idee_aides_creation.sql`](../../supabase/migrations/20261214113500_idee_aides_creation.sql) | Ajoute `storyboard` et `composition_image` à `idee` |
 
-Les deux ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
+Les trois ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
 
 ## Limites connues
 
@@ -199,7 +204,7 @@ La RLS décide **quelles lignes** Léa peut modifier, pas **quelles colonnes**. 
 
 | Ce que Léa pourrait faire en trichant (en appelant la base à la main) | Ce que l'app fait normalement |
 |---|---|
-| Changer `nb_vues` ou `titre` sur **ses** idées | Elle ne modifie que `statut` et `jour_prevu` |
+| Changer `nb_vues`, `titre` ou `storyboard` sur **ses** idées | Elle ne modifie que `statut` et `jour_prevu` |
 | Passer **son** post en `publie` elle-même | C'est le serveur qui le fait au moment de la publication |
 
 Elle ne peut jamais toucher aux données d'une autre créatrice. Si on veut verrouiller ces colonnes plus tard : une migration qui limite les droits de modification colonne par colonne (`grant update (statut, jour_prevu) on idee`).
