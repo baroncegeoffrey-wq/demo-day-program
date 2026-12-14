@@ -80,7 +80,7 @@ demo-day-program/
 | Base de données Supabase (7 tables, sécurité, inscription automatique) | ✅ Créée le 14/12/2026, sur le modèle d'Adeline |
 | Documentation (ce dépôt) | ✅ À jour avec la base |
 | Espace de stockage des photos et vidéos (bucket `medias`) | ✅ Créé le 14/12/2026 |
-| Données de démo (compte magwear, tenues de sport pour couples) | 🟡 Script prêt, à lancer une fois le compte créé |
+| Données de démo (compte magwear, tenues de sport pour couples) | ✅ Chargées le 14/12/2026 |
 | Front (les écrans de l'app) | ⬜ À faire |
 | Branchement Apify (univers, idées, stats) via Make | ⬜ À faire |
 | Publication sur Instagram | ⬜ À faire |
