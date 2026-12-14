@@ -23,6 +23,35 @@ flowchart LR
 | Une ligne de texte : type, chemin, ordre | Le vrai fichier .jpg ou .mp4 |
 | Léger, rapide à lire | Lourd |
 
+## Le bucket `medias`
+
+Le stockage des fichiers est un **bucket** Supabase nommé `medias`. C'est un dossier privé : rien n'est visible publiquement.
+
+| Réglage | Valeur |
+|---|---|
+| Public | Non. On affiche les fichiers avec une URL signée (temporaire) |
+| Taille max | 100 Mo par fichier (une vidéo de Reel) |
+| Formats acceptés | jpeg, png, webp, heic, mp4, mov |
+| Rangement | `<id de la créatrice>/<id du post>/<nom du fichier>` |
+
+```mermaid
+flowchart TD
+    B[("bucket medias")] --> L["3f2a.../ (dossier de Léa)"]
+    B --> S["9c7b.../ (dossier de Sophie)"]
+    L --> P1["c41d.../ (son post du jeudi)"]
+    P1 --> F1["plan1.mp4"]
+    P1 --> F2["plan2.mp4"]
+```
+
+**Sécurité** : chaque créatrice ne peut lire, envoyer, remplacer et supprimer que dans **son** dossier, celui qui porte son id. Léa ne peut ni voir ni écrire dans le dossier de Sophie.
+
+Afficher un fichier (URL valable 1 h) :
+
+```js
+const { data } = await supabase.storage.from('medias').createSignedUrl(media.fichier, 3600);
+// data.signedUrl : à mettre dans <img> ou <video>
+```
+
 ## Ses colonnes
 
 | Colonne | Type | Obligatoire | Ce que c'est | Exemple (Léa) |
@@ -71,11 +100,12 @@ select * from media where post_id = '<id du post>' order by ordre;
 | Ticket | Ce qu'il utilise ici |
 |---|---|
 | US-13 Envoyer mes médias | Création des lignes |
-| SB-08 Espace de stockage des médias | Le bucket `medias` (**pas encore créé**) |
+| SB-08 Espace de stockage des médias | Le bucket `medias` (créé le 14/12) |
 | US-14 Montage automatique | Lit les médias dans l'ordre (V1) |
 
 ## Pièges et questions fréquentes
 
 - **« Où est le fichier ? »** Dans Supabase Storage. La table n'a que le chemin.
-- **« Le bucket n'existe pas. »** C'est le ticket SB-08. Il faudra aussi des règles de sécurité sur le bucket.
+- **« Erreur row-level security à l'envoi. »** Le chemin ne commence pas par ton id. Il doit être `${user.id}/...`.
 - **« Pourquoi le chemin commence par l'id de la créatrice ? »** Pour que la sécurité du Storage puisse dire « tu n'accèdes qu'à ton dossier ».
+- **« Mon image ne s'affiche pas avec getPublicUrl. »** Le bucket est privé : il faut `createSignedUrl`.

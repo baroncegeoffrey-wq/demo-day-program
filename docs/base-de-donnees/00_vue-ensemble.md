@@ -180,13 +180,27 @@ Tout ce qui est marqué « non » est fait par le serveur (Make ou fonction Supa
 | `statistique` a une ligne par jour | Pour montrer une courbe : « ton Reel décolle » |
 | Des uuid partout | Des identifiants impossibles à deviner, et le même format que les comptes Supabase |
 
+## Le stockage des fichiers
+
+Les photos et vidéos sont rangées dans le bucket privé `medias` de Supabase Storage, un dossier par créatrice. Détails dans la [fiche media](05_media.md).
+
+## Les données de démo
+
+Le fichier [`supabase/seed/demo_magwear.sql`](../../supabase/seed/demo_magwear.sql) remplit la base pour le compte de démo : profil, univers de marque, 10 idées (8 à swiper, 2 gardées), 1 post programmé, 1 post publié avec 4 jours de stats. Ça permet de coder et tester chaque écran sans attendre Apify et Make.
+
+| Étape | Comment |
+|---|---|
+| 1. Créer le compte de démo | Supabase > Authentication > Users > Add user, avec l'email du fichier. Le trigger crée la créatrice |
+| 2. Régler | En haut du fichier : email, marque, niche, compte Instagram... |
+| 3. Lancer | Coller le fichier dans le SQL Editor et lancer. On peut le relancer : il efface et recrée les données de démo de ce compte, et rien d'autre |
+
+Les comptes sources et les liens des idées sont **fictifs** (liens en `/p/DEMO...`). Les vrais arriveront avec Apify.
+
 ## Ce qui n'est pas encore dans la base
 
 | Besoin | Ticket | Quand |
 |---|---|---|
-| Espace de stockage des photos et vidéos (bucket) | SB-08 | Sprint 1 |
-| Données d'exemple pour la démo (Léa, idées, stats) | SB-09 | Sprint 1 |
-| Jeton de connexion Instagram (pour publier) | SB-12 | Sprint 2 |
+| Jeton de connexion Instagram (pour publier) | SB-12 | Si on a le temps, après la démo sinon |
 
 ## Où est le code
 
@@ -195,8 +209,9 @@ Tout ce qui est marqué « non » est fait par le serveur (Make ou fonction Supa
 | [`20261214100000_schema_initial.sql`](../../supabase/migrations/20261214100000_schema_initial.sql) | Première version (9 tables). **Remplacée**, gardée pour l'historique |
 | [`20261214110000_modele_adeline.sql`](../../supabase/migrations/20261214110000_modele_adeline.sql) | Les 7 tables d'Adeline, le trigger, la sécurité |
 | [`20261214113500_idee_aides_creation.sql`](../../supabase/migrations/20261214113500_idee_aides_creation.sql) | Ajoute `storyboard` et `composition_image` à `idee` |
+| [`20261214120000_bucket_medias.sql`](../../supabase/migrations/20261214120000_bucket_medias.sql) | Crée le bucket `medias` et ses règles de sécurité |
 
-Les trois ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
+Toutes ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
 
 ## Limites connues
 
