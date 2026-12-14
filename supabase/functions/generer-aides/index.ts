@@ -141,6 +141,13 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Mode « source » : le lien de la vidéo d'origine (lien Instagram temporaire, relu à chaque fois, rien n'est copié)
+  // pour montrer chaque plan de l'original en boucle dans le storyboard
+  if (corps.action === "source") {
+    const s = await chercherSource(idee.compte_source, idee.url_post);
+    return repondre(200, { video: s?.media_url && /VIDEO|REELS/i.test(s.media_type ?? "") ? s.media_url : null, image: s?.thumbnail_url ?? s?.media_url ?? null });
+  }
+
   if (idee.statut !== "gardee" && !corps.forcer) return repondre(409, { erreur: "Garde l'idée avant de générer ses aides." });
 
   const video = estVideo(idee.format);

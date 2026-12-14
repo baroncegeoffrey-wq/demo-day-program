@@ -86,3 +86,10 @@ export async function chercherIdees(supabase: SupabaseClient): Promise<{ idees_c
 export function titreIdee(idee: { titre: string; storyboard: string | null; composition_image: string | null }): string {
   return lireAide(idee)?.titre || idee.titre;
 }
+
+// Le lien de la vidéo d'origine (lien Instagram temporaire) : chaque carte du storyboard en montre un extrait en boucle
+export async function lireSource(supabase: SupabaseClient, ideeId: string): Promise<{ video: string | null; image: string | null }> {
+  const { data, error } = await supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "source" } });
+  if (error || !data) return { video: null, image: null };
+  return { video: data.video ?? null, image: data.image ?? null };
+}

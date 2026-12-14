@@ -8,7 +8,7 @@ import { Protege, Chargement } from "@/components/Protege";
 import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase, type Idee } from "@/lib/supabase";
-import { genererAide, lireAide, type Aide } from "@/lib/aides";
+import { genererAide, lireAide, lireSource, type Aide } from "@/lib/aides";
 import { creerPost, envoyerMedia, lireMedias, lirePost, type Media, type Post } from "@/lib/posts";
 import { StoryboardViewer } from "@/components/aides/StoryboardViewer";
 import { CompositionViewer } from "@/components/aides/CompositionViewer";
@@ -27,6 +27,7 @@ function AideIdee() {
   const [envoi, setEnvoi] = useState<number | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "generation" | "erreur">("chargement");
   const [erreur, setErreur] = useState<string | null>(null);
+  const [source, setSource] = useState<string | null>(null); // la vidéo d'origine, pour montrer chaque plan en boucle
 
   const charger = useCallback(async () => {
     const sb = supabase();
@@ -35,6 +36,7 @@ function AideIdee() {
     const i = data as Idee;
     setIdee(i);
     setAide(lireAide(i));
+    if (i.format === "reel") lireSource(sb, i.id).then((s) => setSource(s.video));
     const p = await lirePost(sb, i.id);
     setPost(p);
     if (p) setMedias(Object.fromEntries((await lireMedias(sb, p.id)).map((m) => [m.ordre, m])));
@@ -118,7 +120,7 @@ function AideIdee() {
       )}
 
       {idee && aide?.type === "video" && etat === "pret" && (
-        <StoryboardViewer storyboard={aide} urlPost={idee.url_post} medias={medias} envoi={envoi}
+        <StoryboardViewer storyboard={aide} urlPost={idee.url_post} source={source} medias={medias} envoi={envoi}
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
       {idee && aide?.type === "photo" && etat === "pret" && (
