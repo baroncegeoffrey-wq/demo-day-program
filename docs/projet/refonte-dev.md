@@ -48,6 +48,9 @@ Travail du soir, **à valider par l'équipe avant d'aller en ligne**. Rien n'a c
 | Prochaine action | Accueil | Calculée à partir des idées, des posts et des jours prévus |
 | Veille à la demande | Accueil et Idées | Le bouton lance la recherche (d'habitude, Make le fait chaque lundi) |
 | Montage automatique | Écran du post | Remotion monte le Reel dans le téléphone dès que tous les plans sont filmés |
+| Retouche à la voix | Écran du post | « Texte plus gros, enlève le ralenti » : Gemini change les réglages, le Reel se remonte |
+| Musique tendance | Écran du post | Sons Instagram (tendance, son de l'original, recherche), posés à la publication |
+| Storyboard « refais la tendance » | Écran À filmer | Chaque plan montre l'extrait de l'original en boucle, avec une seule consigne |
 | Publication | `publier-posts` | Publie le Reel à l'heure choisie (en attente du jeton Meta avec le droit de publier) |
 
 Les anciens storyboards restent lisibles : les nouveaux champs sont facultatifs.
@@ -66,6 +69,7 @@ Les anciens storyboards restent lisibles : les nouveaux champs sont facultatifs.
 3. Dans `src/lib/aides.ts`, remettre `FONCTION_AIDES = "generer-aides"` et `FONCTION_IDEES = "chercher-idees"`.
 4. Supprimer les fonctions `generer-aides-dev` et `chercher-idees-dev` dans Supabase.
 5. `publier-posts` est déjà en ligne (fonction nouvelle, rien à renommer).
+6. La migration `20261214223000_post_montage_musique.sql` est déjà appliquée (colonnes facultatives, sans effet sur la version en ligne).
 
 ## Limites connues
 

@@ -40,9 +40,33 @@ Le fichier sort en **MP4 H.264 + AAC, 1080 × 1920**, le format Reels d'Instagra
 |---|---|---|
 | Il faut un navigateur avec WebCodecs (Chrome, Edge, Safari récent) | Le rendu se fait dans le téléphone | En app native : Media3 (Android) et AVFoundation (iPhone), gratuits |
 | Il faut rester sur l'écran pendant le montage | Le téléphone fait le travail | Montage côté serveur (Remotion sur Vercel ou Lambda) |
-| Pas de musique ajoutée | La musique tendance se met à la publication, via l'API Audio d'Instagram | Brancher l'API Audio |
+| La musique n'est pas dans le fichier MP4 | Instagram l'ajoute à la publication (on ne peut pas télécharger les sons) | Rien à faire |
 
-## 2. La publication (fonction `publier-posts`)
+## 2. Retoucher à la voix
+
+Sous le Reel, le bloc « Retouche ton Reel » : un bouton micro (dictée du navigateur, en français) ou un champ texte.
+
+| Léa dit | Ce qui change dans `post.montage` |
+|---|---|
+| « Texte plus gros en rose » | `texte: "grand"`, `couleur: "#FF5FA2"` |
+| « Enlève le dernier plan » | `plans: [{ numero: 3, retire: true }]` |
+| « Couleurs plus chaudes » | `etalonnage: "chaud"` |
+| « Coupe le son de la vidéo » | `son_video: 0` |
+| « Une musique plus énergique » | ouvre la liste des sons sur « musique énergique » |
+
+Comment : `generer-aides` (action `retouche`) envoie à Gemini la phrase, les plans et les réglages actuels. Gemini rend les nouveaux réglages et une phrase de réponse (« Texte agrandi en rose, dernier plan retiré. »). L'app les enregistre et le Reel se remonte tout seul. Testé le 14/12 : environ 20 secondes.
+
+Les réglages possibles sont dans `supabase/functions/_shared/montage.ts` : taille et style du texte (CapCut, bulle, discret), couleur des mots forts, transitions (douces, rapides, aucune), étalonnage (naturel, chaud, froid, punchy, noir et blanc), fin à la marque, volume du son des clips, et par plan : texte, durée, vitesse, retiré.
+
+## 3. La musique
+
+Le bloc « Musique » ouvre trois onglets : **Tendance** (les sons du moment sur Instagram), **Son de l'original** (le son du compte qui a fait la tendance, s'il est autorisé), **Chercher**. On écoute l'extrait et on choisit. Le choix va dans `post.audio`.
+
+Instagram ne donne que les sons autorisés pour les applis : le choix peut être plus petit que dans l'appli Instagram. L'extrait sert à écouter dans l'app ; le vrai son est posé par Instagram au moment de la publication (`audio_configuration` : son à 80, vidéo à 40).
+
+Testé le 14/12 : 20 sons tendance trouvés avec le jeton actuel.
+
+## 4. La publication (fonction `publier-posts`)
 
 | Appel | Qui | Ce qui se passe |
 |---|---|---|
