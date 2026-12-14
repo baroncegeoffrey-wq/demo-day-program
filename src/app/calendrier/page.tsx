@@ -147,7 +147,7 @@ function Calendrier() {
 
       {posts === null ? <Chargement /> : (
         <section className="apparait flex flex-col gap-3" key={jour}>
-          <h2 className="text-xl capitalize">
+          <h2 className="text-xl first-letter:uppercase">
             {new Date(`${jour}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
           </h2>
           {duJour.length === 0 && (

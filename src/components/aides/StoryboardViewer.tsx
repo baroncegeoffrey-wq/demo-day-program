@@ -40,8 +40,11 @@ const ROLE: Record<string, { label: string; aide: string }> = {
   chute: { label: "La chute", aide: "La fin qui fait réagir : on commente, on partage, on revient." },
 };
 
+// Le 1er plan est toujours l'accroche et le dernier la chute, quoi que dise Gemini
 function roleDe(p: Plan, i: number, n: number): keyof typeof ROLE {
-  return p.role ?? (i === 0 ? "accroche" : i === n - 1 ? "chute" : "coeur");
+  if (i === 0) return "accroche";
+  if (i === n - 1) return "chute";
+  return p.role === "accroche" || p.role === "chute" ? "coeur" : (p.role ?? "coeur");
 }
 function titreCourt(p: Plan): string {
   return p.titre_court || p.action.split(/\s+/).slice(0, 5).join(" ");

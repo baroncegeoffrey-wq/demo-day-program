@@ -328,7 +328,12 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
       texte_ecran: texteOuNull(q.texte_ecran),
       astuce: texteOuNull(q.astuce),
     };
-  }).filter((p) => p.action).map((p, i) => ({ ...p, numero: i + 1 }));
+  }).filter((p) => p.action).map((p, i, tous) => ({
+    ...p,
+    numero: i + 1,
+    // Le 1er plan est toujours l'accroche, le dernier la chute
+    role: i === 0 ? "accroche" as const : i === tous.length - 1 ? "chute" as const : (p.role === "coeur" ? p.role : "coeur" as const),
+  }));
   if (plans.length < 2) throw new ReponseInvalide("Le storyboard reçu a moins de 2 plans exploitables.");
   const m = (o.montage ?? {}) as Record<string, unknown>;
   return {

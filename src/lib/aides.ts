@@ -60,3 +60,18 @@ export async function reecrireLegende(
   if (!data?.legende) throw new Error("Gemini n'a pas proposé de légende. Réessaie.");
   return data;
 }
+
+// Lance la recherche d'idées dans les comptes de référence de la niche (fonction chercher-idees).
+// D'habitude, Make le fait chaque lundi ; ce bouton permet de le faire à la demande. Compter 5 à 60 secondes.
+export async function chercherIdees(supabase: SupabaseClient): Promise<{ idees_creees: number; erreurs: Record<string, string> }> {
+  const { data, error } = await supabase.functions.invoke("chercher-idees", { body: {} });
+  if (error) {
+    const reponse = (error as { context?: unknown }).context;
+    if (reponse instanceof Response) {
+      const corps = await reponse.json().catch(() => null);
+      if (corps?.erreur) throw new Error(corps.erreur);
+    }
+    throw new Error(error.message);
+  }
+  return { idees_creees: data?.idees_creees ?? 0, erreurs: data?.erreurs ?? {} };
+}

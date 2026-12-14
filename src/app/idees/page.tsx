@@ -17,7 +17,7 @@ import { Icone } from "@/components/ui/Icone";
 import { Feuille } from "@/components/ui/Feuille";
 import { ReelSource } from "@/components/aides/ReelSource";
 import { supabase, type Idee } from "@/lib/supabase";
-import { genererAide } from "@/lib/aides";
+import { chercherIdees, genererAide } from "@/lib/aides";
 import { lundiCourt, nombre } from "@/lib/format";
 
 export default function PageIdees() {
@@ -54,6 +54,7 @@ function Idees() {
   const [rythme, setRythme] = useState(3);
   const [aPlanifier, setAPlanifier] = useState<Idee | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [recherche, setRecherche] = useState(false);
   const jours = useMemo(() => semaine(), []);
 
   useEffect(() => {
@@ -78,6 +79,18 @@ function Idees() {
       setAPlanifier(idee); // étape « Planifier »
       genererAide(supabase(), idee.id).catch((e) => console.warn("Aide non générée :", e.message));
     }
+  }
+
+  async function nouvellesIdees() {
+    setRecherche(true); setErreur(null);
+    try {
+      await chercherIdees(supabase());
+      const { data } = await supabase().from("idee").select("*").eq("statut", "proposee");
+      const l = ((data ?? []) as Idee[]).sort((a, b) => (ratio(b) ?? 0) - (ratio(a) ?? 0));
+      setIdees(l); setTotal(l.length);
+      if (!l.length) setErreur("Rien de nouveau dans ta niche pour l'instant. Reviens lundi !");
+    } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+    finally { setRecherche(false); }
   }
 
   async function planifier(jour: string | null) {
@@ -121,8 +134,11 @@ function Idees() {
       {idees === null && !erreur && <Chargement texte="On cherche ce qui marche dans ta niche..." />}
 
       {idees && !carte && (
-        <Vide titre={<>Tout est <em>swipé</em></>} texte="Tes nouvelles idées arrivent lundi. En attendant, prépare celles que tu as gardées."
-          action={<Link href="/creer" className="btn mt-2 max-w-64">Préparer mes posts <Icone nom="fleche" taille={18} /></Link>} />
+        <Vide titre={<>Tout est <em>swipé</em></>} texte="Tes nouvelles idées arrivent lundi. Tu peux aussi relancer la veille de ta niche maintenant."
+          action={<div className="mt-2 flex w-full max-w-72 flex-col gap-2">
+            <button className="btn" disabled={recherche} onClick={nouvellesIdees}>{recherche ? "On regarde ta niche…" : "✦ Chercher de nouvelles idées"}</button>
+            <Link href="/creer" className="btn btn-ghost">Préparer mes posts</Link>
+          </div>} />
       )}
 
       {carte && (
