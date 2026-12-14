@@ -54,6 +54,7 @@ demo-day-program/
 ├── docs/
 │   ├── README.md            ← le sommaire de la doc
 │   ├── glossaire.md         ← tous les mots techniques expliqués simplement
+│   ├── projet/              ← le cadrage : brief, parcours, écrans, design
 │   ├── aides-creation.md    ← le storyboard et la composition avec Gemini
 │   ├── recherche-idees.md   ← comment l'app trouve les idées de la semaine
 │   └── base-de-donnees/

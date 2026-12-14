@@ -5,6 +5,7 @@ Le sommaire. Lis dans l'ordre si tu découvres le projet.
 | # | Document | Pour comprendre quoi | Temps |
 |---|---|---|---|
 | 1 | [README du projet](../README.md) | Ce que fait l'app, la stack, où on en est | 5 min |
+| 1 bis | [Le cadrage du projet](projet/README.md) | Le brief, le parcours de Léa, les écrans E1 à E14, le design | 15 min |
 | 2 | [Glossaire](glossaire.md) | Les mots techniques (table, clé, RLS, migration...) | 5 min |
 | 3 | [Vue d'ensemble de la base](base-de-donnees/00_vue-ensemble.md) | Le plan complet des données et comment elles s'enchaînent | 10 min |
 | 4 | Les fiches des tables (ci-dessous) | Le détail de chaque table, de A à Z | 3 min par table |
