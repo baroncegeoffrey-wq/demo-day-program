@@ -154,7 +154,7 @@ export function StoryboardViewer({ storyboard, urlPost, medias, envoi, onAjouter
       </div>
 
       {/* Les cartes des plans : on glisse de l'une à l'autre */}
-      <div ref={piste} className="-mx-5 flex flex-none snap-x snap-mandatory gap-3 overflow-x-auto px-[calc(50%-100px)] pb-1 [scrollbar-width:none]">
+      <div ref={piste} className="relative -mx-5 flex flex-none snap-x snap-mandatory gap-3 overflow-x-auto px-[calc(50%-100px)] pb-1 [scrollbar-width:none]">
         {plans.map((q, j) => {
           const m = medias[q.numero];
           const r = roleDe(q, j, plans.length);
@@ -167,7 +167,7 @@ export function StoryboardViewer({ storyboard, urlPost, medias, envoi, onAjouter
                   // eslint-disable-next-line @next/next/no-img-element
                   : <img src={m.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
               ) : (
-                <span className="absolute inset-x-6 bottom-16 top-10 text-cream/60"><Cadre cadrage={q.cadrage} figures={q.figures} mouvement={q.mouvement} sombre /></span>
+                <span className="absolute inset-x-6 bottom-14 top-[34%] text-cream/60"><Cadre cadrage={q.cadrage} figures={q.figures} mouvement={q.mouvement} sombre /></span>
               )}
               <span className="absolute inset-0 bg-[linear-gradient(rgba(43,27,61,.55),transparent_22%,transparent_55%,rgba(43,27,61,.92))]" />
               <span className="absolute left-2 right-2 top-2 flex justify-between gap-1">
@@ -176,7 +176,7 @@ export function StoryboardViewer({ storyboard, urlPost, medias, envoi, onAjouter
                   : <span className="chip chip-sombre !text-[10px]">{ROLE[r].label}</span>}
               </span>
               {q.texte_ecran && (
-                <span className="absolute inset-x-3 top-[38%] text-center font-serif text-[22px] italic leading-tight [text-shadow:0_2px_8px_rgba(0,0,0,.6)]">
+                <span className="absolute inset-x-3 top-[13%] text-center font-serif text-[20px] italic leading-tight [text-shadow:0_2px_8px_rgba(0,0,0,.6)]">
                   « {q.texte_ecran} »
                 </span>
               )}
