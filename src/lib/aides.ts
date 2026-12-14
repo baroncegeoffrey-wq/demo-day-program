@@ -81,3 +81,8 @@ export async function chercherIdees(supabase: SupabaseClient): Promise<{ idees_c
   }
   return { idees_creees: data?.idees_creees ?? 0, erreurs: data?.erreurs ?? {} };
 }
+
+// Le meilleur titre d'une idée : celui du storyboard (écrit par Gemini pour la marque), sinon celui de l'idée
+export function titreIdee(idee: { titre: string; storyboard: string | null; composition_image: string | null }): string {
+  return lireAide(idee)?.titre || idee.titre;
+}

@@ -9,7 +9,7 @@ import { Protege, Chargement } from "@/components/Protege";
 import { Ecran, Vide } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase, type Idee } from "@/lib/supabase";
-import { lireAide } from "@/lib/aides";
+import { lireAide, titreIdee } from "@/lib/aides";
 
 export default function PageCreer() {
   return <Protege>{() => <Creer />}</Protege>;
@@ -77,7 +77,7 @@ function Creer() {
                   <Icone nom={fini ? "coche" : "camera"} />
                 </span>
                 <span className="flex flex-1 flex-col gap-1">
-                  <b className="font-titre text-base leading-tight">{x.idee.titre}</b>
+                  <b className="font-titre text-base leading-tight">{titreIdee(x.idee)}</b>
                   <span className="flex flex-wrap items-center gap-1.5">
                     <span className={`chip !text-[11px] ${ETAPE[x.etape].classe}`}>{ETAPE[x.etape].label}</span>
                     <span className="chip chip-o !text-[11px]">{video ? "Vidéo" : "Photo"}</span>

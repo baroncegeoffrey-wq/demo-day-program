@@ -12,7 +12,7 @@ import { Protege, Chargement } from "@/components/Protege";
 import { Ecran, usePrenom } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase, type Idee } from "@/lib/supabase";
-import { chercherIdees } from "@/lib/aides";
+import { chercherIdees, lireAide, titreIdee } from "@/lib/aides";
 import { lundiCourt } from "@/lib/format";
 
 export default function PageAccueil() {
@@ -73,7 +73,11 @@ function Accueil() {
   const brouillon = posts.find((p) => p.statut === "brouillon");
   const prochain = posts.find((p) => p.statut === "programme");
   const action: Action | null = aFilmer
-    ? { surtitre: `Pour ${jourDe(aFilmer.jour_prevu!)}`, titre: aFilmer.titre, texte: "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes.", bouton: "Filmer maintenant", lien: `/idees/${aFilmer.id}` }
+    ? {
+        surtitre: `Pour ${jourDe(aFilmer.jour_prevu!)}`, titre: titreIdee(aFilmer),
+        texte: lireAide(aFilmer) ? "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes." : "Gemini prépare ton plan de tournage. Ouvre-le dans une minute.",
+        bouton: lireAide(aFilmer) ? "Filmer maintenant" : "Voir mon plan de tournage", lien: `/idees/${aFilmer.id}`,
+      }
     : brouillon
       ? { surtitre: "Presque fini", titre: brouillon.idee?.titre ?? "Ton post", texte: "Tes clips sont là. Relis la légende et programme-le.", bouton: "Finir mon post", lien: `/posts/${brouillon.id}` }
       : gardees.some((i) => !i.jour_prevu && !ideesAvecPost.has(i.id))

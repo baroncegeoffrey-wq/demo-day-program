@@ -13,6 +13,7 @@ import { Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { Feuille } from "@/components/ui/Feuille";
 import { supabase, type Idee } from "@/lib/supabase";
+import { titreIdee } from "@/lib/aides";
 
 export default function PageCalendrier() {
   return <Protege>{() => <Calendrier />}</Protege>;
@@ -80,7 +81,7 @@ function Calendrier() {
     });
     for (const i of idees) {
       if (i.jour_prevu && jours.some((d) => cleJour(d) === i.jour_prevu)) {
-        e.push({ cle: i.id, jour: i.jour_prevu, heure: null, titre: i.titre, format: i.format, etat: "a_filmer", lien: `/idees/${i.id}` });
+        e.push({ cle: i.id, jour: i.jour_prevu, heure: null, titre: titreIdee(i), format: i.format, etat: "a_filmer", lien: `/idees/${i.id}` });
       }
     }
     return e;
@@ -178,7 +179,7 @@ function Calendrier() {
           <p className="eyebrow">À planifier</p>
           {sansJour.map((i) => (
             <div key={i.id} className="card flex items-center gap-3 !p-3">
-              <span className="flex-1 font-titre text-[15px] font-semibold leading-tight">{i.titre}</span>
+              <span className="flex-1 font-titre text-[15px] font-semibold leading-tight">{titreIdee(i)}</span>
               <button onClick={() => setAPlacer(i)} className="btn btn-ghost !min-h-11 !w-auto !text-sm">Choisir un jour</button>
             </div>
           ))}
