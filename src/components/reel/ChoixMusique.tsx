@@ -20,16 +20,28 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
   const [recherche, setRecherche] = useState("");
   const [sons, setSons] = useState<Son[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [ecoute, setEcoute] = useState<string | null>(null);
   const lecteur = useRef<HTMLAudioElement | null>(null);
 
   const charger = useCallback(async (o: Onglet, q: string) => {
-    setSons(null); setErreur(null);
+    setSons(null); setErreur(null); setNote(null);
     try {
+      const sb = supabase();
       const nom = compteSource.replace(/^@/, "");
-      setSons(o === "tendance" ? await chercherSons(supabase(), undefined, "music")
-        : o === "original" ? await chercherSons(supabase(), nom, "original_sound")
-        : await chercherSons(supabase(), q));
+      if (o === "tendance") { setSons(await chercherSons(sb, undefined, "music")); return; }
+      if (o === "original") {
+        const r = await chercherSons(sb, nom, "original_sound");
+        if (!r.length) setNote(`Le son de @${nom} n'est pas disponible pour les applis. Voici les sons tendance.`);
+        setSons(r.length ? r : await chercherSons(sb, undefined, "music"));
+        return;
+      }
+      // Recherche : la phrase entière, puis chaque mot important, puis les tendances
+      let r = q.trim() ? await chercherSons(sb, q) : [];
+      const mots = q.split(/\s+/).filter((m) => m.length > 3 && !/^(musique|tendance|plus|son|sons)$/i.test(m));
+      for (const m of mots) { if (r.length) break; r = await chercherSons(sb, m); }
+      if (!r.length) { setNote(`Rien trouvé pour « ${q} ». Voici les sons tendance.`); r = await chercherSons(sb, undefined, "music"); }
+      setSons(r);
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e)); setSons([]);
     }
@@ -78,8 +90,9 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
           </div>
         )}
         {erreur && <p className="insight m-0 !border-plum text-sm">{erreur}</p>}
+        {note && <p className="m-0 text-[13px] text-muted">{note}</p>}
         {sons === null && <p className="m-0 animate-pulse text-sm text-muted">On cherche les sons…</p>}
-        {sons && !sons.length && !erreur && onglet !== "recherche" && <p className="m-0 text-sm text-muted">Aucun son trouvé.</p>}
+        {sons && !sons.length && !erreur && <p className="m-0 text-sm text-muted">Aucun son trouvé.</p>}
         <ul className="m-0 flex max-h-[50vh] list-none flex-col gap-1.5 overflow-y-auto p-0">
           {sons?.map((s) => (
             <li key={s.id} className={`flex items-center gap-3 rounded-2xl border p-2 ${audio?.id === s.id ? "border-lagoon bg-soft" : "border-line bg-paper"}`}>
