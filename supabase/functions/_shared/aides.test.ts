@@ -1,0 +1,106 @@
+// Tests de la logique des aides : node --experimental-strip-types supabase/functions/_shared/aides.test.ts
+import assert from "node:assert/strict";
+import {
+  codeCourt, construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
+  ReponseInvalide, trouverMedia, type Contexte,
+} from "./aides.ts";
+
+let ok = 0;
+const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
+
+const ctx: Contexte = {
+  idee: { titre: "Lui vs elle : l'échauffement", format: "reel", ambiance: "Humour", pourquoi_proposee: "Très partagé", compte_source: "@run.together", nb_vues: 88000, nb_jaime: 4100 },
+  marque: { nom_marque: "Magwear", activite: "Tenues de sport assorties pour couples", cible: "Couples 25-40", ton: "Complice", niche: "Sport en couple", territoire_marque: "Le sport à deux" },
+  source: { legende: "Qui gagne ?", a_la_video: true, a_l_image: false },
+};
+
+test("format vidéo détecté", () => {
+  assert.equal(estVideo("reel"), true); assert.equal(estVideo("Vidéo"), true);
+  assert.equal(estVideo("photo"), false); assert.equal(estVideo("carrousel"), false);
+});
+
+test("prompt vidéo : contient la marque, l'idée et la consigne vidéo", () => {
+  const p = construirePrompt(ctx);
+  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "3 à 8 plans"]) assert.ok(p.includes(m), m);
+});
+
+test("prompt sans média : debut_source à null", () => {
+  const p = construirePrompt({ ...ctx, source: { legende: null, a_la_video: false, a_l_image: false } });
+  assert.ok(p.includes("Aucun média"));
+  assert.ok(p.includes("non renseigné"));
+});
+
+test("prompt photo : consignes de composition", () => {
+  const p = construirePrompt({ ...ctx, idee: { ...ctx.idee, format: "carrousel" } });
+  assert.ok(p.includes("3 à 6 pour un carrousel"));
+});
+
+test("lireJson : accepte les blocs ```json et le texte autour", () => {
+  assert.deepEqual(lireJson('```json\n{"a":1}\n```'), { a: 1 });
+  assert.deepEqual(lireJson('Voici : {"a":2} merci'), { a: 2 });
+  assert.throws(() => lireJson("pas du json"), ReponseInvalide);
+});
+
+const reponseGemini = {
+  titre: "Lui vs elle", pourquoi_ca_marche: "Humour en duo", duree_totale_s: 99,
+  plans: [
+    { numero: 7, debut_source: "0:00", duree_s: 2, cadrage: "large", angle: "face", mouvement: "fixe", figures: [{ label: "Lui", position: "gauche" }, { label: "Elle", position: "droite" }], action: "Côte à côte, regard caméra.", texte_ecran: "Lui vs elle", astuce: null },
+    { numero: 2, debut_source: "00:02.5", duree_s: 40, cadrage: "inconnu", angle: "face", mouvement: "fixe", figures: [{ label: "Lui", position: "nulle-part" }], action: "Rotations de bras.", texte_ecran: "", astuce: "Reste sérieux" },
+    { numero: 3, duree_s: 3, cadrage: "moyen", figures: "pas une liste", action: "" },
+    { numero: 4, debut_source: "0:08", duree_s: "3", cadrage: "gros_plan", angle: "dessus", mouvement: "zoom", figures: [], action: "High five." },
+  ],
+  montage: { rythme: "Rapide", transitions: "Coupe sèche", musique: "Son tendance", sous_titres: true, outil: "CapCut" },
+  materiel: ["Trépied", "", 3], legende_suggeree: "Qui gagne ?", hashtags: ["SportEnCouple", "#Fit Couple"],
+};
+
+test("storyboard : nettoyé (numéros, bornes, valeurs inconnues, plan vide retiré, total recalculé)", () => {
+  const s = normaliserStoryboard(reponseGemini, true);
+  assert.equal(s.plans.length, 3);
+  assert.deepEqual(s.plans.map((p) => p.numero), [1, 2, 3]);
+  assert.equal(s.plans[1].duree_s, 15);
+  assert.equal(s.plans[1].cadrage, "moyen");
+  assert.equal(s.plans[1].figures[0].position, "centre");
+  assert.equal(s.plans[1].debut_source, "0:02");
+  assert.equal(s.plans[1].texte_ecran, null);
+  assert.equal(s.plans[2].duree_s, 3);
+  assert.equal(s.duree_totale_s, 2 + 15 + 3);
+  assert.deepEqual(s.materiel, ["Trépied"]);
+  assert.deepEqual(s.hashtags, ["#sportencouple", "#fitcouple"]);
+  assert.equal(s.type, "video");
+});
+
+test("storyboard sans vidéo analysée : pas de moments dans le Reel source", () => {
+  const s = normaliserStoryboard(reponseGemini, false);
+  assert.ok(s.plans.every((p) => p.debut_source === null));
+  assert.equal(s.video_source_analysee, false);
+});
+
+test("storyboard vide : refusé", () => {
+  assert.throws(() => normaliserStoryboard({ plans: [{ action: "x" }] }, true), ReponseInvalide);
+  assert.throws(() => normaliserStoryboard(null, true), ReponseInvalide);
+});
+
+test("composition : nettoyée", () => {
+  const c = normaliserComposition({ titre: "À plat", images: [{ cadrage: "detail", angle: "dessus", sujet: "Les deux tenues", position_sujet: "gauche", lumiere: "Jour", decor: "Fond clair", pose: "À plat", accessoires: ["Gourde"], a_eviter: "Ombres" }, { sujet: "" }], hashtags: ["duo"] });
+  assert.equal(c.images.length, 1);
+  assert.equal(c.images[0].cadrage, "detail");
+  assert.deepEqual(c.hashtags, ["#duo"]);
+  assert.throws(() => normaliserComposition({ images: [] }), ReponseInvalide);
+});
+
+test("code court et recherche du post source", () => {
+  assert.equal(codeCourt("https://www.instagram.com/reel/Cx12_ab-C/"), "Cx12_ab-C");
+  assert.equal(codeCourt("https://www.instagram.com/p/DEMO01/"), "DEMO01");
+  assert.equal(codeCourt("https://www.instagram.com/duo.fit/reel/AbC/"), "AbC");
+  assert.equal(codeCourt("pas un lien"), null);
+  const liste = [{ permalink: "https://www.instagram.com/p/XYZ/" }, { permalink: "https://www.instagram.com/reel/ABC/", media_url: "https://cdn/x.mp4" }];
+  assert.equal(trouverMedia(liste, "https://instagram.com/reel/ABC")?.media_url, "https://cdn/x.mp4");
+  assert.equal(trouverMedia(liste, "https://instagram.com/reel/NOPE/"), null);
+});
+
+test("nom du compte source", () => {
+  assert.equal(nomCompte("@duo.fit"), "duo.fit");
+  assert.equal(nomCompte("https://www.instagram.com/duo.fit/"), "duo.fit");
+});
+
+console.log(`\n${ok} tests OK`);

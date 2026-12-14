@@ -13,6 +13,7 @@
 --
 -- Les comptes sources et les liens des posts sont FICTIFS (lien en /p/DEMO...).
 -- Ils seront remplaces par les vrais posts quand Business Discovery sera branche.
+-- Les aides des 2 idees gardees sont au format JSON de la fonction generer-aides (storyboard, composition).
 
 do $$
 declare
@@ -83,13 +84,13 @@ begin
   insert into public.idee (creatrice_id, url_post, compte_source, format, ambiance, nb_jaime, nb_vues, titre, pourquoi_proposee, semaine, statut, jour_prevu, storyboard)
   values (v_id, 'https://www.instagram.com/p/DEMO09/', '@duo.fit', 'reel', 'Rythmé', 3900, 67000,
    'La nouvelle collection en 15 secondes', 'Les présentations de collection courtes font le plus de vues chez toi', v_lundi - 7, 'gardee', current_date + 3,
-   'Plan 1 : les deux tenues pliées côte à côte, plan large, 2 s. Plan 2 : vous enfilez la veste en même temps, plan moyen, 3 s. Plan 3 : départ de course côte à côte, ralenti, 4 s. Plan 4 : high five et logo Magwear, 2 s. Musique tendance, texte « Nouvelle collection duo ».')
+   '{"version":1,"type":"video","video_source_analysee":true,"titre":"La nouvelle collection en 15 secondes","pourquoi_ca_marche":"Un départ calme, une action à deux bien synchronisée, puis une chute rythmée : on veut voir la fin.","duree_totale_s":11,"plans":[{"numero":1,"debut_source":"0:00","duree_s":2,"cadrage":"large","angle":"dessus","mouvement":"fixe","figures":[],"action":"Les deux tenues pliées côte à côte sur un fond clair.","texte_ecran":"Nouvelle collection duo","astuce":"Lumière du jour, pas de flash."},{"numero":2,"debut_source":"0:02","duree_s":3,"cadrage":"moyen","angle":"face","mouvement":"fixe","figures":[{"label":"Lui","position":"gauche"},{"label":"Elle","position":"droite"}],"action":"Vous enfilez la veste en même temps, en vous regardant.","texte_ecran":null,"astuce":"Comptez 3-2-1 ensemble pour être synchro."},{"numero":3,"debut_source":"0:05","duree_s":4,"cadrage":"large","angle":"cote_gauche","mouvement":"main","figures":[{"label":"Lui","position":"gauche"},{"label":"Elle","position":"droite"}],"action":"Départ de course côte à côte, filmé de côté.","texte_ecran":null,"astuce":"Ralentis ce plan au montage."},{"numero":4,"debut_source":"0:09","duree_s":2,"cadrage":"gros_plan","angle":"face","mouvement":"zoom","figures":[{"label":"Vos mains","position":"centre"}],"action":"High five, puis zoom sur le logo Magwear.","texte_ecran":"On s''entraîne à deux","astuce":null}],"montage":{"rythme":"Calme au début, rapide à partir du plan 3","transitions":"Coupe sèche sur chaque temps fort de la musique","musique":"Son tendance rythmé, énergie sport","sous_titres":true,"outil":"CapCut ou l''éditeur Instagram"},"materiel":["Téléphone sur trépied","Lumière du jour","Les deux tenues"],"legende_suggeree":"La nouvelle collection duo est là. Parce qu''on s''entraîne mieux à deux.","hashtags":["#magwear","#sportencouple","#tenuesassorties","#fitcouple","#runningensemble"]}')
   returning id into v_idee_prog;
 
   insert into public.idee (creatrice_id, url_post, compte_source, format, ambiance, nb_jaime, nb_vues, titre, pourquoi_proposee, semaine, statut, jour_prevu, composition_image)
   values (v_id, 'https://www.instagram.com/p/DEMO10/', '@matching.sport', 'photo', 'Lumière naturelle', 1600, 18500,
    'Les deux tenues à plat, côte à côte', 'Les photos à plat épurées sont très enregistrées dans ta niche', v_lundi - 7, 'gardee', current_date - 4,
-   'Les deux tenues posées à plat, symétriques, sur fond clair. Lumière du jour à gauche, une gourde et des baskets au tiers bas, beaucoup d''espace vide autour.')
+   '{"version":1,"type":"photo","titre":"Les deux tenues à plat, côte à côte","pourquoi_ca_marche":"Une photo épurée et symétrique se lit en une seconde et donne envie d''enregistrer le post.","images":[{"numero":1,"cadrage":"large","angle":"dessus","sujet":"Les deux tenues à plat, symétriques","position_sujet":"centre","lumiere":"Lumière du jour venant de la gauche, sans soleil direct","decor":"Fond clair uni (drap, parquet clair)","pose":"Tenues bien à plat, manches alignées","accessoires":["Une gourde","Des baskets"],"a_eviter":"Les plis, les ombres dures et le fouillis autour"}],"retouche":"Un peu plus de lumière et de contraste, pas de filtre coloré.","legende_suggeree":"Deux tenues, une même énergie.","hashtags":["#magwear","#sportencouple","#matchingoutfits","#fitcouple","#sportwear"]}')
   returning id into v_idee_pub;
 
   -- 4. Les posts : un programme (dans 3 jours), un publie (il y a 4 jours)

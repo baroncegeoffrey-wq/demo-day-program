@@ -57,4 +57,6 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 | `univers_marque.source` | `meta` |
 | `creatrice.posts_par_semaine` | de 1 à 7 |
 
+`idee.storyboard` et `idee.composition_image` contiennent du JSON au format décrit dans `docs/aides-creation.md`. Toujours passer par `normaliserStoryboard` / `normaliserComposition` (`supabase/functions/_shared/aides.ts`) avant d'enregistrer.
+
 Toutes les tables ont `created_at` et `updated_at` (mis à jour par le trigger `maj_updated_at`). Toute nouvelle table doit les avoir aussi.

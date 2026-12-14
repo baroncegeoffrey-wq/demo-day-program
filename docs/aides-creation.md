@@ -1,0 +1,168 @@
+# Les aides de création (storyboard et composition)
+
+Quand Léa garde une idée, l'app lui montre **comment la refaire avec ses propres produits** : plan par plan pour une vidéo, image par image pour une photo. Le contenu est écrit par **Gemini**, qui regarde le post source quand c'est possible.
+
+## Le parcours
+
+```mermaid
+sequenceDiagram
+    actor L as Léa
+    participant App
+    participant F as Fonction generer-aides
+    participant M as API Meta (Business Discovery)
+    participant G as Gemini
+    participant B as Base (idee)
+
+    L->>App: Garde l'idée « Lui vs elle »
+    App->>F: generer-aides { idee_id }
+    F->>B: Lit l'idée, la marque, l'univers
+    F->>M: Retrouve le post source (lien vidéo, miniature, légende)
+    alt Vidéo disponible
+        F->>G: Vidéo + infos + consignes
+    else Pas de vidéo (musique protégée, téléchargement bloqué)
+        F->>G: Miniature + infos + consignes
+    end
+    G-->>F: Storyboard en JSON
+    F->>F: Vérifie et nettoie le JSON
+    F->>B: Enregistre dans idee.storyboard
+    F-->>App: Le storyboard
+    App->>L: Écran « Comment filmer », plan par plan
+```
+
+## Ce qui est montré à Léa
+
+| Zone de l'écran | D'où ça vient |
+|---|---|
+| Le post source, qui se lit dans l'app | Intégration officielle d'Instagram (`embed.js`), à partir de `idee.url_post`. Marche pour tout post public, avec sa musique |
+| « Regarde à 0:05 » | `debut_source` du plan, seulement si Gemini a vu la vidéo |
+| Le schéma « Ton cadre » | Dessiné par l'app à partir de `cadrage`, `figures` et `mouvement`. Pas d'IA d'images : gratuit et toujours dispo |
+| Durée, cadrage, angle, mouvement | Les champs du plan |
+| L'action, le texte à l'écran, l'astuce | Les champs du plan |
+| « Voir comment monter » (dernier plan) | `montage` et `materiel` |
+
+## Le format du storyboard (idée vidéo)
+
+Enregistré en texte JSON dans `idee.storyboard`.
+
+```json
+{
+  "version": 1,
+  "type": "video",
+  "video_source_analysee": true,
+  "titre": "Lui vs elle : l'échauffement",
+  "pourquoi_ca_marche": "Humour en duo, rythme rapide, chute à la fin.",
+  "duree_totale_s": 13,
+  "plans": [
+    {
+      "numero": 1,
+      "debut_source": "0:00",
+      "duree_s": 2,
+      "cadrage": "large",
+      "angle": "face",
+      "mouvement": "fixe",
+      "figures": [{ "label": "Lui", "position": "gauche" }, { "label": "Elle", "position": "droite" }],
+      "action": "Côte à côte en tenue assortie, regard caméra.",
+      "texte_ecran": "Lui vs elle : l'échauffement",
+      "astuce": null
+    }
+  ],
+  "montage": { "rythme": "Rapide", "transitions": "Coupe sèche", "musique": "Son tendance", "sous_titres": true, "outil": "CapCut" },
+  "materiel": ["Téléphone sur trépied"],
+  "legende_suggeree": "Qui gagne ?",
+  "hashtags": ["#sportencouple"]
+}
+```
+
+| Champ du plan | Valeurs possibles |
+|---|---|
+| `cadrage` | `tres_large`, `large`, `moyen`, `serre`, `gros_plan`, `detail` |
+| `angle` | `face`, `cote_gauche`, `cote_droit`, `dessus`, `contre_plongee`, `plongee`, `dos` |
+| `mouvement` | `fixe`, `main`, `travelling`, `panoramique`, `zoom` |
+| `figures[].position` | `gauche`, `centre`, `droite` (0 à 3 figures) |
+| `debut_source` | `m:ss` ou `null` (null si Gemini n'a pas eu la vidéo) |
+| `duree_s` | 1 à 15 |
+
+## Le format de la composition (idée photo ou carrousel)
+
+Enregistré en texte JSON dans `idee.composition_image`. Une image pour une photo, 3 à 6 pour un carrousel.
+
+```json
+{
+  "version": 1,
+  "type": "photo",
+  "titre": "Les deux tenues à plat",
+  "pourquoi_ca_marche": "Épuré, symétrique, se lit en une seconde.",
+  "images": [
+    {
+      "numero": 1, "cadrage": "large", "angle": "dessus",
+      "sujet": "Les deux tenues à plat", "position_sujet": "centre",
+      "lumiere": "Lumière du jour à gauche", "decor": "Fond clair uni", "pose": "Bien à plat",
+      "accessoires": ["Une gourde"], "a_eviter": "Les plis et les ombres dures"
+    }
+  ],
+  "retouche": "Un peu plus de lumière, pas de filtre.",
+  "legende_suggeree": "Deux tenues, une même énergie.",
+  "hashtags": ["#sportencouple"]
+}
+```
+
+## Les fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `supabase/functions/_shared/aides.ts` | Les formats, le prompt, le nettoyage de la réponse de Gemini, la recherche du post source |
+| `supabase/functions/_shared/aides.test.ts` | Les tests (11) : `node --experimental-strip-types supabase/functions/_shared/aides.test.ts` |
+| `supabase/functions/generer-aides/index.ts` | La fonction Supabase : lit, appelle Meta et Gemini, enregistre |
+| `src/lib/aides.ts` | Côté app : `lireAide(idee)` et `genererAide(supabase, ideeId)` |
+| `src/components/aides/StoryboardViewer.tsx` | L'écran « Comment filmer » |
+| `src/components/aides/CompositionViewer.tsx` | L'écran « Comment photographier » |
+| `src/components/aides/Cadre.tsx` | Le schéma de cadrage |
+| `src/components/aides/ReelSource.tsx` | Le post source intégré |
+
+## Utiliser dans l'app
+
+```tsx
+import { lireAide, genererAide } from "@/lib/aides";
+import { StoryboardViewer } from "@/components/aides/StoryboardViewer";
+import { CompositionViewer } from "@/components/aides/CompositionViewer";
+
+// idee = ligne de la table idee
+let aide = lireAide(idee);
+if (!aide) aide = await genererAide(supabase, idee.id); // 10 à 40 s : afficher un écran d'attente
+
+return aide.type === "video"
+  ? <StoryboardViewer storyboard={aide} urlPost={idee.url_post} onFilmer={(n) => ouvrirCamera(n)} />
+  : <CompositionViewer composition={aide} urlPost={idee.url_post} onPhotographier={(n) => ouvrirCamera(n)} />;
+```
+
+Le moment où on appelle `genererAide` : juste après le swipe à droite (en arrière-plan), pour que le storyboard soit prêt quand Léa ouvre l'idée.
+
+## Mettre en ligne la fonction
+
+1. Créer une clé sur aistudio.google.com (gratuite pour la démo).
+2. Dans Supabase : *Edge Functions > Secrets*, ajouter :
+
+| Secret | Obligatoire | Valeur |
+|---|---|---|
+| `GEMINI_API_KEY` | oui | La clé Gemini |
+| `GEMINI_MODEL` | non | Par défaut `gemini-3.6-flash` |
+| `META_ACCESS_TOKEN` | non | Le jeton Meta (Business Discovery). Sans lui, Gemini travaille sans le post source |
+| `INSTAGRAM_USER_ID` | non | L'id Instagram du compte magwear |
+| `META_GRAPH_VERSION` | non | Par défaut `v25.0` |
+
+3. Déployer depuis un terminal, à la racine du dépôt :
+
+```bash
+npx supabase login
+npx supabase functions deploy generer-aides --project-ref mawttztpdzwjpropkvnl
+```
+
+## Les limites à connaître
+
+| Limite | Conséquence | Ce qu'on fait |
+|---|---|---|
+| Meta ne donne pas le lien vidéo si le Reel utilise une musique protégée (dont la bibliothèque Instagram) ou si les téléchargements sont bloqués | Gemini n'a que la miniature | Storyboard quand même, sans « Regarde à 0:05 ». Pour la démo : choisir des Reels avec son original |
+| Envoi direct de la vidéo à Gemini limité à environ 20 Mo | Au-delà, on envoie la miniature | Un Reel fait rarement plus |
+| Le lecteur Instagram intégré ne se pilote pas | On ne peut pas sauter tout seul au bon moment | On affiche « Regarde à m:ss » |
+| Niveau gratuit de Gemini | Les données envoyées peuvent servir à Google ; limites de débit | Suffisant pour la démo. Passer en payant avant un vrai lancement |
+| Le nom du modèle Gemini change souvent | Erreur 404 si le modèle n'existe plus | Changer `GEMINI_MODEL` dans les secrets, sans toucher au code |

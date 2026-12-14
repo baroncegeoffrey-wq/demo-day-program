@@ -54,12 +54,17 @@ demo-day-program/
 ├── docs/
 │   ├── README.md            ← le sommaire de la doc
 │   ├── glossaire.md         ← tous les mots techniques expliqués simplement
+│   ├── aides-creation.md    ← le storyboard et la composition avec Gemini
 │   └── base-de-donnees/
 │       ├── 00_vue-ensemble.md   ← le schéma complet et comment tout s'enchaîne
 │       ├── 01_creatrice.md      ← une fiche par table
 │       ├── ...
 │       └── 07_statistique.md
+├── src/
+│   ├── components/aides/    ← les écrans « Comment filmer » et « Comment photographier »
+│   └── lib/aides.ts         ← lire ou générer une aide depuis l'app
 └── supabase/
+    ├── functions/           ← les fonctions serveur (generer-aides)
     ├── migrations/          ← le code SQL qui crée la base, dans l'ordre
     └── seed/                ← les données de démo
 ```
@@ -83,7 +88,7 @@ demo-day-program/
 | Données de démo (compte magwear, tenues de sport pour couples) | ✅ Chargées le 14/12/2026 |
 | Front (les écrans de l'app) | ⬜ À faire |
 | Connexion API Meta (Business Discovery) | 🟡 Connexion réussie le 14/12, branchement dans Make à faire |
-| Aides de création avec Gemini (storyboard, composition) | ⬜ À faire |
+| Aides de création avec Gemini (storyboard, composition) | 🟡 Code prêt et testé, à déployer avec la clé Gemini ([doc](docs/aides-creation.md)) |
 | Publication sur Instagram | ⬜ À faire |
 
 Le suivi détaillé (tickets, sprints, responsables) est dans Notion : page **Projet Démo Day** > **Roadmap Méthode Agile**.

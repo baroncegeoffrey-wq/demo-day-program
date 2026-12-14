@@ -1,0 +1,392 @@
+// Program : logique des aides de création (storyboard vidéo, composition photo).
+// Code pur (pas d'appel réseau) : testable seul, utilisé par la fonction generer-aides.
+
+// ---------- Les formats ----------
+
+export type Position = "gauche" | "centre" | "droite";
+
+export const CADRAGES = ["tres_large", "large", "moyen", "serre", "gros_plan", "detail"] as const;
+export const ANGLES = ["face", "cote_gauche", "cote_droit", "dessus", "contre_plongee", "plongee", "dos"] as const;
+export const MOUVEMENTS = ["fixe", "main", "travelling", "panoramique", "zoom"] as const;
+export const POSITIONS = ["gauche", "centre", "droite"] as const;
+
+export interface Figure {
+  label: string;        // qui est dans le cadre : « Lui », « Elle », « Le produit »
+  position: Position;   // où dans le cadre (sert au schéma dessiné par l'app)
+}
+
+export interface Plan {
+  numero: number;
+  debut_source: string | null;  // moment du plan dans le Reel source, « m:ss » (null si vidéo non analysée)
+  duree_s: number;              // durée conseillée dans le Reel de la créatrice
+  cadrage: typeof CADRAGES[number];
+  angle: typeof ANGLES[number];
+  mouvement: typeof MOUVEMENTS[number];
+  figures: Figure[];            // 0 à 3 éléments dans le cadre
+  action: string;               // quoi filmer, en une phrase
+  texte_ecran: string | null;   // texte incrusté, ou null
+  astuce: string | null;        // conseil pratique, ou null
+}
+
+export interface Storyboard {
+  version: 1;
+  type: "video";
+  video_source_analysee: boolean;
+  titre: string;
+  pourquoi_ca_marche: string;
+  duree_totale_s: number;
+  plans: Plan[];
+  montage: { rythme: string; transitions: string; musique: string; sous_titres: boolean; outil: string };
+  materiel: string[];
+  legende_suggeree: string;
+  hashtags: string[];
+}
+
+export interface ImageConseil {
+  numero: number;
+  cadrage: typeof CADRAGES[number];
+  angle: typeof ANGLES[number];
+  sujet: string;
+  position_sujet: Position;
+  lumiere: string;
+  decor: string;
+  pose: string;
+  accessoires: string[];
+  a_eviter: string;
+}
+
+export interface Composition {
+  version: 1;
+  type: "photo";
+  titre: string;
+  pourquoi_ca_marche: string;
+  images: ImageConseil[];       // 1 pour une photo, 2 à 10 pour un carrousel
+  retouche: string;
+  legende_suggeree: string;
+  hashtags: string[];
+}
+
+// ---------- Les données d'entrée ----------
+
+export interface Contexte {
+  idee: {
+    titre: string;
+    format: string;              // reel, carrousel, photo
+    ambiance: string | null;
+    pourquoi_proposee: string;
+    compte_source: string;
+    nb_vues: number | null;
+    nb_jaime: number | null;
+  };
+  marque: {
+    nom_marque: string | null;
+    activite: string | null;
+    cible: string | null;
+    ton: string | null;
+    niche: string | null;
+    territoire_marque: string | null;
+  };
+  source: {
+    legende: string | null;      // légende du post source (Business Discovery)
+    a_la_video: boolean;         // la vidéo est jointe à la requête
+    a_l_image: boolean;          // la miniature ou l'image est jointe
+  };
+}
+
+export function estVideo(format: string): boolean {
+  return /reel|video|vid[ée]o/i.test(format);
+}
+
+// ---------- Les schémas JSON envoyés à Gemini ----------
+
+const str = { type: "string" };
+const strOuNull = { type: ["string", "null"] };
+const enumDe = (vals: readonly string[]) => ({ type: "string", enum: [...vals] });
+
+export const SCHEMA_STORYBOARD = {
+  type: "object",
+  properties: {
+    titre: str,
+    pourquoi_ca_marche: str,
+    duree_totale_s: { type: "integer" },
+    plans: {
+      type: "array",
+      minItems: 3,
+      maxItems: 8,
+      items: {
+        type: "object",
+        properties: {
+          numero: { type: "integer" },
+          debut_source: strOuNull,
+          duree_s: { type: "integer" },
+          cadrage: enumDe(CADRAGES),
+          angle: enumDe(ANGLES),
+          mouvement: enumDe(MOUVEMENTS),
+          figures: {
+            type: "array",
+            maxItems: 3,
+            items: {
+              type: "object",
+              properties: { label: str, position: enumDe(POSITIONS) },
+              required: ["label", "position"],
+            },
+          },
+          action: str,
+          texte_ecran: strOuNull,
+          astuce: strOuNull,
+        },
+        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "figures", "action", "texte_ecran", "astuce"],
+      },
+    },
+    montage: {
+      type: "object",
+      properties: { rythme: str, transitions: str, musique: str, sous_titres: { type: "boolean" }, outil: str },
+      required: ["rythme", "transitions", "musique", "sous_titres", "outil"],
+    },
+    materiel: { type: "array", items: str },
+    legende_suggeree: str,
+    hashtags: { type: "array", items: str },
+  },
+  required: ["titre", "pourquoi_ca_marche", "duree_totale_s", "plans", "montage", "materiel", "legende_suggeree", "hashtags"],
+};
+
+export const SCHEMA_COMPOSITION = {
+  type: "object",
+  properties: {
+    titre: str,
+    pourquoi_ca_marche: str,
+    images: {
+      type: "array",
+      minItems: 1,
+      maxItems: 10,
+      items: {
+        type: "object",
+        properties: {
+          numero: { type: "integer" },
+          cadrage: enumDe(CADRAGES),
+          angle: enumDe(ANGLES),
+          sujet: str,
+          position_sujet: enumDe(POSITIONS),
+          lumiere: str,
+          decor: str,
+          pose: str,
+          accessoires: { type: "array", items: str },
+          a_eviter: str,
+        },
+        required: ["numero", "cadrage", "angle", "sujet", "position_sujet", "lumiere", "decor", "pose", "accessoires", "a_eviter"],
+      },
+    },
+    retouche: str,
+    legende_suggeree: str,
+    hashtags: { type: "array", items: str },
+  },
+  required: ["titre", "pourquoi_ca_marche", "images", "retouche", "legende_suggeree", "hashtags"],
+};
+
+// ---------- Le prompt ----------
+
+const v = (x: unknown) => (x === null || x === undefined || x === "" ? "non renseigné" : String(x));
+
+export function construirePrompt(c: Contexte): string {
+  const video = estVideo(c.idee.format);
+  const lignes = [
+    "Tu es directeur·rice de création pour des petites marques sur Instagram.",
+    "Une créatrice a gardé l'idée ci-dessous. Ton travail : lui expliquer, plan par plan, comment la refaire AVEC SES PROPRES PRODUITS ET SES PROPRES PHOTOS OU VIDÉOS.",
+    "On ne copie pas le post source : on reprend ce qui l'a fait marcher (structure, rythme, accroche) et on l'adapte à sa marque.",
+    "",
+    "## L'idée",
+    `- Titre : ${v(c.idee.titre)}`,
+    `- Format : ${v(c.idee.format)}`,
+    `- Ambiance : ${v(c.idee.ambiance)}`,
+    `- Pourquoi on lui propose : ${v(c.idee.pourquoi_proposee)}`,
+    `- Post source : ${v(c.idee.compte_source)}, ${v(c.idee.nb_vues)} vues, ${v(c.idee.nb_jaime)} j'aime`,
+    `- Légende du post source : ${v(c.source.legende)}`,
+    "",
+    "## Sa marque",
+    `- Nom : ${v(c.marque.nom_marque)}`,
+    `- Activité : ${v(c.marque.activite)}`,
+    `- Cible : ${v(c.marque.cible)}`,
+    `- Ton : ${v(c.marque.ton)}`,
+    `- Niche : ${v(c.marque.niche)}`,
+    `- Univers : ${v(c.marque.territoire_marque)}`,
+    "",
+    "## Ce que tu as sous les yeux",
+  ];
+  if (c.source.a_la_video) {
+    lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ».");
+  } else if (c.source.a_l_image) {
+    lignes.push("Seule la miniature du post source est jointe (pas la vidéo). Mets « debut_source » à null. Appuie-toi sur la miniature, la légende et les infos ci-dessus.");
+  } else {
+    lignes.push("Aucun média du post source n'est joint. Mets « debut_source » à null. Appuie-toi sur les infos ci-dessus.");
+  }
+  lignes.push("", "## Règles");
+  if (video) {
+    lignes.push(
+      "- Rends un storyboard de 3 à 8 plans, pour un Reel de 7 à 30 secondes au total.",
+      "- « duree_totale_s » = la somme des « duree_s ».",
+      "- Chaque plan doit être filmable par une personne seule avec un téléphone (et un trépied si besoin).",
+      "- « figures » liste ce qui est dans le cadre (personnes ou produit), 3 maximum, avec leur place : gauche, centre ou droite. Si une seule chose : centre.",
+      "- « action » : une phrase courte, concrète, au tutoiement. Pas de jargon.",
+      "- « texte_ecran » : le texte incrusté (6 mots max) ou null.",
+      "- « montage » : comment assembler les plans (rythme, transitions, type de musique sans citer de titre protégé, sous-titres, outil gratuit comme CapCut ou l'éditeur Instagram).",
+    );
+  } else {
+    lignes.push(
+      "- Rends des conseils de composition : 1 image pour une photo, 3 à 6 pour un carrousel.",
+      "- Chaque image doit être réalisable avec un téléphone, à la maison ou en extérieur.",
+      "- « position_sujet » : où placer le sujet (gauche, centre ou droite, en pensant à la règle des tiers).",
+    );
+  }
+  lignes.push(
+    "- « legende_suggeree » : une légende prête à publier, dans le ton de la marque, 2 phrases max.",
+    "- « hashtags » : 5 hashtags pertinents, en minuscules, avec le #.",
+    "- Écris tout en français simple. N'invente pas de chiffres.",
+  );
+  return lignes.join("\n");
+}
+
+// ---------- Validation et nettoyage de la réponse ----------
+
+function texte(x: unknown, defaut = ""): string {
+  return typeof x === "string" ? x.trim() : defaut;
+}
+function texteOuNull(x: unknown): string | null {
+  const t = texte(x);
+  return t ? t : null;
+}
+function entier(x: unknown, min: number, max: number, defaut: number): number {
+  const n = typeof x === "number" ? Math.round(x) : parseInt(String(x), 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defaut;
+}
+function dans<T extends string>(x: unknown, vals: readonly T[], defaut: T): T {
+  return (vals as readonly string[]).includes(x as string) ? (x as T) : defaut;
+}
+function liste(x: unknown, max = 20): string[] {
+  return Array.isArray(x) ? x.map((e) => texte(e)).filter(Boolean).slice(0, max) : [];
+}
+function hashtags(x: unknown): string[] {
+  return liste(x, 10).map((h) => (h.startsWith("#") ? h : "#" + h).toLowerCase().replace(/\s+/g, ""));
+}
+function timecode(x: unknown): string | null {
+  const t = texte(x);
+  const m = t.match(/^(\d{1,2}):(\d{2})/);
+  return m ? `${parseInt(m[1], 10)}:${m[2]}` : null;
+}
+
+export class ReponseInvalide extends Error {}
+
+export function lireJson(brut: string): unknown {
+  const t = brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  try {
+    return JSON.parse(t);
+  } catch {
+    const debut = t.indexOf("{"), fin = t.lastIndexOf("}");
+    if (debut >= 0 && fin > debut) {
+      try { return JSON.parse(t.slice(debut, fin + 1)); } catch { /* on tombe sur l'erreur */ }
+    }
+    throw new ReponseInvalide("La réponse de Gemini n'est pas du JSON lisible.");
+  }
+}
+
+export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Storyboard {
+  const o = (brut ?? {}) as Record<string, unknown>;
+  const plansBruts = Array.isArray(o.plans) ? o.plans : [];
+  const plans: Plan[] = plansBruts.slice(0, 8).map((p, i) => {
+    const q = (p ?? {}) as Record<string, unknown>;
+    const figures = Array.isArray(q.figures)
+      ? q.figures.slice(0, 3).map((f) => {
+          const g = (f ?? {}) as Record<string, unknown>;
+          return { label: texte(g.label, "?"), position: dans(g.position, POSITIONS, "centre") };
+        })
+      : [];
+    return {
+      numero: i + 1,
+      debut_source: videoAnalysee ? timecode(q.debut_source) : null,
+      duree_s: entier(q.duree_s, 1, 15, 3),
+      cadrage: dans(q.cadrage, CADRAGES, "moyen"),
+      angle: dans(q.angle, ANGLES, "face"),
+      mouvement: dans(q.mouvement, MOUVEMENTS, "fixe"),
+      figures,
+      action: texte(q.action),
+      texte_ecran: texteOuNull(q.texte_ecran),
+      astuce: texteOuNull(q.astuce),
+    };
+  }).filter((p) => p.action).map((p, i) => ({ ...p, numero: i + 1 }));
+  if (plans.length < 2) throw new ReponseInvalide("Le storyboard reçu a moins de 2 plans exploitables.");
+  const m = (o.montage ?? {}) as Record<string, unknown>;
+  return {
+    version: 1,
+    type: "video",
+    video_source_analysee: videoAnalysee,
+    titre: texte(o.titre),
+    pourquoi_ca_marche: texte(o.pourquoi_ca_marche),
+    duree_totale_s: plans.reduce((s, p) => s + p.duree_s, 0),
+    plans,
+    montage: {
+      rythme: texte(m.rythme),
+      transitions: texte(m.transitions),
+      musique: texte(m.musique),
+      sous_titres: m.sous_titres !== false,
+      outil: texte(m.outil, "CapCut ou l'éditeur Instagram"),
+    },
+    materiel: liste(o.materiel, 8),
+    legende_suggeree: texte(o.legende_suggeree),
+    hashtags: hashtags(o.hashtags),
+  };
+}
+
+export function normaliserComposition(brut: unknown): Composition {
+  const o = (brut ?? {}) as Record<string, unknown>;
+  const images: ImageConseil[] = (Array.isArray(o.images) ? o.images : []).slice(0, 10).map((x, i) => {
+    const q = (x ?? {}) as Record<string, unknown>;
+    return {
+      numero: i + 1,
+      cadrage: dans(q.cadrage, CADRAGES, "moyen"),
+      angle: dans(q.angle, ANGLES, "face"),
+      sujet: texte(q.sujet),
+      position_sujet: dans(q.position_sujet, POSITIONS, "centre"),
+      lumiere: texte(q.lumiere),
+      decor: texte(q.decor),
+      pose: texte(q.pose),
+      accessoires: liste(q.accessoires, 6),
+      a_eviter: texte(q.a_eviter),
+    };
+  }).filter((x) => x.sujet).map((x, i) => ({ ...x, numero: i + 1 }));
+  if (images.length < 1) throw new ReponseInvalide("La composition reçue ne contient aucune image exploitable.");
+  return {
+    version: 1,
+    type: "photo",
+    titre: texte(o.titre),
+    pourquoi_ca_marche: texte(o.pourquoi_ca_marche),
+    images,
+    retouche: texte(o.retouche),
+    legende_suggeree: texte(o.legende_suggeree),
+    hashtags: hashtags(o.hashtags),
+  };
+}
+
+// ---------- Retrouver le post source dans Business Discovery ----------
+
+// Garde l'identifiant court d'un lien Instagram : /p/ABC/, /reel/ABC/, /tv/ABC/
+export function codeCourt(url: string | null | undefined): string | null {
+  const m = String(url ?? "").match(/instagram\.com\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+export interface MediaSource {
+  permalink?: string;
+  media_url?: string;
+  thumbnail_url?: string;
+  media_type?: string;
+  caption?: string;
+}
+
+export function trouverMedia(liste: MediaSource[], urlPost: string): MediaSource | null {
+  const cible = codeCourt(urlPost);
+  if (!cible) return null;
+  return liste.find((m) => codeCourt(m.permalink) === cible) ?? null;
+}
+
+export function nomCompte(compte: string): string {
+  return compte.trim().replace(/^@/, "").replace(/\/+$/, "").split("/").pop() ?? "";
+}

@@ -74,6 +74,8 @@ Elles se rangent en quatre groupes.
 
 En général, une idée vidéo a un `storyboard` et une idée photo une `composition_image`. Les deux restent vides tant que l'idée n'est pas gardée.
 
+Les deux contiennent un **texte JSON** (plans, cadrages, montage...) écrit par la fonction `generer-aides`. Le format complet et l'écran qui l'affiche sont décrits dans [la doc des aides de création](../aides-creation.md).
+
 Plus `id` (uuid), `creatrice_id` (à qui on la propose), `created_at` et `updated_at`.
 
 ## Les règles
@@ -127,12 +129,16 @@ values ('<id de Léa>', 'https://instagram.com/reel/Cx...', '@atelier_terre', 'r
 on conflict (creatrice_id, url_post) do nothing;
 ```
 
-Écrire les aides quand l'idée est gardée (serveur, après l'appel à l'API Gemini) :
+Générer les aides quand l'idée est gardée : on n'écrit pas le SQL à la main, on appelle la fonction `generer-aides` (voir [la doc des aides de création](../aides-creation.md)) :
+
+```js
+const { data } = await supabase.functions.invoke('generer-aides', { body: { idee_id: idee.id } });
+```
+
+Lire le storyboard d'une idée :
 
 ```sql
-update idee
-set storyboard = 'Plan 1 : la motte sur le tour, gros plan, 2 s. Plan 2 : tes mains qui montent la terre, ralenti.'
-where id = '<id de l''idée>' and statut = 'gardee';
+select storyboard::jsonb -> 'plans' as plans from idee where id = '<id de l''idée>';
 ```
 
 ## Liens avec le backlog
