@@ -188,7 +188,18 @@ Tout ce qui est marqué « non » est fait par le serveur (Make ou fonction Supa
 
 | Fichier | Ce qu'il fait |
 |---|---|
-| [`20261214_schema_initial.sql`](../../supabase/migrations/20261214_schema_initial.sql) | Première version (9 tables). **Remplacée**, gardée pour l'historique |
-| [`20261214b_modele_adeline.sql`](../../supabase/migrations/20261214b_modele_adeline.sql) | La version actuelle : les 7 tables d'Adeline, le trigger, la sécurité |
+| [`20261214100000_schema_initial.sql`](../../supabase/migrations/20261214100000_schema_initial.sql) | Première version (9 tables). **Remplacée**, gardée pour l'historique |
+| [`20261214110000_modele_adeline.sql`](../../supabase/migrations/20261214110000_modele_adeline.sql) | La version actuelle : les 7 tables d'Adeline, le trigger, la sécurité |
 
-Les deux ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre.
+Les deux ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
+
+## Limites connues
+
+La RLS décide **quelles lignes** Léa peut modifier, pas **quelles colonnes**. Deux conséquences, sans gravité pour la démo :
+
+| Ce que Léa pourrait faire en trichant (en appelant la base à la main) | Ce que l'app fait normalement |
+|---|---|
+| Changer `nb_vues` ou `titre` sur **ses** idées | Elle ne modifie que `statut` et `jour_prevu` |
+| Passer **son** post en `publie` elle-même | C'est le serveur qui le fait au moment de la publication |
+
+Elle ne peut jamais toucher aux données d'une autre créatrice. Si on veut verrouiller ces colonnes plus tard : une migration qui limite les droits de modification colonne par colonne (`grant update (statut, jour_prevu) on idee`).

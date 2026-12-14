@@ -27,7 +27,7 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 
 1. **Aucune clé secrète dans le code ni dans Git.** Seules la `SUPABASE_URL` et la clé publique (`anon`) peuvent être côté front. La clé `service_role` reste côté serveur (fonctions Supabase, Make).
 2. **Toute table a la RLS activée**, avec une règle qui limite chaque créatrice à ses propres données. Une nouvelle table sans RLS est un bug.
-3. **On ne modifie jamais une migration déjà appliquée.** On ajoute un nouveau fichier `supabase/migrations/AAAAMMJJ_description.sql`.
+3. **On ne modifie jamais une migration déjà appliquée.** On ajoute un nouveau fichier `supabase/migrations/AAAAMMJJHHMMSS_description.sql` (date et heure, format Supabase).
 4. **Chaque changement de la base met à jour la doc** : la fiche de la table dans `docs/base-de-donnees/` et le schéma de `00_vue-ensemble.md`.
 5. **Un commit par étape qui marche**, une branche par nouveauté.
 

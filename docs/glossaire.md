@@ -19,7 +19,7 @@ Tous les mots techniques du projet, expliqués comme à quelqu'un qui n'a jamais
 | **Clé primaire (PK)** | Le numéro unique de chaque ligne. Deux lignes ne peuvent jamais avoir le même | Le numéro de sécu : un par personne |
 | **Clé étrangère (FK)** | Une colonne qui pointe vers une ligne d'une autre table | `post.creatrice_id` dit « ce post appartient à cette créatrice » |
 | **Unique (UQ)** | La valeur ne peut pas apparaître deux fois dans la colonne | Deux créatrices ne peuvent pas avoir le même compte Instagram |
-| **Clé composée** | Une clé faite de deux colonnes ensemble | (post n°7, 20 décembre) n'existe qu'une fois dans `statistique` |
+| **Clé composée** | Une clé faite de deux colonnes ensemble | (le Reel de Léa, le 20 décembre) n'existe qu'une fois dans `statistique` |
 | **uuid** | Un identifiant long, unique au monde et impossible à deviner, du type `3f2a9c1e-...` | Utilisé pour toutes les tables |
 
 ## Les liens entre tables

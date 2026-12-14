@@ -76,6 +76,7 @@ demo-day-program/
 | Cadrage, personas, benchmark | ✅ Fait (Notion) |
 | Prototype Figma, tests utilisateurs, V2 | ✅ Fait |
 | Base de données Supabase (7 tables, sécurité, inscription automatique) | ✅ Créée le 14/12/2026, sur le modèle d'Adeline |
+| Documentation (ce dépôt) | ✅ À jour avec la base |
 | Espace de stockage des photos et vidéos | ⬜ À faire |
 | Front (les écrans de l'app) | ⬜ À faire |
 | Branchement Apify (univers, idées, stats) via Make | ⬜ À faire |

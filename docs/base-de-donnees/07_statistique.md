@@ -79,15 +79,19 @@ select date_releve, vues, jaime, commentaires
 from statistique where post_id = '<id du post>' order by date_releve;
 ```
 
-Le meilleur post de Léa (dernier relevé de chaque post) :
+Le meilleur post de Léa (on prend le dernier relevé de chaque post, puis le plus vu) :
 
 ```sql
-select distinct on (s.post_id) s.post_id, i.titre, s.vues
-from statistique s
-join post p on p.id = s.post_id
-join idee i on i.id = p.idee_id
-where p.creatrice_id = auth.uid()
-order by s.post_id, s.date_releve desc;
+select * from (
+  select distinct on (s.post_id) s.post_id, i.titre, s.vues
+  from statistique s
+  join post p on p.id = s.post_id
+  join idee i on i.id = p.idee_id
+  where p.creatrice_id = auth.uid()
+  order by s.post_id, s.date_releve desc
+) dernier_releve
+order by vues desc
+limit 1;
 ```
 
 ## Liens avec le backlog

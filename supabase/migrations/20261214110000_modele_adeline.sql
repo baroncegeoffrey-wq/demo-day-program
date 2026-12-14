@@ -1,5 +1,5 @@
 -- Program : passage au modele d'Adeline (7 tables, donnees Instagram via Apify)
--- Remplace le schema du 20261214_schema_initial.sql (tables vides, aucune donnee perdue)
+-- Remplace le schema du 20261214100000_schema_initial.sql (tables vides, aucune donnee perdue)
 -- Corrections ajoutees :
 --   1. creatrice : champs du profil facultatifs, la ligne est creee par un trigger a l'inscription
 --   2. idee : unique sur le couple (creatrice_id, url_post), pas sur creatrice_id seul

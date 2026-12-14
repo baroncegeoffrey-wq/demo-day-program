@@ -27,7 +27,7 @@ sequenceDiagram
     participant R as rappel
     participant L as Léa
     S->>R: crée (envoyer_a = jeudi 17 h, envoye = non)
-    Note over S: Toutes les 5 min, Make cherche<br/>les rappels à envoyer
+    Note over S: Régulièrement (par exemple toutes les 5 min),<br/>Make cherche les rappels à envoyer
     S->>R: envoyer_a <= maintenant et envoye = non ?
     S->>L: notification « Ton post part à 18 h »
     S->>R: envoye = oui
