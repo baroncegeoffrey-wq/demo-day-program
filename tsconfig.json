@@ -41,6 +41,7 @@
     "supabase/functions/generer-aides",
     "supabase/functions/**/*.test.ts",
     "dist",
-    "supabase/functions/chercher-idees"
+    "supabase/functions/chercher-idees",
+    "supabase/functions/_shared/gemini.ts"
   ]
 }

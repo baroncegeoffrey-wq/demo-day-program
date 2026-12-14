@@ -148,3 +148,95 @@ export function nbIdees(postsParSemaine: number | null | undefined): number {
   const p = Number(postsParSemaine) || 4;
   return Math.min(10, Math.max(6, p * 2));
 }
+
+// ---------- Le tri par Gemini : reproductible par une petite marque ? quel concept ? ----------
+//
+// Les chiffres disent ce qui marche chez les autres. Gemini dit ce qui est REFAISABLE par Léa,
+// seule avec son téléphone, et réécrit le titre en concept clair (au lieu de la 1re ligne de la légende).
+// Exemple : « Hot or not with fabletics » devient « Hot or not : 2 tenues, ta communauté vote ».
+
+export interface Marque {
+  nom_marque: string | null;
+  activite: string | null;
+  cible: string | null;
+  ton: string | null;
+  niche: string | null;
+}
+
+export interface CandidatTri extends IdeeCandidate {
+  legende?: string;
+}
+
+export interface Verdict {
+  url_post: string;
+  reproductible: boolean;
+  titre: string;      // le concept, adapté à la marque, 60 caractères max
+  pourquoi: string;   // pourquoi ça marche, en une phrase simple
+}
+
+export const SCHEMA_TRI = {
+  type: "object",
+  properties: {
+    idees: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          url_post: { type: "string" },
+          reproductible: { type: "boolean" },
+          titre: { type: "string" },
+          pourquoi: { type: "string" },
+        },
+        required: ["url_post", "reproductible", "titre", "pourquoi"],
+      },
+    },
+  },
+  required: ["idees"],
+};
+
+const vide = (x: unknown) => (x === null || x === undefined || x === "" ? "non renseigné" : String(x));
+
+export function construirePromptTri(candidats: CandidatTri[], m: Marque): string {
+  const lignes = [
+    "Tu es stratège de contenu Instagram pour des petites marques.",
+    "Voici des posts qui ont marché mieux que d'habitude chez des comptes de la niche. Pour CHAQUE post, dis si la créatrice ci-dessous peut le refaire, seule, avec son téléphone et ses produits, et reformule-le en idée claire pour elle.",
+    "",
+    "## La créatrice",
+    `- Marque : ${vide(m.nom_marque)} · Activité : ${vide(m.activite)}`,
+    `- Cible : ${vide(m.cible)} · Ton : ${vide(m.ton)} · Niche : ${vide(m.niche)}`,
+    "",
+    "## Les posts",
+    ...candidats.map((c, i) => `${i + 1}. ${c.url_post} · ${c.format} de ${c.compte_source} · ${c.pourquoi_proposee}\n   Légende : ${(c.legende ?? c.titre).replace(/\s+/g, " ").slice(0, 300)}`),
+    "",
+    "## Règles",
+    "- « reproductible » : false si le post repose sur une célébrité, un gros budget, un lieu ou un événement impossible à refaire, ou une promo propre à la marque source. Sinon true.",
+    "- « titre » : le CONCEPT du post adapté à cette marque, en français, 60 caractères maximum, sans nom de marque source ni hashtag (ex. « Hot or not : 2 tenues, ta communauté vote »).",
+    "- « pourquoi » : une phrase simple sur ce qui accroche (humour, avant/après, curiosité, identification...).",
+    "- Renvoie une entrée par post, avec la même « url_post ».",
+  ];
+  return lignes.join("\n");
+}
+
+// Applique les verdicts : on garde les reproductibles (dans l'ordre du score), on réécrit titre et raison.
+// Si Gemini n'a rien dit d'un post, on le garde tel quel : le tri ne doit jamais faire perdre des idées.
+export function appliquerTri(candidats: CandidatTri[], brut: unknown, nb: number): IdeeCandidate[] {
+  const liste = Array.isArray((brut as { idees?: unknown })?.idees) ? (brut as { idees: unknown[] }).idees : [];
+  const verdicts = new Map<string, Verdict>();
+  for (const x of liste) {
+    const v = x as Partial<Verdict>;
+    if (typeof v?.url_post === "string") verdicts.set(v.url_post, v as Verdict);
+  }
+  const garde: IdeeCandidate[] = [];
+  for (const c of candidats) {
+    const v = verdicts.get(c.url_post);
+    if (v && v.reproductible === false) continue;
+    const titre = typeof v?.titre === "string" && v.titre.trim() ? v.titre.trim().slice(0, 80) : c.titre;
+    const pourquoi = typeof v?.pourquoi === "string" && v.pourquoi.trim()
+      ? `${v.pourquoi.trim().replace(/\.$/, "")}. ${c.pourquoi_proposee}`
+      : c.pourquoi_proposee;
+    const { legende: _l, ...idee } = c as CandidatTri;
+    garde.push({ ...idee, titre, pourquoi_proposee: pourquoi });
+    if (garde.length >= nb) break;
+  }
+  return garde;
+}

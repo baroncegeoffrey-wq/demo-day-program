@@ -30,6 +30,9 @@ function ratio(idee: Idee): number | null {
   return m ? parseFloat(m[1].replace(",", ".")) : null;
 }
 function enClair(idee: Idee): string {
+  // Tri par Gemini : « Le vote fait commenter. 4 M vues chez @gymshark, 6,8 fois sa moyenne »
+  const m = idee.pourquoi_proposee.match(/^(.*?\.)\s+([\d,]+\s*[kM]?\s*(?:vues|interactions) chez .*)$/);
+  if (m) return `${m[1]} (${m[2]})`;
   const r = ratio(idee);
   const quoi = idee.format === "reel" ? "Ce Reel" : idee.format === "photo" ? "Cette photo" : "Ce carrousel";
   const chiffres = idee.nb_vues ? `${nombre(idee.nb_vues)} vues` : idee.nb_jaime ? `${nombre(idee.nb_jaime)} j'aime` : null;

@@ -6,6 +6,8 @@ import type { Composition, Storyboard } from "../../supabase/functions/_shared/a
 // Branche dev/refonte : on appelle la copie « -dev » de la fonction, pour ne pas toucher à celle en ligne.
 // À la fusion dans main : redéployer generer-aides avec ce code, puis remettre "generer-aides" ici.
 export const FONCTION_AIDES: string = "generer-aides-dev";
+// Idem pour la recherche d'idées (copie « -dev » avec le tri par Gemini). À la fusion : remettre "chercher-idees".
+export const FONCTION_IDEES: string = "chercher-idees-dev";
 
 export type Aide = Storyboard | Composition;
 
@@ -64,7 +66,11 @@ export async function reecrireLegende(
 // Lance la recherche d'idées dans les comptes de référence de la niche (fonction chercher-idees).
 // D'habitude, Make le fait chaque lundi ; ce bouton permet de le faire à la demande. Compter 5 à 60 secondes.
 export async function chercherIdees(supabase: SupabaseClient): Promise<{ idees_creees: number; erreurs: Record<string, string> }> {
-  const { data, error } = await supabase.functions.invoke("chercher-idees", { body: {} });
+  let { data, error } = await supabase.functions.invoke(FONCTION_IDEES, { body: {} });
+  const statut = (error as { context?: unknown } | null)?.context instanceof Response ? (error as { context: Response }).context.status : 0;
+  if (error && statut === 404 && FONCTION_IDEES !== "chercher-idees") {
+    ({ data, error } = await supabase.functions.invoke("chercher-idees", { body: {} }));
+  }
   if (error) {
     const reponse = (error as { context?: unknown }).context;
     if (reponse instanceof Response) {

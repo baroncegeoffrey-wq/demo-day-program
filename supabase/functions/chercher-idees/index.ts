@@ -10,12 +10,15 @@
 //   1. lit univers_marque.comptes_reference et le rythme de publication
 //   2. pour chaque compte : Business Discovery lit ses derniers posts (vues, j'aime, commentaires)
 //   3. garde les posts qui marchent mieux que d'habitude (voir _shared/idees.ts)
-//   4. crée les idées (statut proposee). Une idée déjà connue n'est pas recréée.
+//   4. Gemini trie : garde ce qu'une petite marque peut refaire avec un téléphone, et réécrit chaque titre
+//      en concept clair (« Hot or not : 2 tenues, ta communauté vote »). Sans Gemini, on saute cette étape.
+//   5. crée les idées (statut proposee). Une idée déjà proposée et pas encore swipée reçoit le nouveau titre.
 //
-// Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID (obligatoires), META_GRAPH_VERSION (facultatif)
+// Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID (obligatoires), META_GRAPH_VERSION, GEMINI_API_KEY (facultatifs)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { choisirIdees, lundiDe, nbIdees, type CompteBD } from "../_shared/idees.ts";
+import { appliquerTri, choisirIdees, construirePromptTri, lundiDe, nbIdees, SCHEMA_TRI, type CandidatTri, type CompteBD, type IdeeCandidate } from "../_shared/idees.ts";
+import { appelerGemini, GEMINI_API_KEY } from "../_shared/gemini.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -63,6 +66,12 @@ async function lireCompte(nom: string): Promise<CompteBD> {
   return { username: bd.username ?? nom, media: bd.media?.data ?? [] };
 }
 
+// Lit le JSON renvoyé par Gemini (parfois entouré de ```json ... ```)
+function lireJson(brut: string): unknown {
+  const t = brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  try { return JSON.parse(t); } catch { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); }
+}
+
 function messageMeta(texte: string): string {
   try {
     const e = JSON.parse(texte)?.error;
@@ -99,8 +108,8 @@ Deno.serve(async (req) => {
 
   try {
     const [{ data: univers }, { data: creatrice }] = await Promise.all([
-      admin.from("univers_marque").select("comptes_reference").eq("creatrice_id", creatriceId).maybeSingle(),
-      admin.from("creatrice").select("posts_par_semaine").eq("id", creatriceId).maybeSingle(),
+      admin.from("univers_marque").select("comptes_reference, niche").eq("creatrice_id", creatriceId).maybeSingle(),
+      admin.from("creatrice").select("posts_par_semaine, nom_marque, activite, cible, ton").eq("id", creatriceId).maybeSingle(),
     ]);
     const noms: string[] = [...new Set(((univers?.comptes_reference ?? []) as string[]).map((n) => n.trim().replace(/^@/, "")).filter(Boolean))];
     if (!noms.length) return repondre(400, { erreur: "Aucun compte de référence : remplis univers_marque.comptes_reference." });
@@ -115,10 +124,30 @@ Deno.serve(async (req) => {
     });
     if (!comptes.length) return repondre(502, { erreur: "Aucun compte n'a pu être lu.", erreurs });
 
-    // 3. Choisir
-    const idees = choisirIdees(comptes, { nb: nbIdees(creatrice?.posts_par_semaine) });
+    // 3. Choisir (deux fois plus de candidats que nécessaire : Gemini va en écarter)
+    const nb = nbIdees(creatrice?.posts_par_semaine);
+    const legendes = new Map(comptes.flatMap((c) => c.media.map((m) => [m.permalink ?? "", m.caption ?? ""] as const)));
+    const candidats: CandidatTri[] = choisirIdees(comptes, { nb: nb * 2 }).map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
+
+    // 4. Le tri par Gemini (facultatif : en cas d'échec, on garde le classement par les chiffres)
+    let idees: IdeeCandidate[] = candidats.slice(0, nb).map(({ legende: _l, ...c }) => c);
+    let tri = "sans";
+    if (GEMINI_API_KEY && candidats.length) {
+      try {
+        const marque = {
+          nom_marque: creatrice?.nom_marque ?? null, activite: creatrice?.activite ?? null, cible: creatrice?.cible ?? null,
+          ton: creatrice?.ton ?? null, niche: univers?.niche ?? null,
+        };
+        const brut = await appelerGemini([{ text: construirePromptTri(candidats, marque) }], SCHEMA_TRI);
+        idees = appliquerTri(candidats, lireJson(brut), nb);
+        tri = "gemini";
+      } catch (e) {
+        tri = "echec : " + (e instanceof Error ? e.message : String(e));
+        console.warn("chercher-idees : tri Gemini impossible", tri);
+      }
+    }
     const lus = comptes.map((c) => ({ compte: "@" + c.username, posts: c.media.length }));
-    if (corps.essai) return repondre(200, { essai: true, comptes_lus: lus, erreurs, idees });
+    if (corps.essai) return repondre(200, { essai: true, tri, comptes_lus: lus, erreurs, idees });
 
     // 4. Enregistrer (une idée déjà proposée n'est pas recréée)
     const semaine = lundiDe(new Date());
@@ -131,7 +160,16 @@ Deno.serve(async (req) => {
       .select("id, titre, compte_source, format");
     if (error) return repondre(500, { erreur: "Idées trouvées mais pas enregistrées : " + error.message, erreurs });
 
-    return repondre(200, { comptes_lus: lus, erreurs, idees_creees: crees?.length ?? 0, idees: crees });
+    // Les idées déjà proposées et pas encore swipées reçoivent le titre et la raison à jour
+    let misesAJour = 0;
+    for (const l of lignes) {
+      if (crees?.some((c) => c.titre === l.titre)) continue;
+      const { count } = await admin.from("idee").update({ titre: l.titre, pourquoi_proposee: l.pourquoi_proposee }, { count: "exact" })
+        .eq("creatrice_id", creatriceId).eq("url_post", l.url_post).eq("statut", "proposee");
+      misesAJour += count ?? 0;
+    }
+
+    return repondre(200, { tri, comptes_lus: lus, erreurs, idees_creees: crees?.length ?? 0, idees_mises_a_jour: misesAJour, idees: crees });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error("chercher-idees :", message);

@@ -24,6 +24,7 @@ import {
   ReponseInvalide, SCHEMA_COMPOSITION, SCHEMA_STORYBOARD, trouverMedia, type Contexte, type MediaSource,
   CONSIGNES_LEGENDE, construirePromptLegende, normaliserLegende, SCHEMA_LEGENDE, type ConsigneLegende,
 } from "../_shared/aides.ts";
+import { appelerGemini, GEMINI_API_KEY, GeminiSature, GeminiVide } from "../_shared/gemini.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -37,17 +38,6 @@ function clesServeur(): string[] {
   } catch { /* pas de nouvelles clés */ }
   return cles.filter(Boolean);
 }
-const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash";
-const GEMINI_MODELES = [GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()).filter(Boolean)];
-
-// Gemini peut être saturé (503) ou limiter le débit (429) : on réessaie, sans dépasser le temps
-// qu'une fonction Supabase a pour répondre.
-const DELAI_ESSAI_MS = 45_000;   // un appel Gemini ne doit pas attendre plus
-const BUDGET_TOTAL_MS = 120_000; // au-delà, on abandonne et on répond proprement
-const ATTENTES_MS = [2_000, 6_000]; // pauses entre les essais sur un même modèle
-
-class GeminiSature extends Error {}
 const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
 const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
 const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
@@ -108,57 +98,6 @@ async function telecharger(url: string, max: number): Promise<{ data: string; mi
 }
 
 // ---------- Appel à Gemini ----------
-
-async function appelerGemini(parts: unknown[], schema: unknown): Promise<string> {
-  const debut = Date.now();
-  const resteMs = () => BUDGET_TOTAL_MS - (Date.now() - debut);
-  let derniere = "";
-
-  for (const modele of GEMINI_MODELES) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`;
-    const envoyer = (config: Record<string, unknown>, morceaux: unknown[]) =>
-      fetch(url, {
-        method: "POST",
-        headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: morceaux }], generationConfig: config }),
-        signal: AbortSignal.timeout(Math.min(DELAI_ESSAI_MS, Math.max(resteMs(), 1_000))),
-      });
-
-    for (let essai = 0; essai <= ATTENTES_MS.length; essai++) {
-      if (resteMs() < 15_000) throw new GeminiSature(derniere || "plus de temps pour réessayer");
-      try {
-        // JSON imposé par le schéma
-        let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature: 0.7 }, parts);
-
-        // Si l'API refuse le schéma (format qui change selon les versions), on le met dans le texte
-        if (r.status === 400) {
-          const detail = await r.text();
-          console.warn(`Gemini (${modele}) refuse le schéma, nouvel essai sans :`, detail.slice(0, 300));
-          const avecSchema = [...parts, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
-          r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
-        }
-
-        if ([429, 500, 503, 504].includes(r.status)) {
-          derniere = `${modele} : ${r.status}`;
-          console.warn(`Gemini saturé (${derniere}), essai ${essai + 1}`, (await r.text()).slice(0, 200));
-        } else {
-          if (!r.ok) throw new Error(`Gemini (${modele}) a répondu ${r.status} : ${(await r.text()).slice(0, 300)}`);
-          const j = await r.json();
-          const texte = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-          if (!texte) throw new ReponseInvalide("Gemini n'a renvoyé aucun texte (contenu bloqué ou réponse vide).");
-          if (modele !== GEMINI_MODEL) console.warn(`Aide générée avec le modèle de secours ${modele}`);
-          return texte;
-        }
-      } catch (e) {
-        if (!(e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError"))) throw e;
-        derniere = `${modele} : pas de réponse en ${DELAI_ESSAI_MS / 1000} s`;
-        console.warn(`Gemini trop lent (${derniere}), essai ${essai + 1}`);
-      }
-      if (essai < ATTENTES_MS.length) await new Promise((ok) => setTimeout(ok, ATTENTES_MS[essai]));
-    }
-  }
-  throw new GeminiSature(derniere);
-}
 
 // ---------- La fonction ----------
 
@@ -255,7 +194,7 @@ Deno.serve(async (req) => {
     if (e instanceof GeminiSature) {
       return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });
     }
-    return repondre(e instanceof ReponseInvalide ? 502 : 500, { erreur: message });
+    return repondre(e instanceof ReponseInvalide || e instanceof GeminiVide ? 502 : 500, { erreur: message });
   }
 });
 

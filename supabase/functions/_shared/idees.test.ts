@@ -1,6 +1,6 @@
 // Tests de la recherche d'idées : node --experimental-strip-types supabase/functions/_shared/idees.test.ts
 import assert from "node:assert/strict";
-import { choisirIdees, chiffre, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
+import { appliquerTri, choisirIdees, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -80,3 +80,24 @@ test("nombre d'idées selon le rythme", () => {
 });
 
 console.log(`\n${ok} tests OK`);
+
+test("tri Gemini : on écarte le non reproductible, on réécrit titre et raison", () => {
+  const c = (u: string, t: string) => ({ url_post: u, compte_source: "@a", format: "reel" as const, nb_jaime: 1, nb_vues: 100, titre: t, pourquoi_proposee: "100 vues chez @a, 3,0 fois sa moyenne", score: 3, legende: t });
+  const candidats = [c("u1", "Khloé teste nos leggings"), c("u2", "Hot or not with fabletics"), c("u3", "Leg day")];
+  const r = appliquerTri(candidats, { idees: [
+    { url_post: "u1", reproductible: false, titre: "x", pourquoi: "célébrité" },
+    { url_post: "u2", reproductible: true, titre: "Hot or not : 2 tenues, ta communauté vote", pourquoi: "Le vote fait commenter" },
+  ] }, 5);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].titre, "Hot or not : 2 tenues, ta communauté vote");
+  assert.ok(r[0].pourquoi_proposee.startsWith("Le vote fait commenter. 100 vues"));
+  assert.ok(r[0].pourquoi_proposee.includes("3,0 fois sa moyenne"));
+  assert.equal(r[1].titre, "Leg day"); // pas de verdict : gardé tel quel
+  assert.ok(!("legende" in r[0]));
+  assert.ok(construirePromptTri(candidats, { nom_marque: "Magwear", activite: null, cible: null, ton: null, niche: "Sport en couple" }).includes("Magwear"));
+});
+
+test("tri Gemini : réponse vide, on garde tout jusqu'au nombre voulu", () => {
+  const c = (u: string) => ({ url_post: u, compte_source: "@a", format: "reel" as const, nb_jaime: 1, nb_vues: 1, titre: u, pourquoi_proposee: "p", score: 1 });
+  assert.equal(appliquerTri([c("a"), c("b"), c("c")], null, 2).length, 2);
+});
