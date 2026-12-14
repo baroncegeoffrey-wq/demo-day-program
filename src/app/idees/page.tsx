@@ -8,7 +8,14 @@ import { Protege, Chargement } from "@/components/Protege";
 import { supabase, type Idee } from "@/lib/supabase";
 import { genererAide } from "@/lib/aides";
 
-const nombre = (n: number | null) => (n === null ? "?" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)} k` : String(n));
+// 420 → "420", 4 100 → "4,1 k", 88 000 → "88 k", 4 004 964 → "4 M"
+const nombre = (n: number | null) => {
+  if (n === null) return "?";
+  const court = (x: number, unite: string) => `${x.toFixed(x >= 10 ? 0 : 1).replace(".0", "").replace(".", ",")} ${unite}`;
+  if (n >= 1_000_000) return court(n / 1_000_000, "M");
+  if (n >= 1_000) return court(n / 1_000, "k");
+  return String(n);
+};
 
 function lireIdees(statut: "proposee" | "gardee") {
   return supabase().from("idee").select("*").eq("statut", statut)
