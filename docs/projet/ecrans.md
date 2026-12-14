@@ -6,14 +6,11 @@ Navigation du bas (prototype V1) : **Accueil, Idées, Créer, Calendrier, Stats*
 
 | Écran | Ce qu'il montre | Adresse | État |
 |---|---|---|---|
-| Créer | Les idées gardées, à préparer, avec l'état de leur storyboard | `/creer` | ✅ |
-
-| Écran | Ce qu'il montre | Adresse | État |
-|---|---|---|---|
 | Connexion | Se connecter ou créer son compte | `/connexion` | ✅ |
 | E1 Accueil | Les idées de la semaine, le prochain post à préparer | `/accueil` | ✅ |
 | E2 Idées | Les idées à swiper : titre, raison, chiffres, Garder ou Écarter | `/idees` | ✅ |
 | E3 Détail d'une idée | La publication source (lecteur Instagram) | dans la carte de `/idees` | ✅ |
+| Créer | Les idées gardées, à préparer, avec l'état de leur storyboard | `/creer` | ✅ |
 | E4 À filmer | Le storyboard (vidéo) ou la composition (photo), plan par plan, à côté du Reel source | `/idees/[id]` | ✅ |
 | E5 Envoi galerie | Envoyer les 3 photos ou vidéos depuis le téléphone | `/posts/[id]` | ⬜ |
 | E6 Post | Photos ou vidéos, description, 5 hashtags, date, heure, statut. Valider, modifier, régénérer | `/posts/[id]` | ⬜ |
