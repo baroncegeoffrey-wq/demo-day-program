@@ -34,7 +34,7 @@ export const REGLAGES_DEFAUT: Reglages = {
   etalonnage: "punchy", fin: true, son_video: 100, plans: [],
 };
 
-const dans = <T extends string>(x: unknown, vals: readonly T[], d: T): T => ((vals as readonly string[]).includes(x as string) ? (x as T) : d);
+const choix = <T extends string>(x: unknown, vals: readonly T[], d: T): T => ((vals as readonly string[]).includes(x as string) ? (x as T) : d);
 const borne = (x: unknown, min: number, max: number): number | undefined => {
   const n = typeof x === "number" ? x : parseFloat(String(x));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : undefined;
@@ -55,11 +55,11 @@ export function normaliserReglages(brut: unknown): Reglages {
   }).filter((p): p is ReglagePlan => p !== null);
   const couleur = typeof o.couleur === "string" && /^#[0-9a-f]{6}$/i.test(o.couleur) ? o.couleur : REGLAGES_DEFAUT.couleur;
   return {
-    texte: dans(o.texte, TAILLES, REGLAGES_DEFAUT.texte),
-    style_texte: dans(o.style_texte, STYLES_TEXTE, REGLAGES_DEFAUT.style_texte),
+    texte: choix(o.texte, TAILLES, REGLAGES_DEFAUT.texte),
+    style_texte: choix(o.style_texte, STYLES_TEXTE, REGLAGES_DEFAUT.style_texte),
     couleur,
-    transitions: dans(o.transitions, TRANSITIONS, REGLAGES_DEFAUT.transitions),
-    etalonnage: dans(o.etalonnage, ETALONNAGES, REGLAGES_DEFAUT.etalonnage),
+    transitions: choix(o.transitions, TRANSITIONS, REGLAGES_DEFAUT.transitions),
+    etalonnage: choix(o.etalonnage, ETALONNAGES, REGLAGES_DEFAUT.etalonnage),
     fin: o.fin !== false,
     son_video: Math.round(borne(o.son_video, 0, 100) ?? REGLAGES_DEFAUT.son_video),
     plans,
