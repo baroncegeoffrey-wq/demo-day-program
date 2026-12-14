@@ -80,18 +80,19 @@ function Idees() {
                 <span>{carte.compte_source} · {carte.format}</span>
                 <span>{idees.length} à voir</span>
               </div>
-              {/* Le vrai post, avec le lecteur officiel d'Instagram (key : on le recharge à chaque carte) */}
-              <div className="overflow-hidden rounded-2xl bg-black/5 dark:bg-white/5">
+              <h2 className="text-xl font-semibold leading-tight">{carte.titre}</h2>
+              <p className="text-sm opacity-80">{carte.pourquoi_proposee}</p>
+              {/* Le vrai post, avec le lecteur officiel d'Instagram (key : on le recharge à chaque carte).
+                  Hauteur limitée : on garde la vidéo, on coupe le bas (commentaires). */}
+              <div className="max-h-[52dvh] overflow-hidden rounded-2xl bg-black/5 dark:bg-white/5">
                 <ReelSource key={carte.id} url={carte.url_post} />
               </div>
-              <h2 className="text-2xl font-semibold leading-tight">{carte.titre}</h2>
-              <p className="opacity-80">{carte.pourquoi_proposee}</p>
               <div className="flex gap-4 text-sm opacity-70">
                 <span>{nombre(carte.nb_vues)} vues</span><span>{nombre(carte.nb_jaime)} j&apos;aime</span>
                 {carte.ambiance && <span>{carte.ambiance}</span>}
               </div>
             </article>
-            <nav className="sticky bottom-4 grid grid-cols-2 gap-3">
+            <nav className="sticky bottom-0 z-10 -mx-5 grid grid-cols-2 gap-3 bg-white/90 px-5 pb-4 pt-3 backdrop-blur dark:bg-[#0a0a0a]/90">
               <button onClick={() => swiper(carte, "ecartee")} className="h-14 rounded-2xl border border-black/20 text-base dark:border-white/25">Écarter</button>
               <button onClick={() => swiper(carte, "gardee")} className="h-14 rounded-2xl bg-black text-base font-medium text-white dark:bg-white dark:text-black">Garder</button>
             </nav>
