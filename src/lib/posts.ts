@@ -15,6 +15,8 @@ export interface Post {
   description: string;
   statut: "brouillon" | "programme" | "publie";
   instagram_url: string | null;
+  montage?: Record<string, unknown>;     // réglages du montage (voir supabase/functions/_shared/montage.ts)
+  audio?: Record<string, unknown> | null; // son Instagram choisi
 }
 
 export interface Media {

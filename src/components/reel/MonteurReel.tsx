@@ -11,6 +11,7 @@ import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { envoyerReel, lireReel, monterReel, peutMonter, type ReelMonte } from "@/lib/montage";
 import type { Post } from "@/lib/posts";
+import { REGLAGES_DEFAUT, type Reglages } from "../../../supabase/functions/_shared/montage";
 
 type Etat =
   | { e: "verif" }
@@ -19,18 +20,35 @@ type Etat =
   | { e: "pret"; reel: ReelMonte }
   | { e: "impossible"; raison: string };
 
-export function MonteurReel({ post, plans, compte, dernierClip, surPret }: {
+export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglages = REGLAGES_DEFAUT, musique = null }: {
   post: Pick<Post, "id" | "creatrice_id">;
   plans: PlanReel[];
   compte: string;
-  dernierClip: string | null; // date du clip le plus récent : s'il est plus récent que le Reel, on remonte
+  dernierClip: string | null; // dernière modification (clip ou réglages) : si elle est plus récente que le Reel, on remonte
   surPret?: (pret: boolean) => void;
+  reglages?: Reglages;
+  musique?: string | null;    // extrait du son choisi, joué dans l'aperçu
 }) {
   const [etat, setEtat] = useState<Etat>({ e: "verif" });
   const lance = useRef(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const son = useRef<HTMLAudioElement>(null);
+  const [avecSon, setAvecSon] = useState(false);
+
+  // Écouter le Reel monté avec l'extrait de la musique choisie (Instagram posera le vrai son à la publication)
+  function ecouterAvecMusique() {
+    const v = video.current, a = son.current;
+    if (!v) return;
+    if (avecSon) { v.pause(); a?.pause(); setAvecSon(false); return; }
+    v.currentTime = 0; v.muted = false; v.volume = reglages.son_video / 100 * (musique ? 0.5 : 1); v.loop = false;
+    v.play().catch(() => {});
+    if (a) { a.currentTime = 0; a.volume = 0.8; a.play().catch(() => {}); }
+    v.onended = () => { a?.pause(); setAvecSon(false); v.muted = true; v.loop = true; v.play().catch(() => {}); };
+    setAvecSon(true);
+  }
   const complet = plans.length > 0 && plans.every((p) => p.src);
-  const props = { plans, compte: compte.replace(/^@/, "") };
-  const cle = plans.map((p) => p.src ?? "-").join("|");
+  const props = { plans, compte: compte.replace(/^@/, ""), reglages };
+  const cle = plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse]));
 
   const monter = useCallback(async () => {
     const sb = supabase();
@@ -38,7 +56,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret }: {
     if (!verif.ok) { setEtat({ e: "impossible", raison: verif.raison || "Ce navigateur ne sait pas encore monter de vidéo." }); return; }
     setEtat({ e: "montage", progres: 0, envoi: false });
     try {
-      const fichier = await monterReel({ plans, compte: compte.replace(/^@/, "") }, (p) => setEtat({ e: "montage", progres: p, envoi: false }));
+      const fichier = await monterReel({ plans, compte: compte.replace(/^@/, ""), reglages }, (p) => setEtat({ e: "montage", progres: p, envoi: false }));
       setEtat({ e: "montage", progres: 1, envoi: true });
       await envoyerReel(sb, post, fichier);
       const reel = await lireReel(sb, post);
@@ -51,6 +69,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret }: {
 
   // Au chargement : un Reel à jour existe ? Sinon, on le monte si tous les plans sont là.
   useEffect(() => {
+    lance.current = false; // nouveaux clips ou nouveaux réglages : on peut remonter
     let fini = false;
     (async () => {
       const reel = await lireReel(supabase(), post);
@@ -71,9 +90,13 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret }: {
     return (
       <div className="flex flex-col gap-2">
         <div className={cadre}>
-          <video src={etat.reel.url} className="h-full w-full object-cover" controls playsInline loop autoPlay muted />
+          <video ref={video} src={etat.reel.url} className="h-full w-full object-cover" playsInline loop autoPlay muted />
+          {musique && <audio ref={son} src={musique} preload="auto" />}
           <span className="absolute left-2.5 top-2.5 rounded-full bg-lagoon px-2.5 py-1 text-[11px] font-extrabold text-white">✓ Monté</span>
         </div>
+        <button onClick={ecouterAvecMusique} className="btn btn-ghost !min-h-11 self-center !w-auto !px-5 !text-sm">
+          {avecSon ? "■ Arrêter" : musique ? "▶ Écouter avec la musique" : "▶ Écouter avec le son"}
+        </button>
         <div className="flex items-center justify-center gap-4 text-sm">
           <a href={etat.reel.url} download="mon-reel.mp4" className="lien">Télécharger</a>
           <button className="lien" onClick={() => { lance.current = true; monter(); }}>Remonter</button>
@@ -88,8 +111,8 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret }: {
       <div className={cadre}>
         <Player
           component={ReelComposition}
-          inputProps={props}
-          durationInFrames={dureeReel(plans)}
+          inputProps={{ ...props, musique }}
+          durationInFrames={dureeReel(plans, reglages)}
           fps={FPS}
           compositionWidth={LARGEUR}
           compositionHeight={HAUTEUR}

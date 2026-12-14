@@ -12,6 +12,10 @@ import { Protege, Chargement } from "@/components/Protege";
 import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { MonteurReel } from "@/components/reel/MonteurReel";
+import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
+import { ChoixMusique } from "@/components/reel/ChoixMusique";
+import { enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
+import { appliquerReglages, REGLAGES_DEFAUT, type Reglages } from "../../../../supabase/functions/_shared/montage";
 import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, reecrireLegende } from "@/lib/aides";
@@ -52,6 +56,12 @@ function PostEcran() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [modifier, setModifier] = useState(false);
   const [reecriture, setReecriture] = useState<string | null>(null); // consigne en cours
+  const [reglages, setReglages] = useState<Reglages>(REGLAGES_DEFAUT);
+  const [majMontage, setMajMontage] = useState<string | null>(null);
+  const [audio, setAudio] = useState<Audio | null>(null);
+  const [retouche, setRetouche] = useState(false);
+  const [reponse, setReponse] = useState<string | null>(null);
+  const [rechercheSon, setRechercheSon] = useState<string | null>(null);
 
   useEffect(() => {
     const sb = supabase();
@@ -71,13 +81,16 @@ function PostEcran() {
       setLegende(l || aide?.legende_suggeree || "");
       setTags(t.length ? t : (aide?.hashtags ?? []).slice(0, 5));
       setQuand(versChamp(post.date_publication));
+      const r = lireReglages(post.montage);
+      setReglages(r.reglages); setMajMontage(r.maj);
+      setAudio((post.audio as Audio | null) ?? null);
     })();
   }, [id]);
 
   const aide = idee ? lireAide(idee) : null;
 
   // Le plan de montage : un plan du storyboard = un clip de Léa (ou une photo de 3 s)
-  const plansReel: PlanReel[] = useMemo(() => {
+  const plansBase: PlanReel[] = useMemo(() => {
     if (aide?.type === "video") {
       const n = aide.plans.length;
       return aide.plans.map((p, i) => {
@@ -90,7 +103,36 @@ function PostEcran() {
     }
     return medias.map((m, i) => ({ src: m.url ?? null, type: m.type, duree_s: 3, texte_ecran: null, role: i === 0 ? "accroche" : "coeur" }));
   }, [aide, medias]);
-  const dernierClip = medias.reduce<string | null>((d, m) => (m.created_at && (!d || m.created_at > d) ? m.created_at : d), null);
+  const plansReel = useMemo(() => appliquerReglages(plansBase, reglages), [plansBase, reglages]);
+  const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
+
+  // « Texte plus gros, enlève le ralenti » : Gemini change les réglages, on les enregistre, le Reel se remonte
+  async function demanderRetouche(consigne: string) {
+    if (!post || !idee) return;
+    setRetouche(true); setErreur(null); setReponse(null);
+    try {
+      const etapes = aide?.type === "video" ? aide.plans : [];
+      const plansPourGemini = plansBase.map((p, i) => {
+        const q = reglages.plans.find((x) => x.numero === i + 1);
+        return {
+          numero: i + 1, action: etapes[i]?.action ?? "Photo", texte_ecran: q?.texte_ecran !== undefined ? q.texte_ecran : p.texte_ecran,
+          duree_s: q?.duree_s ?? p.duree_s, vitesse: q?.vitesse ?? p.vitesse,
+        };
+      });
+      const r = await retoucher(supabase(), idee.id, consigne, reglages, plansPourGemini, audio?.titre ?? null);
+      const maj = await enregistrerReglages(supabase(), post.id, r.reglages);
+      setReglages(r.reglages); setMajMontage(maj); setReponse(r.reponse);
+      if (r.musique) setRechercheSon(r.musique);
+    } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+    finally { setRetouche(false); }
+  }
+
+  async function choisirSon(son: Son | null) {
+    if (!post) return;
+    const a: Audio | null = son ? { ...son, volume_son: 80, volume_video: 40 } : null;
+    try { await enregistrerAudio(supabase(), post.id, a); setAudio(a); setRechercheSon(null); }
+    catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+  }
   const [reelPret, setReelPret] = useState(false);
   const surPret = useCallback((p: boolean) => setReelPret(p), []);
 
@@ -139,7 +181,7 @@ function PostEcran() {
           <h1 className="text-[30px] leading-tight">C&apos;est <em>{post.statut === "publie" ? "en ligne" : "programmé"}</em></h1>
           <p className="m-0 text-muted">{post.statut === "publie" ? "Publié" : "Il partira tout seul"} <b className="text-plum">{dateTexte}</b>.</p>
         </div>
-        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} />
+        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} reglages={reglages} musique={audio?.apercu ?? null} />
         <p className="card m-0 whitespace-pre-line text-[15px]">{post.description}</p>
         <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
           {post.statut === "programme" && <button className="btn btn-ghost !w-auto flex-none" onClick={() => setModifier(true)}>Modifier</button>}
@@ -161,7 +203,10 @@ function PostEcran() {
         <h1 className="mt-1 text-[26px] leading-tight">{aide?.titre ?? idee.titre}</h1>
       </div>
 
-      <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret} />
+      <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
+        reglages={reglages} musique={audio?.apercu ?? null} />
+      <RetoucheVoix surDemande={demanderRetouche} occupe={retouche} reponse={reponse} />
+      <ChoixMusique audio={audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} />
       {manquants > 0 && (
         <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
           <Link href={`/idees/${idee.id}`} className="lien">les filmer</Link>.</p>

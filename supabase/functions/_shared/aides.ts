@@ -223,7 +223,7 @@ export function construirePrompt(c: Contexte): string {
     "## Ce que tu as sous les yeux",
   ];
   if (c.source.a_la_video) {
-    lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ».");
+    lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ». Reprends le MÊME découpage : un plan du storyboard = un plan de la vidéo, et « duree_s » = sa durée réelle dans la vidéo (même rythme de coupes). « texte_ecran » reprend l'idée du texte affiché à ce moment-là dans la vidéo, réécrit pour la marque.");
   } else if (c.source.a_l_image) {
     lignes.push("Seule la miniature du post source est jointe (pas la vidéo). Mets « debut_source » à null. Appuie-toi sur la miniature, la légende et les infos ci-dessus.");
   } else {
@@ -232,6 +232,8 @@ export function construirePrompt(c: Contexte): string {
   lignes.push("", "## Règles");
   if (video) {
     lignes.push(
+      "- « titre » : le nom de TON idée pour la marque, en français, 3 à 7 mots, sans emoji (ex. « Notre duo à l'Hyrox »). Ne recopie jamais le titre anglais du post source.",
+      "- « texte_ecran » et tous les textes : en français, pour la marque.",
       "- « concept » : le format du post source en UNE phrase simple, comme si tu l'expliquais à une amie (ex. « Deux tenues côte à côte, le public vote en commentaire »).",
       "- « adaptation » : en une phrase, ce que la créatrice garde de l'original et ce qu'elle change pour SA marque.",
       "- « pourquoi_ca_marche » : une phrase sur le ressort psychologique (curiosité, humour, avant/après, identification...).",

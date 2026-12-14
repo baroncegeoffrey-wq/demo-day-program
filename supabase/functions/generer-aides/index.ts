@@ -25,6 +25,7 @@ import {
   CONSIGNES_LEGENDE, construirePromptLegende, normaliserLegende, SCHEMA_LEGENDE, type ConsigneLegende,
 } from "../_shared/aides.ts";
 import { appelerGemini, GEMINI_API_KEY, GeminiSature, GeminiVide } from "../_shared/gemini.ts";
+import { construirePromptRetouche, normaliserReglages, normaliserRetouche, SCHEMA_RETOUCHE, type PlanPourRetouche } from "../_shared/montage.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!GEMINI_API_KEY) return repondre(500, { erreur: "Le secret GEMINI_API_KEY n'est pas défini." });
 
-  let corps: { idee_id?: string; forcer?: boolean; action?: string; consigne?: string; legende?: string };
+  let corps: { idee_id?: string; forcer?: boolean; action?: string; consigne?: string; legende?: string; reglages?: unknown; plans?: PlanPourRetouche[]; musique?: string | null };
   try { corps = await req.json(); } catch { return repondre(400, { erreur: "Corps JSON attendu : { idee_id }." }); }
   if (!corps.idee_id) return repondre(400, { erreur: "idee_id manquant." });
 
@@ -134,6 +135,21 @@ Deno.serve(async (req) => {
     try {
       const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE);
       return repondre(200, normaliserLegende(lireJson(brut)));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (e instanceof GeminiSature) return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });
+      return repondre(502, { erreur: message });
+    }
+  }
+
+  // Mode « retouche » : la créatrice dit ce qu'elle veut changer dans le montage, Gemini rend les nouveaux réglages
+  if (corps.action === "retouche") {
+    const consigne = String(corps.consigne ?? "").trim();
+    if (!consigne) return repondre(400, { erreur: "Dis ce que tu veux changer." });
+    const plans = (Array.isArray(corps.plans) ? corps.plans : []).slice(0, 8);
+    try {
+      const brut = await appelerGemini([{ text: construirePromptRetouche(consigne, normaliserReglages(corps.reglages), plans, corps.musique ?? null) }], SCHEMA_RETOUCHE);
+      return repondre(200, normaliserRetouche(lireJson(brut)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (e instanceof GeminiSature) return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });

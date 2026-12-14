@@ -18,7 +18,7 @@
 // Limite de la démo : un seul compte Instagram (celui d'INSTAGRAM_USER_ID). Plus tard : un jeton par créatrice.
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { choisirEnvoi, messagePublication, nettoyerLegende, NOM_REEL, type Envoi, type MediaPost } from "../_shared/publication.ts";
+import { choisirEnvoi, configurationAudio, messagePublication, nettoyerLegende, NOM_REEL, versSon, type Envoi, type MediaPost } from "../_shared/publication.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -74,10 +74,12 @@ async function lien(admin: SupabaseClient, fichier: string): Promise<string> {
   return data.signedUrl;
 }
 
-async function publierEnvoi(admin: SupabaseClient, envoi: Envoi, legende: string): Promise<string> {
+async function publierEnvoi(admin: SupabaseClient, envoi: Envoi, legende: string, audio: string | null): Promise<string> {
   let conteneur: string;
   if (envoi.genre === "reel") {
-    ({ id: conteneur } = await meta(`${IG_USER_ID}/media`, { media_type: "REELS", video_url: await lien(admin, envoi.fichier), caption: legende, share_to_feed: "true" }));
+    const p: Record<string, string> = { media_type: "REELS", video_url: await lien(admin, envoi.fichier), caption: legende, share_to_feed: "true" };
+    if (audio) p.audio_configuration = audio;
+    ({ id: conteneur } = await meta(`${IG_USER_ID}/media`, p));
   } else if (envoi.genre === "photo") {
     ({ id: conteneur } = await meta(`${IG_USER_ID}/media`, { image_url: await lien(admin, envoi.fichier), caption: legende }));
   } else if (envoi.genre === "carrousel") {
@@ -103,16 +105,38 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
 
-  let corps: { post_id?: string; essai?: boolean };
+  let corps: { post_id?: string; essai?: boolean; action?: string; recherche?: string; type?: string };
   try { corps = await req.json(); } catch { corps = {}; }
   const essai = corps.essai === true;
+
+  // Mode « sons » : les sons Instagram (tendance, ou une recherche) pour choisir la musique du Reel
+  if (corps.action === "sons") {
+    if (!META_TOKEN || !IG_USER_ID) return repondre(500, { erreur: "Les secrets META_ACCESS_TOKEN et INSTAGRAM_USER_ID doivent être définis." });
+    const jetonSons = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const adminSons = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
+    if (!clesServeur().includes(jetonSons)) {
+      const { data, error } = await adminSons.auth.getUser(jetonSons);
+      if (error || !data.user) return repondre(401, { erreur: "Connecte-toi pour chercher une musique." });
+    }
+    const types = corps.type === "original_sound" ? ["original_sound"] : corps.type === "music" ? ["music"] : ["music", "original_sound"];
+    try {
+      const listes = await Promise.all(types.map((t) => {
+        const p: Record<string, string> = { audio_type: t, user_id: IG_USER_ID };
+        if (corps.recherche?.trim()) p.search_query = corps.recherche.trim().slice(0, 60);
+        return meta("ig_audio", p, "GET").then((j) => (j?.audio ?? []) as Record<string, unknown>[]);
+      }));
+      return repondre(200, { sons: listes.flat().slice(0, 20).map(versSon) });
+    } catch (e) {
+      return repondre(502, { erreur: e instanceof Error ? e.message : String(e) });
+    }
+  }
   if (!essai && (!META_TOKEN || !IG_USER_ID)) return repondre(500, { erreur: "Les secrets META_ACCESS_TOKEN et INSTAGRAM_USER_ID doivent être définis." });
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
 
   // Qui appelle ? Le serveur publie ce qui est dû ; une créatrice publie seulement son post, maintenant.
   const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  let requete = admin.from("post").select("id, creatrice_id, description, statut, date_publication");
+  let requete = admin.from("post").select("id, creatrice_id, description, statut, date_publication, audio");
   if (clesServeur().includes(jeton)) {
     requete = corps.post_id
       ? requete.eq("id", corps.post_id)
@@ -139,9 +163,10 @@ Deno.serve(async (req) => {
       ]);
       const envoi = choisirEnvoi(dossier, !!fichiers?.some((f) => f.name === NOM_REEL), (medias ?? []) as MediaPost[]);
       const legende = nettoyerLegende(post.description ?? "");
-      if (essai) { resultats.push({ post_id: post.id, ok: envoi.genre !== "rien", envoi, legende }); continue; }
+      const audio = configurationAudio(post.audio);
+      if (essai) { resultats.push({ post_id: post.id, ok: envoi.genre !== "rien", envoi, legende, audio }); continue; }
 
-      const url = await publierEnvoi(admin, envoi, legende);
+      const url = await publierEnvoi(admin, envoi, legende, audio);
       await admin.from("post").update({ statut: "publie", instagram_url: url }).eq("id", post.id);
       resultats.push({ post_id: post.id, ok: true, instagram_url: url });
     } catch (e) {

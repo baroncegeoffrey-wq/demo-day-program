@@ -7,6 +7,9 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Post } from "@/lib/posts";
+import { FONCTION_AIDES } from "@/lib/aides";
+import { normaliserReglages, type PlanPourRetouche, type Reglages } from "../../supabase/functions/_shared/montage";
+import type { Son } from "../../supabase/functions/_shared/publication";
 import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type ReelProps } from "@/components/reel/ReelComposition";
 
 export const cheminReel = (post: Pick<Post, "id" | "creatrice_id">) => `${post.creatrice_id}/${post.id}/reel.mp4`;
@@ -48,7 +51,7 @@ export async function monterReel(props: ReelProps, surProgres: (p: number) => vo
       width: LARGEUR,
       height: HAUTEUR,
       fps: FPS,
-      durationInFrames: dureeReel(props.plans),
+      durationInFrames: dureeReel(props.plans, props.reglages),
       defaultProps: props,
     },
     inputProps: props,
@@ -66,4 +69,54 @@ export async function monterReel(props: ReelProps, surProgres: (p: number) => vo
 export async function envoyerReel(sb: SupabaseClient, post: Pick<Post, "id" | "creatrice_id">, fichier: Blob): Promise<void> {
   const { error } = await sb.storage.from("medias").upload(cheminReel(post), fichier, { contentType: "video/mp4", upsert: true });
   if (error) throw new Error("Le Reel est monté mais pas enregistré : " + error.message);
+}
+
+// ---------- Réglages, retouche à la voix et musique ----------
+
+export type { Son };
+
+export interface Audio extends Partial<Son> { id: string; volume_son?: number; volume_video?: number }
+
+async function erreurDe(error: unknown): Promise<Error> {
+  const reponse = (error as { context?: unknown }).context;
+  if (reponse instanceof Response) {
+    const corps = await reponse.json().catch(() => null);
+    if (corps?.erreur) return new Error(corps.erreur);
+  }
+  return new Error((error as Error).message ?? String(error));
+}
+
+// Les réglages enregistrés dans post.montage, et la date de leur dernière modification
+export function lireReglages(montage: unknown): { reglages: Reglages; maj: string | null } {
+  const o = (montage ?? {}) as Record<string, unknown>;
+  return { reglages: normaliserReglages(o), maj: typeof o.maj === "string" ? o.maj : null };
+}
+
+export async function enregistrerReglages(sb: SupabaseClient, postId: string, reglages: Reglages): Promise<string> {
+  const maj = new Date().toISOString();
+  const { error } = await sb.from("post").update({ montage: { ...reglages, maj } }).eq("id", postId);
+  if (error) throw new Error("Réglages pas enregistrés : " + error.message);
+  return maj;
+}
+
+// La créatrice dit ce qu'elle veut changer : Gemini rend les nouveaux réglages
+export async function retoucher(sb: SupabaseClient, ideeId: string, consigne: string, reglages: Reglages, plans: PlanPourRetouche[], musique: string | null):
+  Promise<{ reglages: Reglages; musique: string | null; reponse: string }> {
+  const { data, error } = await sb.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "retouche", consigne, reglages, plans, musique } });
+  if (error) throw await erreurDe(error);
+  if (data?.erreur) throw new Error(data.erreur);
+  return { reglages: normaliserReglages(data.reglages), musique: data.musique ?? null, reponse: data.reponse ?? "C'est fait." };
+}
+
+// Les sons Instagram : tendance (sans recherche), ou une recherche
+export async function chercherSons(sb: SupabaseClient, recherche?: string, type?: "music" | "original_sound"): Promise<Son[]> {
+  const { data, error } = await sb.functions.invoke("publier-posts", { body: { action: "sons", recherche, type } });
+  if (error) throw await erreurDe(error);
+  if (data?.erreur) throw new Error(data.erreur);
+  return (data?.sons ?? []) as Son[];
+}
+
+export async function enregistrerAudio(sb: SupabaseClient, postId: string, audio: Audio | null): Promise<void> {
+  const { error } = await sb.from("post").update({ audio }).eq("id", postId);
+  if (error) throw new Error("Musique pas enregistrée : " + error.message);
 }

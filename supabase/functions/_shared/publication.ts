@@ -50,3 +50,38 @@ export function messagePublication(texte: string): string {
     return texte.slice(0, 200);
   }
 }
+
+// ---------- La musique (API Audio d'Instagram) ----------
+
+export interface Son {
+  id: string;
+  titre: string;
+  artiste: string | null;     // musique : l'artiste ; son original : @le compte
+  apercu: string | null;      // extrait temporaire (environ 1,5 jour), parfois absent
+  pochette: string | null;
+  duree_s: number | null;
+  type: "music" | "original_sound";
+}
+
+export function versSon(a: Record<string, unknown>): Son {
+  const original = String(a.audio_type ?? "") === "original_sound" || !!a.ig_username;
+  const s = (x: unknown) => (typeof x === "string" && x ? x : null);
+  return {
+    id: String(a.audio_id ?? a.id ?? ""),
+    titre: s(a.title) ?? (original ? "Son original" : "Sans titre"),
+    artiste: original ? (s(a.ig_username) ? "@" + a.ig_username : null) : s(a.display_artist),
+    apercu: s(a.download_url),
+    pochette: s(a.cover_artwork_thumbnail_uri) ?? s(a.cover_artwork_thumbnail_url) ?? s(a.profile_picture_url),
+    duree_s: typeof a.duration_in_ms === "number" ? Math.round(a.duration_in_ms / 1000) : null,
+    type: original ? "original_sound" : "music",
+  };
+}
+
+// post.audio → paramètre audio_configuration du conteneur Reel (texte JSON), ou null sans musique
+export function configurationAudio(audio: unknown): string | null {
+  const a = (audio ?? {}) as Record<string, unknown>;
+  const id = typeof a.id === "string" ? a.id.trim() : "";
+  if (!/^\d+$/.test(id)) return null;
+  const vol = (x: unknown, d: number) => Math.round(Math.min(100, Math.max(0, typeof x === "number" ? x : d)));
+  return JSON.stringify({ audio_id: id, audio_volume: vol(a.volume_son, 80), video_volume: vol(a.volume_video, 40) });
+}
