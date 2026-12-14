@@ -1,0 +1,122 @@
+"use client";
+// Le bloc « Ton Reel » de l'écran du post.
+// Dès que tous les plans sont filmés, le Reel se monte tout seul dans le téléphone (sans bouton),
+// puis il est enregistré. Si un clip change, il est remonté. Tant qu'il manque des plans,
+// on montre l'aperçu animé (le même montage, joué en direct), avec des cases « Plan N à filmer ».
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Player } from "@remotion/player";
+import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type PlanReel } from "@/components/reel/ReelComposition";
+import { Icone } from "@/components/ui/Icone";
+import { supabase } from "@/lib/supabase";
+import { envoyerReel, lireReel, monterReel, peutMonter, type ReelMonte } from "@/lib/montage";
+import type { Post } from "@/lib/posts";
+
+type Etat =
+  | { e: "verif" }
+  | { e: "apercu" }                                   // il manque des plans
+  | { e: "montage"; progres: number; envoi: boolean } // en cours
+  | { e: "pret"; reel: ReelMonte }
+  | { e: "impossible"; raison: string };
+
+export function MonteurReel({ post, plans, compte, dernierClip, surPret }: {
+  post: Pick<Post, "id" | "creatrice_id">;
+  plans: PlanReel[];
+  compte: string;
+  dernierClip: string | null; // date du clip le plus récent : s'il est plus récent que le Reel, on remonte
+  surPret?: (pret: boolean) => void;
+}) {
+  const [etat, setEtat] = useState<Etat>({ e: "verif" });
+  const lance = useRef(false);
+  const complet = plans.length > 0 && plans.every((p) => p.src);
+  const props = { plans, compte: compte.replace(/^@/, "") };
+  const cle = plans.map((p) => p.src ?? "-").join("|");
+
+  const monter = useCallback(async () => {
+    const sb = supabase();
+    const verif = await peutMonter();
+    if (!verif.ok) { setEtat({ e: "impossible", raison: verif.raison || "Ce navigateur ne sait pas encore monter de vidéo." }); return; }
+    setEtat({ e: "montage", progres: 0, envoi: false });
+    try {
+      const fichier = await monterReel({ plans, compte: compte.replace(/^@/, "") }, (p) => setEtat({ e: "montage", progres: p, envoi: false }));
+      setEtat({ e: "montage", progres: 1, envoi: true });
+      await envoyerReel(sb, post, fichier);
+      const reel = await lireReel(sb, post);
+      setEtat(reel ? { e: "pret", reel } : { e: "pret", reel: { url: URL.createObjectURL(fichier), fait_le: new Date().toISOString() } });
+    } catch (e) {
+      setEtat({ e: "impossible", raison: (e as Error).message });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle, post.id]);
+
+  // Au chargement : un Reel à jour existe ? Sinon, on le monte si tous les plans sont là.
+  useEffect(() => {
+    let fini = false;
+    (async () => {
+      const reel = await lireReel(supabase(), post);
+      if (fini) return;
+      const aJour = reel && (!dernierClip || new Date(reel.fait_le) >= new Date(dernierClip));
+      if (aJour) { setEtat({ e: "pret", reel: reel! }); return; }
+      if (!complet) { setEtat({ e: "apercu" }); return; }
+      if (!lance.current) { lance.current = true; monter(); }
+    })();
+    return () => { fini = true; };
+  }, [cle, dernierClip, complet, post, monter]);
+
+  useEffect(() => { surPret?.(etat.e === "pret"); }, [etat.e, surPret]);
+
+  const cadre = "relative mx-auto aspect-[9/16] w-[78%] max-w-[300px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_40px_-18px_rgba(43,27,61,.55)]";
+
+  if (etat.e === "pret") {
+    return (
+      <div className="flex flex-col gap-2">
+        <div className={cadre}>
+          <video src={etat.reel.url} className="h-full w-full object-cover" controls playsInline loop autoPlay muted />
+          <span className="absolute left-2.5 top-2.5 rounded-full bg-lagoon px-2.5 py-1 text-[11px] font-extrabold text-white">✓ Monté</span>
+        </div>
+        <div className="flex items-center justify-center gap-4 text-sm">
+          <a href={etat.reel.url} download="mon-reel.mp4" className="lien">Télécharger</a>
+          <button className="lien" onClick={() => { lance.current = true; monter(); }}>Remonter</button>
+        </div>
+      </div>
+    );
+  }
+
+  const enMontage = etat.e === "montage";
+  return (
+    <div className="flex flex-col gap-2">
+      <div className={cadre}>
+        <Player
+          component={ReelComposition}
+          inputProps={props}
+          durationInFrames={dureeReel(plans)}
+          fps={FPS}
+          compositionWidth={LARGEUR}
+          compositionHeight={HAUTEUR}
+          style={{ width: "100%", height: "100%" }}
+          autoPlay={!enMontage}
+          loop
+          initiallyMuted
+          controls={!enMontage}
+          acknowledgeRemotionLicense
+        />
+        {enMontage && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-plum/80 px-6 text-center text-white">
+            <span className="text-[13px] font-extrabold uppercase tracking-wide text-[#7FD3C8]">✦ Montage automatique</span>
+            <b className="font-titre text-[22px] leading-tight">{etat.envoi ? "On enregistre ton Reel" : "On monte ton Reel"}</b>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+              <div className="h-full rounded-full bg-[#7FD3C8] transition-[width]" style={{ width: `${Math.round(etat.progres * 100)}%` }} />
+            </div>
+            <span className="text-[13px] text-white/80">{etat.envoi ? "Presque fini" : `${Math.round(etat.progres * 100)} %, reste sur cet écran`}</span>
+          </div>
+        )}
+      </div>
+      {etat.e === "apercu" && <p className="m-0 text-center text-[13px] text-muted">Aperçu en direct. Le Reel se monte tout seul quand tous les plans sont filmés.</p>}
+      {etat.e === "impossible" && (
+        <p className="insight m-0 flex items-start gap-2"><Icone nom="recharger" taille={18} />
+          <span>Montage impossible ici : {etat.raison} Ouvre l&apos;app dans Chrome ou Safari à jour, ou <button className="lien" onClick={() => monter()}>réessaie</button>.</span>
+        </p>
+      )}
+    </div>
+  );
+}

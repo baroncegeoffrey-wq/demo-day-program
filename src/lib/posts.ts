@@ -23,6 +23,7 @@ export interface Media {
   type: "photo" | "video";
   fichier: string;
   ordre: number;
+  created_at?: string;
   url?: string; // lien signé, valable 1 h, ajouté pour l'affichage
 }
 

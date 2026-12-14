@@ -1,17 +1,18 @@
 "use client";
-// E5-E6 Post (étape 2 sur 2) : l'aperçu du Reel avec les clips de Léa, la légende et les 5 hashtags
+// E5-E6 Post (étape 2 sur 2) : le Reel monté tout seul à partir des clips de Léa (Remotion), la légende et les 5 hashtags
 // (proposés par Gemini, modifiables), la date et l'heure, puis « Programmer ».
 //
 // Les hashtags sont rangés à la fin de post.description, comme sur Instagram :
 //   « Le duel de l'échauffement, vous votez pour qui ?\n\n#sportencouple #tenuesassorties ... »
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Protege, Chargement } from "@/components/Protege";
 import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
-import { LecteurReel, type SegmentReel } from "@/components/post/LecteurReel";
+import { MonteurReel } from "@/components/reel/MonteurReel";
+import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, reecrireLegende } from "@/lib/aides";
 import { lireMedias, type Media, type Post } from "@/lib/posts";
@@ -75,16 +76,23 @@ function PostEcran() {
 
   const aide = idee ? lireAide(idee) : null;
 
-  // Les segments de l'aperçu : un par plan du storyboard (ou par média si c'est une photo)
-  const segments: SegmentReel[] = useMemo(() => {
+  // Le plan de montage : un plan du storyboard = un clip de Léa (ou une photo de 3 s)
+  const plansReel: PlanReel[] = useMemo(() => {
     if (aide?.type === "video") {
-      return aide.plans.map((p) => ({
-        media: medias.find((m) => m.ordre === p.numero) ?? null,
-        duree_s: p.duree_s, texte_ecran: p.texte_ecran, titre: p.titre_court || p.action,
-      }));
+      const n = aide.plans.length;
+      return aide.plans.map((p, i) => {
+        const m = medias.find((x) => x.ordre === p.numero);
+        return {
+          src: m?.url ?? null, type: m?.type ?? "video", duree_s: p.duree_s, texte_ecran: p.texte_ecran,
+          role: i === 0 ? "accroche" : i === n - 1 ? "chute" : "coeur",
+        };
+      });
     }
-    return medias.map((m) => ({ media: m, duree_s: 3, texte_ecran: null, titre: "Photo" }));
+    return medias.map((m, i) => ({ src: m.url ?? null, type: m.type, duree_s: 3, texte_ecran: null, role: i === 0 ? "accroche" : "coeur" }));
   }, [aide, medias]);
+  const dernierClip = medias.reduce<string | null>((d, m) => (m.created_at && (!d || m.created_at > d) ? m.created_at : d), null);
+  const [reelPret, setReelPret] = useState(false);
+  const surPret = useCallback((p: boolean) => setReelPret(p), []);
 
   function ajouterTag() {
     const t = nouveauTag.trim().replace(/^#?/, "#").replace(/\s+/g, "").toLowerCase();
@@ -131,7 +139,7 @@ function PostEcran() {
           <h1 className="text-[30px] leading-tight">C&apos;est <em>{post.statut === "publie" ? "en ligne" : "programmé"}</em></h1>
           <p className="m-0 text-muted">{post.statut === "publie" ? "Publié" : "Il partira tout seul"} <b className="text-plum">{dateTexte}</b>.</p>
         </div>
-        <LecteurReel segments={segments} compte={compte} />
+        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} />
         <p className="card m-0 whitespace-pre-line text-[15px]">{post.description}</p>
         <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
           {post.statut === "programme" && <button className="btn btn-ghost !w-auto flex-none" onClick={() => setModifier(true)}>Modifier</button>}
@@ -141,7 +149,7 @@ function PostEcran() {
     );
   }
 
-  const manquants = segments.filter((s) => !s.media).length;
+  const manquants = plansReel.filter((p) => !p.src).length;
 
   return (
     <Ecran entete={false}>
@@ -149,11 +157,11 @@ function PostEcran() {
       <p className="m-0 -mt-1 text-[13px] font-bold text-muted"><b className="text-lagoon">Étape 2 sur 2</b> · Vérifie et programme</p>
 
       <div>
-        <p className="eyebrow">Aperçu</p>
+        <p className="eyebrow">{reelPret ? "Ton Reel est prêt" : "Ton Reel"}</p>
         <h1 className="mt-1 text-[26px] leading-tight">{aide?.titre ?? idee.titre}</h1>
       </div>
 
-      <LecteurReel segments={segments} compte={compte} />
+      <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret} />
       {manquants > 0 && (
         <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
           <Link href={`/idees/${idee.id}`} className="lien">les filmer</Link>.</p>
