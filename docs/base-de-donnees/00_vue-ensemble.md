@@ -211,16 +211,35 @@ Les comptes sources et les liens des idées sont **fictifs** (liens en `/p/DEMO.
 | [`20261214113500_idee_aides_creation.sql`](../../supabase/migrations/20261214113500_idee_aides_creation.sql) | Ajoute `storyboard` et `composition_image` à `idee` |
 | [`20261214120000_bucket_medias.sql`](../../supabase/migrations/20261214120000_bucket_medias.sql) | Crée le bucket `medias` et ses règles de sécurité |
 | [`20261214121500_source_meta_gemini.sql`](../../supabase/migrations/20261214121500_source_meta_gemini.sql) | Passage à l'API Meta (`source` = `meta`) et à Gemini pour les aides |
+| [`20261214150000_droits_api.sql`](../../supabase/migrations/20261214150000_droits_api.sql) | Droits (GRANT) des rôles de l'API : le minimum selon « qui écrit où » |
 
 Toutes ont été appliquées le 14/12/2026 sur le projet Supabase de l'org magwear, dans cet ordre. Le nom de chaque fichier commence par la date et l'heure (`AAAAMMJJHHMMSS`) : c'est le format attendu par Supabase, et ça garantit l'ordre.
 
+## Les droits (GRANT) : la porte avant la RLS
+
+Supabase ne donne plus de droits automatiquement aux tables créées en SQL. Il faut deux portes pour qu'une requête passe :
+
+1. **Le GRANT** : le rôle a-t-il le droit de toucher à cette table (ou à cette colonne) ?
+2. **La RLS** : sur quelles lignes ?
+
+Sans GRANT, la RLS n'est même pas consultée et l'app affiche `permission denied for table idee`. Les droits sont dans [`20261214150000_droits_api.sql`](../../supabase/migrations/20261214150000_droits_api.sql) :
+
+| Rôle | Qui c'est | Droits |
+|---|---|---|
+| `anon` | quelqu'un qui n'est pas connecté | aucun |
+| `authenticated` | Léa connectée dans l'app | lit ses 7 tables ; modifie son profil (`creatrice`, sauf `id`) ; sur `idee` **seulement** `statut` et `jour_prevu` ; crée, modifie et supprime `post` et `media` |
+| `service_role` | le serveur (Make, fonction `generer-aides`) | tout |
+
+Exemple : Léa garde l'idée « Lui vs elle ». L'app fait `update idee set statut = 'gardee'`. Le GRANT accepte (colonne `statut`), la RLS accepte (c'est son idée). Si elle essayait `update idee set nb_vues = 999999`, le GRANT refuserait.
+
+**Une nouvelle table doit avoir ses GRANT**, en plus de la RLS.
+
 ## Limites connues
 
-La RLS décide **quelles lignes** Léa peut modifier, pas **quelles colonnes**. Deux conséquences, sans gravité pour la démo :
+La RLS décide **quelles lignes** Léa peut modifier, et le GRANT **quelles colonnes**. Il reste une limite, sans gravité pour la démo :
 
 | Ce que Léa pourrait faire en trichant (en appelant la base à la main) | Ce que l'app fait normalement |
 |---|---|
-| Changer `nb_vues`, `titre` ou `storyboard` sur **ses** idées | Elle ne modifie que `statut` et `jour_prevu` |
 | Passer **son** post en `publie` elle-même | C'est le serveur qui le fait au moment de la publication |
 
-Elle ne peut jamais toucher aux données d'une autre créatrice. Si on veut verrouiller ces colonnes plus tard : une migration qui limite les droits de modification colonne par colonne (`grant update (statut, jour_prevu) on idee`).
+Elle ne peut jamais toucher aux données d'une autre créatrice.

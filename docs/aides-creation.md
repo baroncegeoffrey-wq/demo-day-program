@@ -146,6 +146,7 @@ Le moment où on appelle `genererAide` : juste après le swipe à droite (en arr
 |---|---|---|
 | `GEMINI_API_KEY` | oui | La clé Gemini |
 | `GEMINI_MODEL` | non | Par défaut `gemini-3.6-flash` |
+| `GEMINI_MODEL_SECOURS` | non | Un ou plusieurs autres modèles (séparés par des virgules), essayés si le premier est saturé. Prendre les noms exacts dans Google AI Studio |
 | `META_ACCESS_TOKEN` | non | Le jeton Meta (Business Discovery). Sans lui, Gemini travaille sans le post source |
 | `INSTAGRAM_USER_ID` | non | L'id Instagram du compte magwear |
 | `META_GRAPH_VERSION` | non | Par défaut `v25.0` |
@@ -171,3 +172,4 @@ Le nom du secret doit être **exactement** celui du tableau (`GEMINI_API_KEY`), 
 | Le lecteur Instagram intégré ne se pilote pas | On ne peut pas sauter tout seul au bon moment | On affiche « Regarde à m:ss » |
 | Niveau gratuit de Gemini | Les données envoyées peuvent servir à Google ; limites de débit | Suffisant pour la démo. Passer en payant avant un vrai lancement |
 | Le nom du modèle Gemini change souvent | Erreur 404 si le modèle n'existe plus | Changer `GEMINI_MODEL` dans les secrets, sans toucher au code |
+| Gemini saturé (erreur 503 « high demand ») ou trop lent | La fonction réessaie 3 fois par modèle (pauses de 2 puis 6 s, 45 s max par appel, 2 min au total), puis passe aux modèles de secours. Si rien ne marche, l'app affiche « Gemini est saturé en ce moment. Réessaie dans une minute. » | Pour la démo : générer les storyboards **avant**, ils restent enregistrés. Ajouter un `GEMINI_MODEL_SECOURS` |

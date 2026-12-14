@@ -39,6 +39,7 @@
   "exclude": [
     "node_modules",
     "supabase/functions/generer-aides",
-    "supabase/functions/**/*.test.ts"
+    "supabase/functions/**/*.test.ts",
+    "dist"
   ]
 }
