@@ -28,7 +28,7 @@ function AideIdee() {
   const [etat, setEtat] = useState<"chargement" | "pret" | "generation" | "erreur">("chargement");
   const [erreur, setErreur] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null); // la vidéo d'origine, pour montrer chaque plan en boucle
-  const [apercu, setApercu] = useState<string | null>(null); // sa miniature, si la vidéo n'est pas disponible
+  const [apercu, setApercu] = useState<string | null>(null); // sa couverture (Reel) ou la photo d'origine
 
   const charger = useCallback(async () => {
     const sb = supabase();
@@ -37,7 +37,7 @@ function AideIdee() {
     const i = data as Idee;
     setIdee(i);
     setAide(lireAide(i));
-    if (i.format === "reel") lireSource(sb, i.id).then((s) => { setSource(s.video); setApercu(s.image); });
+    lireSource(sb, i.id).then((s) => { setSource(i.format === "reel" ? s.video : null); setApercu(s.image); });
     const p = await lirePost(sb, i.id);
     setPost(p);
     if (p) setMedias(Object.fromEntries((await lireMedias(sb, p.id)).map((m) => [m.ordre, m])));
@@ -125,7 +125,7 @@ function AideIdee() {
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
       {idee && aide?.type === "photo" && etat === "pret" && (
-        <CompositionViewer composition={aide} urlPost={idee.url_post} medias={medias} envoi={envoi}
+        <CompositionViewer composition={aide} urlPost={idee.url_post} apercu={apercu} carrousel={idee.format === "carrousel"} medias={medias} envoi={envoi}
           onAjouter={ajouter} onPost={versLePost} />
       )}
     </Ecran>
