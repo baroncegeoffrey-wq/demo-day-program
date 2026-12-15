@@ -15,8 +15,8 @@ import { MonteurReel } from "@/components/reel/MonteurReel";
 import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
-import { appliquerReglages, calerSurTemps, REGLAGES_DEFAUT, type Reglages, type Rythme } from "../../../../supabase/functions/_shared/montage";
-import { analyserRythme } from "@/lib/rythme";
+import { appliquerReglages, calerSurTemps, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
+import { analyserRythme, aDuSon } from "@/lib/rythme";
 import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, lireSource, reecrireLegende } from "@/lib/aides";
@@ -65,6 +65,8 @@ function PostEcran() {
   const [rechercheSon, setRechercheSon] = useState<string | null>(null);
   const [videoSource, setVideoSource] = useState<string | null>(null); // la vidéo d'origine (pour son son)
   const [rythme, setRythme] = useState<Rythme | null>(null);
+  const [sourceAudible, setSourceAudible] = useState<boolean | null>(null); // null : on vérifie
+  const [style, setStyle] = useState<StyleMontage>("dynamique");
 
   useEffect(() => {
     const sb = supabase();
@@ -75,8 +77,11 @@ function PostEcran() {
       const [{ data: i }, m, { data: c }] = await Promise.all([
         sb.from("idee").select("*").eq("id", post.idee_id).maybeSingle(),
         lireMedias(sb, post.id),
-        sb.from("creatrice").select("compte_instagram, nom_marque").maybeSingle(),
+        sb.from("creatrice").select("compte_instagram, nom_marque, activite").maybeSingle(),
       ]);
+      // Le style de montage suit la niche (bijoux cadeau : émotion ; sport : dynamique...)
+      const { data: u } = await sb.from("univers_marque").select("niche, territoire").maybeSingle();
+      setStyle(styleDeNiche([u?.niche, u?.territoire, c?.activite, (i as Idee | null)?.titre].filter(Boolean).join(" ")));
       const aide = i ? lireAide(i as Idee) : null;
       const { legende: l, tags: t } = decouper(post.description);
       setPost(post); setIdee(i as Idee); setMedias(m);
@@ -87,7 +92,10 @@ function PostEcran() {
       const r = lireReglages(post.montage);
       setReglages(r.reglages); setMajMontage(r.maj);
       setAudio((post.audio as Audio | null) ?? null);
-      if (i) lireSource(sb, (i as Idee).id).then((s) => setVideoSource(s.video)).catch(() => {});
+      if (i) lireSource(sb, (i as Idee).id).then((s) => {
+        setVideoSource(s.video);
+        if (s.video) aDuSon(s.video).then(setSourceAudible); else setSourceAudible(false);
+      }).catch(() => setSourceAudible(false));
     })();
   }, [id]);
 
@@ -112,12 +120,12 @@ function PostEcran() {
     const m = aide?.type === "video" ? aide.plans[0]?.debut_source?.match(/^(\d+):(\d{1,2})/) : null;
     return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
   }, [aide]);
-  const sonOriginal: Son | null = useMemo(() => videoSource && idee ? {
+  const sonOriginal: Son | null = useMemo(() => videoSource && idee && sourceAudible ? {
     id: "original", titre: "Le son de la vidéo d'origine", artiste: idee.compte_source, apercu: videoSource,
     pochette: null, duree_s: null, type: "original_sound",
-  } : null, [videoSource, idee]);
+  } : null, [videoSource, idee, sourceAudible]);
   // Le lien de la vidéo d'origine expire : on prend toujours le lien frais
-  const musique = audio?.id === "aucun" ? null : audio?.id === "original" ? videoSource : audio?.apercu ?? null;
+  const musique = audio?.id === "aucun" ? null : audio?.id === "original" ? (sourceAudible ? videoSource : null) : audio?.apercu ?? null;
   const musiqueDebut = audio?.id === "original" ? (audio.debut_s ?? debutOriginal) : 0;
 
   // Une musique Instagram : on trouve son tempo et chaque coupe tombe sur un temps
@@ -136,7 +144,9 @@ function PostEcran() {
     return p.map((x, i) => ({ ...x, duree_s: durees[i] ?? x.duree_s }));
   }, [plansBase, reglages, rythme]);
   const tousFilmes = plansBase.length > 0 && plansBase.every((p) => p.src);
-  const sonAChoisir = !audio && tousFilmes;
+  // Son de l'original choisi mais muet (musique retirée par Instagram) : on redemande un son
+  const originalMuet = audio?.id === "original" && sourceAudible === false;
+  const sonAChoisir = (!audio || originalMuet) && tousFilmes;
   const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
 
   // « Texte plus gros, enlève le ralenti » : Gemini change les réglages, on les enregistre, le Reel se remonte
@@ -221,7 +231,7 @@ function PostEcran() {
           <h1 className="text-[30px] leading-tight">C&apos;est <em>{post.statut === "publie" ? "en ligne" : "programmé"}</em></h1>
           <p className="m-0 text-muted">{post.statut === "publie" ? "Publié" : "Il partira tout seul"} <b className="text-plum">{dateTexte}</b>.</p>
         </div>
-        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} />
+        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} style={style} />
         <p className="card m-0 whitespace-pre-line text-[15px]">{post.description}</p>
         <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
           {post.statut === "programme" && <button className="btn btn-ghost !w-auto flex-none" onClick={() => setModifier(true)}>Modifier</button>}
@@ -244,10 +254,14 @@ function PostEcran() {
       </div>
 
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
-        reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} />
+        reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} style={style} />
       {sonAChoisir && (
         <div className="card flex flex-col gap-2 !border-2 !border-lagoon">
           <p className="m-0 text-[13px] font-extrabold text-lagoon">Dernière étape avant le montage</p>
+          {sourceAudible === false && (
+            <p className="m-0 text-[13px] text-muted">Instagram ne donne pas le son de la vidéo d&apos;origine (musique protégée). Choisis un son tendance : on cale les coupes dessus.</p>
+          )}
+          {sourceAudible === null && videoSource && <p className="m-0 animate-pulse text-[13px] text-muted">On écoute la vidéo d&apos;origine…</p>}
           <b className="font-titre text-[19px] leading-snug">Choisis le son de ton Reel</b>
           {sonOriginal && (
             <button className="btn" onClick={() => choisirSon(sonOriginal)}>♪ Garder le son de la vidéo d&apos;origine</button>

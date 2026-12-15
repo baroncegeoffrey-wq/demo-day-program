@@ -51,7 +51,7 @@ export async function monterReel(props: ReelProps, surProgres: (p: number) => vo
       width: LARGEUR,
       height: HAUTEUR,
       fps: FPS,
-      durationInFrames: dureeReel(props.plans, props.reglages),
+      durationInFrames: dureeReel(props.plans, props.reglages, props.style),
       defaultProps: props,
     },
     inputProps: props,

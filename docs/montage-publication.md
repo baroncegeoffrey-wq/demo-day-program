@@ -108,3 +108,21 @@ Exemple avec Léa : elle choisit un son tendance. Le Reel se remonte tout seul a
 - Sans musique : on garde le son des vidéos. Avec une musique, le son des clips passe en fond (25 %).
 
 Exemple avec Léa : ses 3 plans sont filmés, elle touche « Garder le son de la vidéo d'origine ». Une minute plus tard, son Reel est prêt, avec la musique de la tendance et les coupes pile sur le rythme.
+
+## Mise à jour du 15/12 (après-midi) : un style de montage selon la niche
+
+Les fondus partout faisaient amateur. Les Reels qui marchent coupent net sur le temps, avec des gestes qui changent selon le ton.
+L'app choisit un **style** d'après la niche (`styleDeNiche` dans `_shared/montage.ts`, à partir de la niche, du territoire, de l'activité et du titre de l'idée) :
+
+| Style | Pour qui | Transitions (motif qui revient) | Dans chaque plan |
+|---|---|---|---|
+| `dynamique` | sport, danse, street | zoom, coupe nette, coup de fouet, coupe, flash | petit zoom d'entrée, poussée légère |
+| `emotion` | bijoux, cadeau, famille, mariage | fondu lumineux (halo chaud), zoom doux, coupe | zoom lent (+9 %), voile chaud |
+| `elegant` | mode, beauté, luxe | coupe, glissé, coupe, zoom doux | poussée très légère |
+| `fun` | food, humour, enfants | rebond, coup de fouet, coupe, flash | petit zoom d'entrée |
+
+Le motif revient au fil des coupes : le monteur garde un fil, il ne change pas d'effet à chaque plan. Le texte d'un plan s'efface juste avant sa transition. `reglages.style` (dicté à la voix plus tard) passe devant le choix automatique ; `transitions: "aucune"` donne des coupes nettes partout.
+
+Exemple avec Léa (bijoux gravés, cadeaux) : style `emotion`, ses plans se fondent avec un halo chaud et la caméra avance doucement, comme dans les Reels de bijouterie qui font pleurer les mamans.
+
+**Le son de l'original** n'est proposé que s'il est vraiment audible (`aDuSon` dans `src/lib/rythme.ts`) : Instagram retire parfois la musique sous licence de la vidéo qu'il donne aux applis. Dans ce cas, l'app le dit et propose les sons tendance.

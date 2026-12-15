@@ -24,7 +24,7 @@ const Racine = () => (
     fps={FPS}
     durationInFrames={FPS}
     defaultProps={{ plans: [], compte: "magwear" } as ReelProps}
-    calculateMetadata={({ props }) => ({ durationInFrames: dureeReel((props as ReelProps).plans, (props as ReelProps).reglages) })}
+    calculateMetadata={({ props }) => ({ durationInFrames: dureeReel((props as ReelProps).plans, (props as ReelProps).reglages, (props as ReelProps).style) })}
   />
   </>
 );

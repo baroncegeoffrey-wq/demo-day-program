@@ -44,3 +44,24 @@ async function analyser(url: string): Promise<Rythme | null> {
     ctx.close().catch(() => {});
   }
 }
+
+// La vidéo d'origine a-t-elle vraiment du son ? Instagram retire parfois la musique sous licence
+// quand il donne la vidéo à une appli : on ne propose « le son de l'original » que s'il est audible.
+const sons = new Map<string, Promise<boolean>>();
+export function aDuSon(url: string): Promise<boolean> {
+  if (!sons.has(url)) sons.set(url, (async () => {
+    const donnees = await (await fetch(url)).arrayBuffer();
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    try {
+      const son = await new Promise<AudioBuffer>((ok, ko) => ctx.decodeAudioData(donnees, ok, ko));
+      const d = son.getChannelData(0);
+      let e = 0, n = 0;
+      for (let i = 0; i < d.length; i += 20) { e += d[i] * d[i]; n++; }
+      return n > 0 && Math.sqrt(e / n) > 0.004;
+    } finally {
+      ctx.close().catch(() => {});
+    }
+  })().catch(() => false));
+  return sons.get(url)!;
+}

@@ -9,6 +9,9 @@ export const TAILLES = ["petit", "moyen", "grand"] as const;
 export const STYLES_TEXTE = ["capcut", "bulle", "minimal"] as const;
 export const TRANSITIONS = ["douces", "rapides", "aucune"] as const;
 export const ETALONNAGES = ["naturel", "chaud", "froid", "punchy", "noir_et_blanc"] as const;
+// Le style de montage, choisi selon la niche (comme les monteurs des comptes qui marchent)
+export const STYLES_MONTAGE = ["dynamique", "emotion", "elegant", "fun"] as const;
+export type StyleMontage = typeof STYLES_MONTAGE[number];
 
 export interface ReglagePlan {
   numero: number;
@@ -26,6 +29,7 @@ export interface Reglages {
   etalonnage: typeof ETALONNAGES[number];
   fin: boolean;                // la fin à la marque (non par défaut : on monte juste les plans)
   son_video: number;           // volume du son des clips, 0 à 100
+  style?: StyleMontage;        // absent : choisi d'après la niche
   plans: ReglagePlan[];
 }
 
@@ -62,6 +66,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     etalonnage: choix(o.etalonnage, ETALONNAGES, REGLAGES_DEFAUT.etalonnage),
     fin: o.fin === true,
     son_video: Math.round(borne(o.son_video, 0, 100) ?? REGLAGES_DEFAUT.son_video),
+    ...((STYLES_MONTAGE as readonly string[]).includes(o.style as string) ? { style: o.style as StyleMontage } : {}),
     plans,
   };
 }
@@ -211,4 +216,53 @@ export function calerSurTemps(durees: number[], r: Rythme): number[] {
     fin = t; debutBeat = beat;
   });
   return resultat;
+}
+
+// ---------- Le style de montage selon la niche ----------
+// Exemple : Maïmouna vend des bijoux personnalisés (cadeau pour maman, souvenirs) : style « emotion »,
+// fondus lumineux et zooms lents. magwear (sport en couple) : style « dynamique », coupes nettes sur le temps,
+// zooms et coups de fouet. Le monteur garde un fil : le même type de geste revient, il ne change pas à chaque coupe.
+
+const MOTS_STYLE: [StyleMontage, RegExp][] = [
+  ["emotion", /bijou|cadeau|maman|m[èe]re|famille|souvenir|mariage|naissance|b[ée]b[ée]|amour|couple|personnalis|grav|fleur|d[ée]co|bougie|papeterie|photo/i],
+  ["dynamique", /sport|fitness|gym|hyrox|run|course|crossfit|muscu|danse|street|sneaker|auto|moto|foot|basket|boxe|training/i],
+  ["elegant", /luxe|mode|fashion|beaut|maquill|skin|cosm[ée]t|parfum|montre|architect|immobilier|design|haute/i],
+  ["fun", /humour|food|cuisine|resto|p[âa]tiss|caf[ée]|jeu|kids|enfant|animal|chien|chat|voyage/i],
+];
+
+export function styleDeNiche(texte: string | null | undefined): StyleMontage {
+  const t = texte ?? "";
+  // Le premier style qui a le plus de mots trouvés
+  let meilleur: { s: StyleMontage; n: number } = { s: "dynamique", n: 0 };
+  for (const [s, re] of MOTS_STYLE) {
+    const n = (t.match(new RegExp(re.source, "gi")) ?? []).length;
+    if (n > meilleur.n) meilleur = { s, n };
+  }
+  return meilleur.s;
+}
+
+export type TypeTransition = "coupe" | "zoom" | "fouet" | "flash" | "fondu_lumiere" | "zoom_doux" | "glisse" | "rebond";
+
+export interface StyleDetail {
+  motif: TypeTransition[];   // répété au fil des coupes
+  images: Partial<Record<TypeTransition, number>>; // durée de chaque transition (images à 30 i/s)
+  poussee: number;           // zoom lent pendant chaque plan (1.06 = +6 %)
+  punch: boolean;            // petit zoom d'entrée à chaque plan
+  lumiere: boolean;          // voile chaud et doux sur tout le Reel
+}
+
+export const STYLES: Record<StyleMontage, StyleDetail> = {
+  dynamique: { motif: ["zoom", "coupe", "fouet", "coupe", "flash"], images: { zoom: 7, fouet: 8, flash: 6, coupe: 0 }, poussee: 1.05, punch: true, lumiere: false },
+  emotion: { motif: ["fondu_lumiere", "zoom_doux", "fondu_lumiere", "coupe"], images: { fondu_lumiere: 18, zoom_doux: 14, coupe: 0 }, poussee: 1.09, punch: false, lumiere: true },
+  elegant: { motif: ["coupe", "glisse", "coupe", "zoom_doux"], images: { glisse: 12, zoom_doux: 12, coupe: 0 }, poussee: 1.04, punch: false, lumiere: false },
+  fun: { motif: ["rebond", "fouet", "coupe", "flash"], images: { rebond: 9, fouet: 8, flash: 6, coupe: 0 }, poussee: 1.03, punch: true, lumiere: false },
+};
+
+// Les transitions entre les plans : le motif du style, l'accroche toujours en coupe nette (on garde l'énergie)
+export function transitionsDuStyle(style: StyleMontage, nbPlans: number): { type: TypeTransition; images: number }[] {
+  const d = STYLES[style];
+  return Array.from({ length: Math.max(0, nbPlans - 1) }, (_, i) => {
+    const type = d.motif[i % d.motif.length];
+    return { type, images: type === "coupe" ? 0 : d.images[type] ?? 10 };
+  });
 }

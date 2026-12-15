@@ -11,11 +11,10 @@
 
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, Easing } from "remotion";
 import { Audio, Video } from "@remotion/media";
-import { REGLAGES_DEFAUT, type Reglages } from "../../../supabase/functions/_shared/montage";
+import { REGLAGES_DEFAUT, STYLES, transitionsDuStyle, type Reglages, type StyleMontage, type TypeTransition } from "../../../supabase/functions/_shared/montage";
 import { loadFont } from "@remotion/fonts";
 import { TransitionSeries, linearTiming, type TransitionPresentation, type TransitionPresentationComponentProps } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
-import { slide } from "@remotion/transitions/slide";
 
 // Polices rangées dans public/fonts (même origine : obligatoire pour le rendu dans le navigateur)
 const OUTFIT = "Outfit Reel";
@@ -30,20 +29,52 @@ export const FPS = 30;
 export const LARGEUR = 1080;
 export const HAUTEUR = 1920;
 const FIN = 36;       // la fin à la marque (1,2 s)
-// Images de transition entre deux plans, selon le réglage
-const DUREE_TRANSITION: Record<Reglages["transitions"], number> = { douces: 14, rapides: 9, aucune: 0 };
+// Les transitions, comme dans les montages qui marchent sur Instagram.
+// Chaque type reçoit l'image qui part (exiting) ou celle qui arrive (entering), et l'avancement p de 0 à 1.
+type PropsTransition = TransitionPresentationComponentProps<{ type: TypeTransition }>;
+const cloche = (p: number) => Math.sin(Math.PI * p); // 0 → 1 → 0
 
-// Le fondu « qui respire » : l'image qui part grossit un peu et s'efface, la suivante arrive
-// d'un léger zoom arrière. Les deux se mélangent, on ne voit plus de coupure.
-function FonduZoom({ children, presentationDirection, presentationProgress }: TransitionPresentationComponentProps<Record<string, never>>) {
-  const p = presentationProgress;
+function Transition({ children, presentationDirection, presentationProgress: p, passedProps }: PropsTransition) {
   const entre = presentationDirection === "entering";
-  const style: React.CSSProperties = entre
-    ? { opacity: p, transform: `scale(${1.06 - 0.06 * p})` }
-    : { opacity: 1, transform: `scale(${1 + 0.05 * p})` };
-  return <AbsoluteFill style={style}>{children}</AbsoluteFill>;
+  let style: React.CSSProperties = {};
+  let voile: React.ReactNode = null;
+  switch (passedProps.type) {
+    case "zoom": // l'image fonce vers nous, la suivante se pose : la transition des Reels sport
+      style = entre ? { opacity: Math.min(1, p * 2), transform: `scale(${1.4 - 0.4 * Easing.out(Easing.cubic)(p)})` }
+        : { transform: `scale(${1 + 0.6 * Easing.in(Easing.cubic)(p)})` };
+      break;
+    case "fouet": // coup de fouet : la caméra « file » sur le côté
+      style = entre ? { transform: `translateX(${(1 - p) * 100}%) skewX(${-10 * cloche(p)}deg)` }
+        : { transform: `translateX(${-p * 100}%) skewX(${-10 * cloche(p)}deg)` };
+      break;
+    case "flash":
+      style = entre ? { opacity: p > 0.5 ? 1 : 0 } : {};
+      if (entre) voile = <AbsoluteFill style={{ backgroundColor: "#FFFFFF", opacity: cloche(p) }} />;
+      break;
+    case "fondu_lumiere": // fondu avec un halo chaud qui passe : doux, émouvant
+      style = entre ? { opacity: p, transform: `scale(${1.05 - 0.05 * p})` } : { transform: `scale(${1 + 0.03 * p})` };
+      if (entre) voile = <AbsoluteFill style={{ background: "radial-gradient(circle at 70% 30%, rgba(255,214,160,.95), rgba(255,170,120,.35) 45%, rgba(255,150,100,0) 75%)", opacity: 0.75 * cloche(p), mixBlendMode: "screen" }} />;
+      break;
+    case "zoom_doux":
+      style = entre ? { opacity: p, transform: `scale(${1.1 - 0.1 * p})` } : { transform: `scale(${1 + 0.04 * p})` };
+      break;
+    case "glisse":
+      style = entre ? { opacity: p, transform: `translateY(${(1 - p) * 14}%)` } : { opacity: 1 - p * 0.3 };
+      break;
+    case "rebond":
+      style = entre ? { opacity: Math.min(1, p * 3), transform: `scale(${0.55 + 0.45 * Easing.out(Easing.back(2))(p)})` }
+        : { transform: `scale(${1 - 0.1 * p})` };
+      break;
+  }
+  return <AbsoluteFill style={style}>{children}{voile}</AbsoluteFill>;
 }
-const fonduZoom = (): TransitionPresentation<Record<string, never>> => ({ component: FonduZoom, props: {} });
+const transition = (type: TypeTransition): TransitionPresentation<{ type: TypeTransition }> => ({ component: Transition, props: { type } });
+
+// Le style de ce Reel et ses transitions (« aucune » dans les réglages : coupes nettes partout)
+function plansDuMontage(plans: PlanReel[], reglages: Reglages, style: StyleMontage) {
+  const liste = transitionsDuStyle(style, plans.length);
+  return reglages.transitions === "aucune" ? liste.map(() => ({ type: "coupe" as TypeTransition, images: 0 })) : liste;
+}
 const FILTRE: Record<Reglages["etalonnage"], string> = {
   naturel: "none",
   chaud: "sepia(.18) saturate(1.2) contrast(1.05) brightness(1.03)",
@@ -70,34 +101,42 @@ export interface ReelProps extends Record<string, unknown> {
   reglages?: Reglages;    // post.montage (taille du texte, transitions, étalonnage...)
   musique?: string | null; // le son choisi (Instagram ou celui de la vidéo d'origine) : mixé dans le Reel monté
   musique_debut_s?: number; // où commence la musique (son de l'original : au début du passage reproduit)
+  style?: StyleMontage;     // le style de montage (d'après la niche) ; reglages.style passe devant
 }
 
 const imagesDuPlan = (p: PlanReel) => Math.max(1, Math.round(Math.min(Math.max(p.duree_s, 0.5), 15) * FPS));
 const source = (src: string) => (/^(https?:|blob:|data:)/.test(src) ? src : staticFile(src));
 
 // Durée totale : les plans + la fin, moins le chevauchement des transitions
-export function dureeReel(plans: PlanReel[], reglages: Reglages = REGLAGES_DEFAUT): number {
-  const fin = reglages.fin ? FIN : 0;
-  const nbTransitions = reglages.fin ? plans.length : Math.max(0, plans.length - 1);
-  const somme = plans.reduce((t, p) => t + imagesDuPlan(p), 0) + fin;
-  return Math.max(FPS, somme - DUREE_TRANSITION[reglages.transitions] * nbTransitions);
+export function dureeReel(plans: PlanReel[], reglages: Reglages = REGLAGES_DEFAUT, style: StyleMontage = "dynamique"): number {
+  const st = reglages.style ?? style;
+  const chevauchement = plansDuMontage(plans, reglages, st).reduce((t, x) => t + x.images, 0) + (reglages.fin && plans.length ? 10 : 0);
+  const somme = plans.reduce((t, p) => t + imagesDuPlan(p), 0) + (reglages.fin ? FIN : 0);
+  return Math.max(FPS, somme - chevauchement);
 }
 
-export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DEFAUT, musique, musique_debut_s }: ReelProps) {
-  const t = DUREE_TRANSITION[reglages.transitions];
+export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DEFAUT, musique, musique_debut_s, style = "dynamique" }: ReelProps) {
+  const st = reglages.style ?? style;
+  const detail = STYLES[st];
+  const passages = plansDuMontage(plans, reglages, st);
   const elements = plans.flatMap((p, i) => {
+    const sortie = passages[i]?.images ?? 0;
     const plan = (
       <TransitionSeries.Sequence key={`p${i}`} durationInFrames={imagesDuPlan(p)}>
-        <Plan plan={p} numero={i + 1} serveur={serveur} reglages={reglages} sousMusique={!!musique} />
+        <Plan plan={p} numero={i + 1} serveur={serveur} reglages={reglages} sousMusique={!!musique} sortie={sortie} poussee={detail.poussee} punch={detail.punch} />
       </TransitionSeries.Sequence>
     );
     const dernier = i === plans.length - 1;
-    if (t === 0 || (dernier && !reglages.fin)) return [plan];
+    if (dernier) {
+      if (!reglages.fin) return [plan];
+      return [plan, <TransitionSeries.Transition key="tfin" presentation={fade()} timing={linearTiming({ durationInFrames: 10 })} />];
+    }
+    if (!sortie) return [plan];
     return [plan, (
       <TransitionSeries.Transition
         key={`t${i}`}
-        presentation={(reglages.transitions === "douces" || dernier ? fonduZoom() : i % 2 === 1 ? fade() : slide({ direction: "from-right" })) as TransitionPresentation<Record<string, unknown>>}
-        timing={linearTiming({ durationInFrames: t, easing: Easing.inOut(Easing.cubic) })}
+        presentation={transition(passages[i].type) as unknown as TransitionPresentation<Record<string, unknown>>}
+        timing={linearTiming({ durationInFrames: sortie, easing: Easing.inOut(Easing.cubic) })}
       />
     )];
   });
@@ -111,6 +150,8 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
           </TransitionSeries.Sequence>
         )}
       </TransitionSeries>
+      {/* Style émotion : un voile chaud et doux, comme une lumière de fin de journée */}
+      {detail.lumiere && <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(255,200,150,.10), rgba(60,20,10,.28) 100%)", mixBlendMode: "soft-light", pointerEvents: "none" }} />}
       {musique ? <Musique src={musique} debut={musique_debut_s ?? 0} /> : null}
     </AbsoluteFill>
   );
@@ -138,12 +179,15 @@ function Media({ plan, style, muet, serveur, volume = 1 }: { plan: PlanReel; sty
   );
 }
 
-function Plan({ plan, numero, serveur, reglages, sousMusique }: { plan: PlanReel; numero: number; serveur?: boolean; reglages: Reglages; sousMusique?: boolean }) {
+function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: zoomLent, punch: avecPunch }: {
+  plan: PlanReel; numero: number; serveur?: boolean; reglages: Reglages; sousMusique?: boolean;
+  sortie: number; poussee: number; punch: boolean; // images de la transition de sortie, zoom lent et punch du style
+}) {
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   // Le « punch » d'entrée (zoom qui se pose en 0,2 s), puis une poussée lente : l'image ne reste jamais figée
-  const punch = plan.role === "accroche" ? interpolate(f, [0, 8], [1.12, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 1;
-  const pousse = interpolate(f, [6, durationInFrames], [1, plan.role === "accroche" ? 1.08 : 1.04], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const punch = avecPunch || plan.role === "accroche" ? interpolate(f, [0, 7], [1.1, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 1;
+  const pousse = interpolate(f, [0, durationInFrames], [1, zoomLent], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const zoom = punch * pousse;
   const filtre = FILTRE[reglages.etalonnage];
   const plein: React.CSSProperties = { width: "100%", height: "100%", ...(filtre !== "none" ? { filter: filtre } : {}) };
@@ -182,7 +226,7 @@ function Plan({ plan, numero, serveur, reglages, sousMusique }: { plan: PlanReel
       <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 32%, rgba(0,0,0,0) 80%, rgba(0,0,0,.35) 100%)" }} />
       {plan.texte_ecran ? (
         // Le texte s'efface juste avant le fondu : il ne se mélange pas avec celui du plan suivant
-        <AbsoluteFill style={{ opacity: interpolate(f, [durationInFrames - DUREE_TRANSITION[reglages.transitions] - 6, durationInFrames - DUREE_TRANSITION[reglages.transitions]], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
+        <AbsoluteFill style={{ opacity: interpolate(f, [durationInFrames - sortie - 5, durationInFrames - sortie], [1, sortie ? 0 : 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
           <TexteEcran texte={plan.texte_ecran} role={plan.role} reglages={reglages} />
         </AbsoluteFill>
       ) : null}

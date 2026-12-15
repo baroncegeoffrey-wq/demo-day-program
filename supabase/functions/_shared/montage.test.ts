@@ -1,7 +1,7 @@
 // Tests des réglages du montage : node --experimental-strip-types supabase/functions/_shared/montage.test.ts
 import assert from "node:assert/strict";
 import { appliquerReglages, normaliserReglages, normaliserRetouche, REGLAGES_DEFAUT } from "./montage.ts";
-import { estimerTempo, calerSurTemps } from "./montage.ts";
+import { estimerTempo, calerSurTemps, styleDeNiche, transitionsDuStyle } from "./montage.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -54,6 +54,17 @@ test("calage : les coupes tombent sur les temps, aucun plan trop court", () => {
   let t = 0;
   for (const x of d) { t += x; assert.ok(Math.abs(t / 0.5 - Math.round(t / 0.5)) < 0.01); assert.ok(x >= 0.6); }
   assert.deepEqual(d, [2.5, 1.5, 1, 2.5]);
+});
+
+
+test("style selon la niche", () => {
+  assert.equal(styleDeNiche("Bijoux personnalisés, cadeau pour maman, souvenirs gravés"), "emotion");
+  assert.equal(styleDeNiche("Sport en couple, Hyrox, tenues de sport assorties"), "dynamique");
+  assert.equal(styleDeNiche("Maquillage et skincare"), "elegant");
+  assert.equal(styleDeNiche(null), "dynamique");
+  const t = transitionsDuStyle("dynamique", 4);
+  assert.deepEqual(t.map((x) => x.type), ["zoom", "coupe", "fouet"]);
+  assert.equal(t[1].images, 0);
 });
 
 console.log(`\n${ok} tests de montage OK`);

@@ -11,7 +11,7 @@ import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { envoyerReel, lireReel, monterReel, monterSurServeur, peutMonter, type ReelMonte } from "@/lib/montage";
 import type { Post } from "@/lib/posts";
-import { REGLAGES_DEFAUT, type Reglages } from "../../../supabase/functions/_shared/montage";
+import { REGLAGES_DEFAUT, type Reglages, type StyleMontage } from "../../../supabase/functions/_shared/montage";
 
 type Etat =
   | { e: "verif" }
@@ -20,7 +20,7 @@ type Etat =
   | { e: "pret"; reel: ReelMonte }
   | { e: "impossible"; raison: string };
 
-export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglages = REGLAGES_DEFAUT, musique = null, musiqueDebut = 0, enAttente = false }: {
+export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglages = REGLAGES_DEFAUT, musique = null, musiqueDebut = 0, enAttente = false, style = "dynamique" }: {
   post: Pick<Post, "id" | "creatrice_id">;
   plans: PlanReel[];
   compte: string;
@@ -30,6 +30,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
   musique?: string | null;    // le son choisi, mixé dans le Reel
   musiqueDebut?: number;      // où commence le son (son de l'original)
   enAttente?: boolean;        // le son n'est pas encore choisi : on ne monte pas tout de suite
+  style?: StyleMontage;       // le style de montage d'après la niche
 }) {
   const [etat, setEtat] = useState<Etat>({ e: "verif" });
   const lance = useRef(false);
@@ -47,12 +48,12 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
     setAvecSon(true);
   }
   const complet = plans.length > 0 && plans.every((p) => p.src);
-  const props = { plans, compte: compte.replace(/^@/, ""), reglages };
-  const cle = (musique ?? "") + musiqueDebut + plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse]));
+  const props = { plans, compte: compte.replace(/^@/, ""), reglages, style };
+  const cle = (musique ?? "") + musiqueDebut + style + plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse]));
 
   const monter = useCallback(async () => {
     const sb = supabase();
-    const tout = { plans, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut };
+    const tout = { plans, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut, style };
     // 1. Sur le serveur : fluide et pro, quel que soit le téléphone
     setEtat({ e: "montage", progres: 0, envoi: false, texte: "On lance le montage" });
     try {
@@ -130,7 +131,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
         <Player
           component={ReelComposition}
           inputProps={{ ...props, musique, musique_debut_s: musiqueDebut }}
-          durationInFrames={dureeReel(plans, reglages)}
+          durationInFrames={dureeReel(plans, reglages, style)}
           fps={FPS}
           compositionWidth={LARGEUR}
           compositionHeight={HAUTEUR}
