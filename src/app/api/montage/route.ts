@@ -8,8 +8,9 @@
 //   4. range reel.mp4 dans ses fichiers Supabase (avec SES droits, pas de clé secrète).
 // Le téléphone reçoit l'avancement en direct. S'il ferme l'app, le rendu continue et le Reel est rangé quand même.
 
+import fs from "node:fs/promises";
 import path from "node:path";
-import { addBundleToSandbox, createSandbox, renderMediaOnVercel } from "@remotion/vercel";
+import { createSandbox, renderMediaOnVercel } from "@remotion/vercel";
 import { Sandbox, Snapshot } from "@vercel/sandbox";
 import { waitUntil } from "@vercel/functions";
 import { createClient } from "@supabase/supabase-js";
@@ -24,6 +25,25 @@ type Message =
   | { type: "etape"; texte: string; progres: number }
   | { type: "fini"; taille: number }
   | { type: "erreur"; message: string };
+
+// Copie le montage préparé (.remotion) dans la machine, là où Remotion l'attend (remotion-bundle/)
+async function copierMontage(machine: Sandbox) {
+  const racine = path.join(process.cwd(), ".remotion");
+  const fichiers: { path: string; content: Buffer }[] = [];
+  const dossiers = new Set<string>(["remotion-bundle"]);
+  const parcourir = async (dossier: string) => {
+    for (const e of await fs.readdir(dossier, { withFileTypes: true })) {
+      const complet = path.join(dossier, e.name);
+      const relatif = "remotion-bundle/" + path.relative(racine, complet).split(path.sep).join("/");
+      if (e.isDirectory()) { dossiers.add(relatif); await parcourir(complet); }
+      else fichiers.push({ path: relatif, content: await fs.readFile(complet) });
+    }
+  };
+  await parcourir(racine);
+  const mk = await machine.runCommand({ cmd: "mkdir", args: ["-p", ...dossiers] });
+  if (mk.exitCode !== 0) throw new Error("Impossible de préparer la machine de montage : " + (await mk.stderr()));
+  for (let i = 0; i < fichiers.length; i += 40) await machine.writeFiles(fichiers.slice(i, i + 40));
+}
 
 // Les sauvegardes réussies, la plus récente d'abord
 async function sauvegardes() {
@@ -82,7 +102,7 @@ export async function POST(req: Request) {
     try {
       machine = await machinePrete(dire);
       await dire({ type: "etape", texte: "On prépare ton montage", progres: 0.25 });
-      await addBundleToSandbox({ sandbox: machine, bundleDir: path.join(process.cwd(), ".remotion") });
+      await copierMontage(machine);
 
       const { sandboxFilePath } = await renderMediaOnVercel({
         sandbox: machine,
