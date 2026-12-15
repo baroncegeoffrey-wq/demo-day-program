@@ -13,7 +13,7 @@
 // Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID, META_GRAPH_VERSION, GEMINI_API_KEY, GEMINI_MODEL(_SECOURS)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { choisirComptes, construirePromptNiche, nettoyerCompte, normaliserNiche, type ProfilInstagram } from "../_shared/niche.ts";
+import { choisirComptes, construirePromptNiche, nettoyerCompte, normaliserNiche, type AnalyseNiche, type ProfilInstagram } from "../_shared/niche.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -66,7 +66,7 @@ async function demanderGemini(prompt: string): Promise<string> {
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             ...(avecRecherche ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: "application/json" } }),
           }),
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(avecRecherche ? 100_000 : 40_000),
         });
         if (!r.ok) { derniere = `${modele} ${r.status} : ${(await r.text()).slice(0, 200)}`; continue; }
         const j = await r.json();
@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!META_TOKEN || !IG_USER_ID || !GEMINI_API_KEY) return repondre(500, { erreur: "Secrets Meta ou Gemini manquants." });
 
-  let corps: { instagram?: string; description?: string; garder?: string[] };
+  let corps: { instagram?: string; description?: string; garder?: string[]; etape?: "analyse" | "verifier"; analyse?: unknown; profil?: ProfilInstagram | null };
   try { corps = await req.json(); } catch { corps = {}; }
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
   const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -108,17 +108,27 @@ Deno.serve(async (req) => {
 
   const moi = corps.instagram ? nettoyerCompte(corps.instagram) : null;
   const description = corps.description?.trim() || null;
-  if (!moi && !description) return repondre(400, { erreur: "Donne ton @Instagram ou dis en une phrase ce que tu fais." });
 
-  // 1. Son compte
-  const profil = moi ? await lireCompte(moi, true) : null;
-
-  // 2. Gemini
-  let analyse;
-  try {
-    analyse = normaliserNiche(lireJson(await demanderGemini(construirePromptNiche(profil, description))));
-  } catch (e) {
-    return repondre(502, { erreur: e instanceof Error ? e.message : String(e) });
+  // En deux appels (chacun loin de la limite de 150 s d'une fonction) :
+  //   etape "analyse"  : lecture du compte + Gemini → { profil, analyse } (sans rien enregistrer)
+  //   etape "verifier" : vérification des comptes proposés + enregistrement
+  // Sans etape : les deux à la suite.
+  let profil: ProfilInstagram | null = null;
+  let analyse: AnalyseNiche;
+  if (corps.etape === "verifier") {
+    analyse = normaliserNiche(corps.analyse);
+    profil = corps.profil ?? null;
+  } else {
+    if (!moi && !description) return repondre(400, { erreur: "Donne ton @Instagram ou dis en une phrase ce que tu fais." });
+    // 1. Son compte
+    profil = moi ? await lireCompte(moi, true) : null;
+    // 2. Gemini
+    try {
+      analyse = normaliserNiche(lireJson(await demanderGemini(construirePromptNiche(profil, description))));
+    } catch (e) {
+      return repondre(502, { erreur: e instanceof Error ? e.message : String(e) });
+    }
+    if (corps.etape === "analyse") return repondre(200, { profil, analyse });
   }
 
   // 3. Vérification des comptes proposés (en parallèle)
@@ -126,7 +136,7 @@ Deno.serve(async (req) => {
     const p = await lireCompte(c.compte, false);
     return p ? { compte: p.username, abonnes: p.abonnes ?? 0, nb_posts: p.nb_posts ?? 0, raison: c.raison } : null;
   }));
-  const comptes = choisirComptes(verifs.filter((v): v is NonNullable<typeof v> => v !== null), moi);
+  const comptes = choisirComptes(verifs.filter((v): v is NonNullable<typeof v> => v !== null), moi ?? profil?.username ?? null);
 
   // 4. Enregistrement
   const { error: eU2 } = await admin.from("univers_marque").upsert({
@@ -142,7 +152,8 @@ Deno.serve(async (req) => {
   if (!cr?.activite && analyse.activite) maj.activite = analyse.activite;
   if (!cr?.cible && analyse.cible) maj.cible = analyse.cible;
   if (!cr?.ton && analyse.ton) maj.ton = analyse.ton;
-  if (!cr?.compte_instagram && moi) maj.compte_instagram = "@" + moi;
+  const pseudo = moi ?? profil?.username ?? null;
+  if (!cr?.compte_instagram && pseudo) maj.compte_instagram = "@" + pseudo;
   if (Object.keys(maj).length) await admin.from("creatrice").update(maj).eq("id", id);
 
   return repondre(200, {

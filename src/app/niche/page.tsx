@@ -22,7 +22,7 @@ interface Resultat {
   proposes: number;
 }
 
-const ETAPES = ["On lit ton compte Instagram", "Gemini cherche ta niche", "On vérifie chaque compte proposé", "On enregistre ton univers"];
+const ETAPES = ["On lit ton compte Instagram", "Gemini cherche ta niche et des comptes à suivre", "On vérifie chaque compte sur Instagram", "On enregistre ton univers"];
 const ETAPES_IDEES = ["On regarde leurs derniers Reels", "On garde ceux qui font mieux que d'habitude", "Gemini trie ce que tu peux refaire"];
 
 const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(".0", "")} M` : n >= 1000 ? `${Math.round(n / 1000)} k` : String(n));
@@ -49,18 +49,29 @@ function Niche() {
   useEffect(() => {
     if (phase !== "analyse" && phase !== "idees") return;
     const n = phase === "analyse" ? ETAPES.length : ETAPES_IDEES.length;
-    const t = setInterval(() => setEtape((e) => Math.min(e + 1, n - 1)), 6000);
+    // en analyse, l'étape 2 (Gemini) est longue : on y reste jusqu'à la réponse
+    const t = setInterval(() => setEtape((e) => (phase === "analyse" && e >= 1 ? e : Math.min(e + 1, n - 1))), 6000);
     return () => clearInterval(t);
   }, [phase]);
 
   async function analyser() {
     setErreur(null); setEtape(0); setPhase("analyse");
-    const { data, error } = await supabase().functions.invoke("analyser-compte", { body: { instagram: insta || undefined, description: description || undefined } });
-    if (error || data?.erreur) {
+    const sb = supabase();
+    const appeler = async (body: Record<string, unknown>) => {
+      const { data, error } = await sb.functions.invoke("analyser-compte", { body });
       let msg = data?.erreur as string | undefined;
       const rep = (error as { context?: unknown } | null)?.context;
       if (!msg && rep instanceof Response) msg = (await rep.json().catch(() => null))?.erreur;
-      setErreur(msg ?? "L'analyse n'a pas marché. Réessaie dans une minute."); setPhase("saisie"); return;
+      if (error || msg) throw new Error(msg ?? "L'analyse n'a pas marché. Réessaie dans une minute.");
+      return data;
+    };
+    let data;
+    try {
+      const a = await appeler({ etape: "analyse", instagram: insta || undefined, description: description || undefined });
+      setEtape(2);
+      data = await appeler({ etape: "verifier", instagram: insta || undefined, analyse: a.analyse, profil: a.profil });
+    } catch (e) {
+      setErreur((e as Error).message); setPhase("saisie"); return;
     }
     setRes(data as Resultat); setPhase("resultat");
   }
@@ -92,7 +103,7 @@ function Niche() {
           <div>
             <p className="eyebrow !text-lagoon">✦ {phase === "analyse" ? "Trouve ma niche" : "Tes premières idées"}</p>
             <h1 className="mt-1 text-[30px] leading-tight">{phase === "analyse" ? <>On apprend à <em>te connaître</em></> : <>On fouille <em>ta niche</em></>}</h1>
-            <p className="mt-1 text-sm text-muted">Environ {phase === "analyse" ? "30" : "40"} secondes. Reste sur cet écran.</p>
+            <p className="mt-1 text-sm text-muted">Environ {phase === "analyse" ? "1 minute 30" : "40 secondes"}. Reste sur cet écran.</p>
           </div>
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {liste.map((l, i) => (
