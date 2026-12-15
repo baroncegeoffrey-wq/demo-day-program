@@ -36,6 +36,23 @@ function clesServeur(): string[] {
   return cles.filter(Boolean);
 }
 
+// La clé du serveur (Make, pg_cron) ? On compare d'abord aux clés connues. Si la clé collée dans Make
+// est une clé service_role valide mais différente de celle que voit la fonction (cas rencontré le 15/12),
+// on la vérifie auprès de Supabase : seule une vraie clé service_role a le droit de lister les comptes.
+async function estCleServeur(jeton: string): Promise<boolean> {
+  if (!jeton) return false;
+  if (clesServeur().includes(jeton)) return true;
+  try {
+    const role = JSON.parse(atob(jeton.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role;
+    if (role !== "service_role") return false;
+    const essai = createClient(SUPABASE_URL, jeton, { auth: { persistSession: false } });
+    const { error } = await essai.auth.admin.listUsers({ page: 1, perPage: 1 });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -109,12 +126,44 @@ Deno.serve(async (req) => {
   try { corps = await req.json(); } catch { corps = {}; }
   const essai = corps.essai === true;
 
+  // Mode « diagnostic » : état du jeton Meta (présent, valide, permissions), sans jamais l'afficher en entier
+  if (corps.action === "diagnostic") {
+    const jetonDiag = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!(await estCleServeur(jetonDiag))) {
+      const adminDiag = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
+      const { data, error } = await adminDiag.auth.getUser(jetonDiag);
+      if (error || !data.user) return repondre(401, { erreur: "Connecte-toi." });
+    }
+    const appId = Deno.env.get("META_APP_ID") ?? "", appSecret = Deno.env.get("META_APP_SECRET") ?? "";
+    const rapport: Record<string, unknown> = { jeton_present: !!META_TOKEN, longueur: META_TOKEN.length, debut: META_TOKEN.slice(0, 4), instagram_user_id: IG_USER_ID, version: GRAPH_VERSION };
+    try {
+      const r = await fetch(`${GRAPH}/me?fields=id,name`, { headers: { Authorization: `Bearer ${META_TOKEN}` } });
+      const j = await r.json();
+      rapport.moi = j.error ? { erreur: j.error.message, code: j.error.code, sous_code: j.error.error_subcode } : j;
+    } catch (e) { rapport.moi = String(e); }
+    if (appId && appSecret) {
+      try {
+        const u = new URL(`${GRAPH}/debug_token`);
+        u.searchParams.set("input_token", META_TOKEN);
+        u.searchParams.set("access_token", `${appId}|${appSecret}`);
+        const d = (await (await fetch(u)).json())?.data ?? {};
+        rapport.debug = {
+          valide: d.is_valid, type: d.type, app_id: d.app_id, app_attendue: appId, application: d.application,
+          expire_le: d.expires_at ? new Date(d.expires_at * 1000).toISOString() : "jamais",
+          acces_donnees_jusquau: d.data_access_expires_at ? new Date(d.data_access_expires_at * 1000).toISOString() : null,
+          autorisations: d.scopes, erreur: d.error?.message, sous_code: d.error?.subcode,
+        };
+      } catch (e) { rapport.debug = String(e); }
+    }
+    return repondre(200, rapport);
+  }
+
   // Mode « sons » : les sons Instagram (tendance, ou une recherche) pour choisir la musique du Reel
   if (corps.action === "sons") {
     if (!META_TOKEN || !IG_USER_ID) return repondre(500, { erreur: "Les secrets META_ACCESS_TOKEN et INSTAGRAM_USER_ID doivent être définis." });
     const jetonSons = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const adminSons = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
-    if (!clesServeur().includes(jetonSons)) {
+    if (!(await estCleServeur(jetonSons))) {
       const { data, error } = await adminSons.auth.getUser(jetonSons);
       if (error || !data.user) return repondre(401, { erreur: "Connecte-toi pour chercher une musique." });
     }
@@ -137,7 +186,7 @@ Deno.serve(async (req) => {
   // Qui appelle ? Le serveur publie ce qui est dû ; une créatrice publie seulement son post, maintenant.
   const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   let requete = admin.from("post").select("id, creatrice_id, description, statut, date_publication, audio");
-  if (clesServeur().includes(jeton)) {
+  if (await estCleServeur(jeton)) {
     requete = corps.post_id
       ? requete.eq("id", corps.post_id)
       : requete.eq("statut", "programme").lte("date_publication", new Date().toISOString()).order("date_publication").limit(5);
