@@ -28,7 +28,7 @@ export default function Connexion() {
     const sb = supabase();
     const { error } = mode === "connexion"
       ? await sb.auth.signInWithPassword({ email, password: motDePasse })
-      : await sb.auth.signUp({ email, password: motDePasse, options: { data: { prenom } } });
+      : await sb.auth.signUp({ email, password: motDePasse, options: { data: { prenom }, emailRedirectTo: `${window.location.origin}/accueil` } });
     setEnvoi(false);
     if (error) { setErreur(error.message === "Invalid login credentials" ? "Email ou mot de passe incorrect." : error.message); return; }
     router.replace("/accueil");
