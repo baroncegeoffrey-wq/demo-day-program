@@ -1,0 +1,118 @@
+// Montage du Reel sur un serveur (Vercel Sandbox) : fluide quel que soit le téléphone.
+//
+// Exemple avec Léa : ses 5 plans sont filmés, elle a choisi le son de la vidéo d'origine. Son téléphone
+// appelle cette route avec le plan de montage. Le serveur :
+//   1. vérifie qui elle est (son jeton Supabase) et que le post est bien à elle,
+//   2. démarre une machine Linux qui a déjà Chrome et Remotion (une sauvegarde prête, ou on la crée la 1re fois),
+//   3. y copie le montage (.remotion, préparé au build) et rend le MP4 avec ses vrais clips,
+//   4. range reel.mp4 dans ses fichiers Supabase (avec SES droits, pas de clé secrète).
+// Le téléphone reçoit l'avancement en direct. S'il ferme l'app, le rendu continue et le Reel est rangé quand même.
+
+import path from "node:path";
+import { addBundleToSandbox, createSandbox, renderMediaOnVercel } from "@remotion/vercel";
+import { Sandbox, Snapshot } from "@vercel/sandbox";
+import { waitUntil } from "@vercel/functions";
+import { createClient } from "@supabase/supabase-js";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const RESSOURCES = { vcpus: 4 };
+const DUREE_MACHINE = 6 * 60 * 1000;
+
+type Message =
+  | { type: "etape"; texte: string; progres: number }
+  | { type: "fini"; taille: number }
+  | { type: "erreur"; message: string };
+
+// Les sauvegardes réussies, la plus récente d'abord
+async function sauvegardes() {
+  const page = await Snapshot.list({ limit: 20 });
+  return page.snapshots.filter((s) => s.status === "created").sort((a, b) => b.createdAt - a.createdAt);
+}
+
+// La machine prête (Chrome + Remotion) : la plus récente sauvegarde, sinon on en crée une (1 à 2 min, une seule fois)
+async function machinePrete(dire: (m: Message) => Promise<void>) {
+  try {
+    const dispo = await sauvegardes();
+    if (dispo[0]) {
+      await dire({ type: "etape", texte: "On prépare la table de montage", progres: 0.05 });
+      return await Sandbox.create({ source: { type: "snapshot", snapshotId: dispo[0].id }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+    }
+  } catch (e) {
+    console.warn("montage : pas de sauvegarde utilisable", e);
+  }
+  await dire({ type: "etape", texte: "Première fois : on installe la table de montage (1 à 2 min)", progres: 0.02 });
+  const neuve = await createSandbox({
+    resources: RESSOURCES,
+    onProgress: async ({ progress }) => dire({ type: "etape", texte: "Installation de la table de montage", progres: 0.02 + progress * 0.2 }),
+  });
+  await neuve.snapshot({ expiration: 0 }); // la sauvegarde arrête cette machine
+  const s = (await sauvegardes())[0];
+  if (!s) throw new Error("La table de montage n'a pas pu être sauvegardée.");
+  return await Sandbox.create({ source: { type: "snapshot", snapshotId: s.id }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+}
+
+export async function POST(req: Request) {
+  const jeton = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!jeton || !url || !cle) return Response.json({ erreur: "Connecte-toi pour monter ton Reel." }, { status: 401 });
+
+  // Un client Supabase avec les droits de la créatrice : la RLS s'applique comme dans l'app
+  const sb = createClient(url, cle, { global: { headers: { Authorization: `Bearer ${jeton}` } }, auth: { persistSession: false } });
+  const { data: moi } = await sb.auth.getUser(jeton);
+  if (!moi.user) return Response.json({ erreur: "Session expirée : reconnecte-toi." }, { status: 401 });
+
+  let corps: { post_id?: string; props?: Record<string, unknown> };
+  try { corps = await req.json(); } catch { corps = {}; }
+  const { data: post } = await sb.from("post").select("id, creatrice_id").eq("id", corps.post_id ?? "").maybeSingle();
+  if (!post || !corps.props) return Response.json({ erreur: "Post introuvable." }, { status: 404 });
+
+  const flux = new TransformStream();
+  const ecrivain = flux.writable.getWriter();
+  const encodeur = new TextEncoder();
+  let ouvert = true;
+  const dire = async (m: Message) => {
+    if (!ouvert) return;
+    try { await ecrivain.write(encodeur.encode(`data: ${JSON.stringify(m)}\n\n`)); } catch { ouvert = false; }
+  };
+
+  const travail = async () => {
+    let machine: Sandbox | null = null;
+    try {
+      machine = await machinePrete(dire);
+      await dire({ type: "etape", texte: "On prépare ton montage", progres: 0.25 });
+      await addBundleToSandbox({ sandbox: machine, bundleDir: path.join(process.cwd(), ".remotion") });
+
+      const { sandboxFilePath } = await renderMediaOnVercel({
+        sandbox: machine,
+        compositionId: "reel",
+        inputProps: { ...corps.props, serveur: true },
+        codec: "h264",
+        audioCodec: "aac",
+        crf: 18,
+        timeoutInMilliseconds: 60_000,
+        onProgress: async (p) => {
+          if (p.stage === "render-progress") await dire({ type: "etape", texte: "On monte ton Reel", progres: 0.3 + p.overallProgress * 0.6 });
+        },
+      });
+
+      await dire({ type: "etape", texte: "On range ton Reel", progres: 0.93 });
+      const fichier = await machine.readFileToBuffer({ path: sandboxFilePath });
+      if (!fichier) throw new Error("Le Reel est monté mais introuvable sur le serveur.");
+      const chemin = `${post.creatrice_id}/${post.id}/reel.mp4`;
+      const { error } = await sb.storage.from("medias").upload(chemin, fichier, { contentType: "video/mp4", upsert: true });
+      if (error) throw new Error("Le Reel est monté mais pas enregistré : " + error.message);
+      await dire({ type: "fini", taille: fichier.length });
+    } catch (e) {
+      console.error("montage serveur :", e);
+      await dire({ type: "erreur", message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      await machine?.stop().catch(() => {});
+      if (ouvert) await ecrivain.close().catch(() => {});
+    }
+  };
+
+  waitUntil(travail());
+  return new Response(flux.readable, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" } });
+}

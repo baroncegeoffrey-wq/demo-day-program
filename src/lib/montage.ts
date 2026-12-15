@@ -65,6 +65,43 @@ export async function monterReel(props: ReelProps, surProgres: (p: number) => vo
   return rendu.getBlob();
 }
 
+// Monte le Reel sur le serveur (Vercel Sandbox) : rendu fluide, même sur un vieux téléphone.
+// Le serveur range lui-même reel.mp4 dans les fichiers de la créatrice. En cas de souci, l.app monte dans le téléphone (voir MonteurReel).
+export async function monterSurServeur(sb: SupabaseClient, postId: string, props: ReelProps,
+  surEtape: (texte: string, progres: number) => void): Promise<void> {
+  const { data } = await sb.auth.getSession();
+  const jeton = data.session?.access_token;
+  if (!jeton) throw new Error("Connecte-toi pour monter ton Reel.");
+  const r = await fetch("/api/montage", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ post_id: postId, props }),
+  });
+  if (!r.ok || !r.body) {
+    const corps = await r.json().catch(() => null);
+    throw new Error(corps?.erreur ?? `Le serveur de montage a répondu ${r.status}.`);
+  }
+  const lecteur = r.body.getReader();
+  const decodeur = new TextDecoder();
+  let reste = "";
+  for (;;) {
+    const { value, done } = await lecteur.read();
+    if (done) break;
+    reste += decodeur.decode(value, { stream: true });
+    const blocs = reste.split("\n\n");
+    reste = blocs.pop() ?? "";
+    for (const b of blocs) {
+      const ligne = b.split("\n").find((l) => l.startsWith("data: "));
+      if (!ligne) continue;
+      const m = JSON.parse(ligne.slice(6)) as { type: string; texte?: string; progres?: number; message?: string };
+      if (m.type === "etape") surEtape(m.texte ?? "", m.progres ?? 0);
+      if (m.type === "erreur") throw new Error(m.message ?? "Le montage a échoué.");
+      if (m.type === "fini") return;
+    }
+  }
+  throw new Error("La connexion au serveur de montage s'est coupée.");
+}
+
 // Range le Reel monté dans le bucket (remplace l'ancien)
 export async function envoyerReel(sb: SupabaseClient, post: Pick<Post, "id" | "creatrice_id">, fichier: Blob): Promise<void> {
   const { error } = await sb.storage.from("medias").upload(cheminReel(post), fichier, { contentType: "video/mp4", upsert: true });

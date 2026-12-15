@@ -9,14 +9,14 @@ import { Player } from "@remotion/player";
 import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type PlanReel } from "@/components/reel/ReelComposition";
 import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
-import { envoyerReel, lireReel, monterReel, peutMonter, type ReelMonte } from "@/lib/montage";
+import { envoyerReel, lireReel, monterReel, monterSurServeur, peutMonter, type ReelMonte } from "@/lib/montage";
 import type { Post } from "@/lib/posts";
 import { REGLAGES_DEFAUT, type Reglages } from "../../../supabase/functions/_shared/montage";
 
 type Etat =
   | { e: "verif" }
   | { e: "apercu" }                                   // il manque des plans
-  | { e: "montage"; progres: number; envoi: boolean } // en cours
+  | { e: "montage"; progres: number; envoi: boolean; texte?: string } // en cours
   | { e: "pret"; reel: ReelMonte }
   | { e: "impossible"; raison: string };
 
@@ -52,6 +52,17 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
 
   const monter = useCallback(async () => {
     const sb = supabase();
+    const tout = { plans, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut };
+    // 1. Sur le serveur : fluide et pro, quel que soit le téléphone
+    setEtat({ e: "montage", progres: 0, envoi: false, texte: "On lance le montage" });
+    try {
+      await monterSurServeur(sb, post.id, tout, (texte, p) => setEtat({ e: "montage", progres: p, envoi: false, texte }));
+      const reel = await lireReel(sb, post);
+      if (reel) { setEtat({ e: "pret", reel }); return; }
+    } catch (e) {
+      console.warn("Montage serveur impossible, on monte dans le téléphone :", e);
+    }
+    // 2. Secours : dans le téléphone
     const verif = await peutMonter();
     if (!verif.ok) { setEtat({ e: "impossible", raison: verif.raison || "Ce navigateur ne sait pas encore monter de vidéo." }); return; }
     setEtat({ e: "montage", progres: 0, envoi: false });
@@ -59,7 +70,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
       const progres = (p: number) => setEtat({ e: "montage", progres: p, envoi: false });
       let fichier: Blob;
       try {
-        fichier = await monterReel({ plans, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut }, progres);
+        fichier = await monterReel(tout, progres);
       } catch (e) {
         if (!musique) throw e;
         console.warn("Montage avec la musique impossible, on monte sans :", e);
@@ -133,11 +144,11 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
         {enMontage && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-plum/80 px-6 text-center text-white">
             <span className="text-[13px] font-extrabold uppercase tracking-wide text-[#7FD3C8]">✦ Montage automatique</span>
-            <b className="font-titre text-[22px] leading-tight">{etat.envoi ? "On enregistre ton Reel" : "On monte ton Reel"}</b>
+            <b className="font-titre text-[22px] leading-tight">{etat.envoi ? "On enregistre ton Reel" : etat.texte ?? "On monte ton Reel"}</b>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
               <div className="h-full rounded-full bg-[#7FD3C8] transition-[width]" style={{ width: `${Math.round(etat.progres * 100)}%` }} />
             </div>
-            <span className="text-[13px] text-white/80">{etat.envoi ? "Presque fini" : `${Math.round(etat.progres * 100)} %, reste sur cet écran`}</span>
+            <span className="text-[13px] text-white/80">{etat.envoi ? "Presque fini" : `${Math.round(etat.progres * 100)} %${etat.texte ? "" : ", reste sur cet écran"}`}</span>
           </div>
         )}
       </div>

@@ -91,3 +91,20 @@ Testé le 14/12 en essai : le post Hyrox partirait en Reel avec sa légende et s
 - **Fin** : plus d'image de fin par défaut, on monte juste les plans. Si on la demande à la voix (« ajoute une fin avec le nom de la marque »), elle prend la couleur de la marque (`reglages.couleur`), avec un texte sombre ou blanc selon ce qui se lit le mieux.
 
 Exemple avec Léa : elle choisit un son tendance. Le Reel se remonte tout seul avec la musique dedans, elle tape « Écouter avec la musique » et entend exactement ce qui partira sur Instagram.
+
+## Mise à jour du 15/12 (midi) : montage sur serveur, son choisi avant
+
+**Pourquoi.** Sur iPhone, le montage dans Safari saccadait (lecture des .mov pendant le rendu). Le même montage sur un vrai serveur est fluide.
+
+**Comment.**
+- Au build, `scripts/bundle-remotion.mjs` prépare le montage (dossier `.remotion`, le même `ReelComposition` que dans l'app).
+- La route `src/app/api/montage/route.ts` démarre une machine Vercel Sandbox (Chrome + Remotion déjà installés grâce à une sauvegarde, créée automatiquement au premier montage), y rend le MP4 avec les vrais clips, puis range `reel.mp4` dans Supabase avec les droits de la créatrice (son jeton, la RLS s'applique). Aucune clé secrète.
+- Le téléphone suit l'avancement en direct. S'il quitte l'écran, le montage continue et le Reel est rangé quand même.
+- Si le serveur ne répond pas, l'app monte dans le téléphone comme avant (secours).
+
+**Le son d'abord.** Quand tous les plans sont filmés, l'app demande le son avant de monter :
+- « Garder le son de la vidéo d'origine » (recommandé) : on lit le son directement dans la vidéo source. Les plans reprennent déjà son découpage, donc les coupes tombent au même endroit que dans l'original.
+- Une autre musique : l'app trouve son tempo (`src/lib/rythme.ts`, puis `estimerTempo` et `calerSurTemps` dans `_shared/montage.ts`) et met chaque coupe sur un temps.
+- Sans musique : on garde le son des vidéos. Avec une musique, le son des clips passe en fond (25 %).
+
+Exemple avec Léa : ses 3 plans sont filmés, elle touche « Garder le son de la vidéo d'origine ». Une minute plus tard, son Reel est prêt, avec la musique de la tendance et les coupes pile sur le rythme.
