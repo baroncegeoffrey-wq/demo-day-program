@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Protege, Chargement } from "@/components/Protege";
 import { Ecran, usePrenom } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
@@ -28,6 +29,7 @@ function jourDe(date: string): string {
 
 function Accueil() {
   const prenom = usePrenom();
+  const router = useRouter();
   const [aSwiper, setASwiper] = useState<number | null>(null);
   const [gardees, setGardees] = useState<Idee[]>([]);
   const [posts, setPosts] = useState<PostCourt[]>([]);
@@ -36,6 +38,9 @@ function Accueil() {
 
   const charger = useCallback(async () => {
     const sb = supabase();
+    // Nouvelle créatrice sans niche : on commence par « Trouve ma niche »
+    const { data: univers } = await sb.from("univers_marque").select("comptes_reference").maybeSingle();
+    if (!univers || !(univers.comptes_reference ?? []).length) { router.replace("/niche"); return; }
     const [{ count }, { data: g }, { data: p }, { data: tous }] = await Promise.all([
       sb.from("idee").select("id", { count: "exact", head: true }).eq("statut", "proposee"),
       sb.from("idee").select("*").eq("statut", "gardee"),
@@ -47,7 +52,7 @@ function Accueil() {
     setASwiper(count ?? 0);
     setGardees((g ?? []) as Idee[]);
     setPosts((p ?? []) as unknown as PostCourt[]);
-  }, []);
+  }, [router]);
 
   useEffect(() => { const t = setTimeout(charger, 0); return () => clearTimeout(t); }, [charger]);
 

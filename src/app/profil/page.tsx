@@ -96,6 +96,7 @@ function ProfilEcran() {
           {comptes.length ? comptes.map((c) => <span key={c} className="chip">@{c.replace(/^@/, "")}</span>)
             : <span className="text-sm text-muted">Aucun compte pour l&apos;instant.</span>}
         </div>
+        <button className="lien self-start text-sm" onClick={() => router.push("/niche")}>✦ Refaire l&apos;analyse de ma niche</button>
       </section>
 
       {etat && etat !== "envoi" && etat !== "ok" && <p className="insight m-0 !border-plum">{etat}</p>}

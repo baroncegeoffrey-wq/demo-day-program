@@ -1,0 +1,152 @@
+// Program : fonction Supabase « analyser-compte » (« Trouve ma niche »)
+//
+// Appel depuis l'app, avec le jeton de la créatrice :
+//   POST /functions/v1/analyser-compte   corps : { "instagram": "@atelierlea", "description": "facultatif" }
+//   ou { "garder": ["compte1", "compte2"] } pour enregistrer la liste après que la créatrice en a retiré
+//
+// Étapes :
+//   1. Business Discovery lit son compte (bio, abonnés, légendes des derniers posts) s'il est pro
+//   2. Gemini (avec la recherche Google) déduit sa niche et propose 15 comptes à suivre
+//   3. chaque compte proposé est vérifié avec Business Discovery : on garde ceux qui existent et publient
+//   4. on enregistre univers_marque (niche, comptes_reference...) et on complète son profil s'il est vide
+//
+// Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID, META_GRAPH_VERSION, GEMINI_API_KEY, GEMINI_MODEL(_SECOURS)
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { choisirComptes, construirePromptNiche, nettoyerCompte, normaliserNiche, type ProfilInstagram } from "../_shared/niche.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
+const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
+const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
+const MODELES = [Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash", ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()).filter(Boolean)];
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const repondre = (statut: number, corps: unknown) =>
+  new Response(JSON.stringify(corps), { status: statut, headers: { ...CORS, "Content-Type": "application/json" } });
+
+// Business Discovery : le profil public d'un compte pro
+async function lireCompte(nom: string, avecPosts: boolean): Promise<ProfilInstagram | null> {
+  const champs = avecPosts
+    ? `business_discovery.username(${nom}){username,name,biography,followers_count,media_count,media.limit(12){caption}}`
+    : `business_discovery.username(${nom}){username,followers_count,media_count}`;
+  try {
+    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}?fields=${encodeURIComponent(champs)}`, {
+      headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return null;
+    const bd = (await r.json())?.business_discovery;
+    if (!bd) return null;
+    return {
+      username: String(bd.username ?? nom).toLowerCase(), nom: bd.name ?? null, bio: bd.biography ?? null,
+      abonnes: bd.followers_count ?? null, nb_posts: bd.media_count ?? null,
+      legendes: ((bd.media?.data ?? []) as { caption?: string }[]).map((m) => m.caption ?? "").filter(Boolean),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Gemini avec la recherche Google (pour proposer de vrais comptes) ; sans recherche si elle est refusée
+async function demanderGemini(prompt: string): Promise<string> {
+  let derniere = "";
+  for (const modele of MODELES) {
+    for (const avecRecherche of [true, false]) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, {
+          method: "POST",
+          headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            ...(avecRecherche ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: "application/json" } }),
+          }),
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (!r.ok) { derniere = `${modele} ${r.status} : ${(await r.text()).slice(0, 200)}`; continue; }
+        const j = await r.json();
+        const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+        if (t.includes("{")) return t;
+        derniere = `${modele} : réponse sans JSON`;
+      } catch (e) {
+        derniere = `${modele} : ${e instanceof Error ? e.message : e}`;
+      }
+    }
+  }
+  throw new Error("Gemini n'a pas pu analyser le compte (" + derniere + ")");
+}
+
+function lireJson(brut: string): unknown {
+  const t = brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  try { return JSON.parse(t); } catch { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
+  if (!META_TOKEN || !IG_USER_ID || !GEMINI_API_KEY) return repondre(500, { erreur: "Secrets Meta ou Gemini manquants." });
+
+  let corps: { instagram?: string; description?: string; garder?: string[] };
+  try { corps = await req.json(); } catch { corps = {}; }
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
+  const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: u, error: eU } = await admin.auth.getUser(jeton);
+  if (eU || !u.user) return repondre(401, { erreur: "Connecte-toi d'abord." });
+  const id = u.user.id;
+
+  // Mode « garder » : la créatrice a retiré des comptes de la liste proposée
+  if (Array.isArray(corps.garder)) {
+    const garder = corps.garder.map((c) => nettoyerCompte(String(c))).filter((c): c is string => !!c).slice(0, 12);
+    const { error } = await admin.from("univers_marque").update({ comptes_reference: garder }).eq("creatrice_id", id);
+    return error ? repondre(500, { erreur: error.message }) : repondre(200, { comptes_reference: garder });
+  }
+
+  const moi = corps.instagram ? nettoyerCompte(corps.instagram) : null;
+  const description = corps.description?.trim() || null;
+  if (!moi && !description) return repondre(400, { erreur: "Donne ton @Instagram ou dis en une phrase ce que tu fais." });
+
+  // 1. Son compte
+  const profil = moi ? await lireCompte(moi, true) : null;
+
+  // 2. Gemini
+  let analyse;
+  try {
+    analyse = normaliserNiche(lireJson(await demanderGemini(construirePromptNiche(profil, description))));
+  } catch (e) {
+    return repondre(502, { erreur: e instanceof Error ? e.message : String(e) });
+  }
+
+  // 3. Vérification des comptes proposés (en parallèle)
+  const verifs = await Promise.all(analyse.candidats.map(async (c) => {
+    const p = await lireCompte(c.compte, false);
+    return p ? { compte: p.username, abonnes: p.abonnes ?? 0, nb_posts: p.nb_posts ?? 0, raison: c.raison } : null;
+  }));
+  const comptes = choisirComptes(verifs.filter((v): v is NonNullable<typeof v> => v !== null), moi);
+
+  // 4. Enregistrement
+  const { error: eU2 } = await admin.from("univers_marque").upsert({
+    creatrice_id: id, niche: analyse.niche, territoire_marque: analyse.territoire_marque,
+    bio: profil?.bio ?? null, nb_abonnes: profil?.abonnes ?? 0, comptes_reference: comptes.map((c) => c.compte),
+    date_analyse: new Date().toISOString().slice(0, 10), source: "meta",
+  }, { onConflict: "creatrice_id" });
+  if (eU2) return repondre(500, { erreur: "Analyse faite mais pas enregistrée : " + eU2.message });
+
+  const { data: cr } = await admin.from("creatrice").select("nom_marque, activite, cible, ton, compte_instagram").eq("id", id).maybeSingle();
+  const maj: Record<string, string> = {};
+  if (!cr?.nom_marque && analyse.nom_marque) maj.nom_marque = analyse.nom_marque;
+  if (!cr?.activite && analyse.activite) maj.activite = analyse.activite;
+  if (!cr?.cible && analyse.cible) maj.cible = analyse.cible;
+  if (!cr?.ton && analyse.ton) maj.ton = analyse.ton;
+  if (!cr?.compte_instagram && moi) maj.compte_instagram = "@" + moi;
+  if (Object.keys(maj).length) await admin.from("creatrice").update(maj).eq("id", id);
+
+  return repondre(200, {
+    compte_lu: !!profil, profil: profil ? { username: profil.username, abonnes: profil.abonnes, bio: profil.bio } : null,
+    analyse: { ...analyse, candidats: undefined }, comptes, proposes: analyse.candidats.length,
+  });
+});
