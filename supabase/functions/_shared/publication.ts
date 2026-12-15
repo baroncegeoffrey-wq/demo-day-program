@@ -82,6 +82,7 @@ export function configurationAudio(audio: unknown): string | null {
   const a = (audio ?? {}) as Record<string, unknown>;
   const id = typeof a.id === "string" ? a.id.trim() : "";
   if (!/^\d+$/.test(id)) return null;
+  if (a.integre === true) return null; // la musique est déjà mixée dans la vidéo montée : pas de double son
   const vol = (x: unknown, d: number) => Math.round(Math.min(100, Math.max(0, typeof x === "number" ? x : d)));
   return JSON.stringify({ audio_id: id, audio_volume: vol(a.volume_son, 80), video_volume: vol(a.volume_video, 40) });
 }

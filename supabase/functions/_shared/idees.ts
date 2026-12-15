@@ -41,6 +41,7 @@ export interface Options {
   maxAgeJours?: number;     // on ignore les posts trop vieux
   maintenant?: Date;
   reelsSeulement?: boolean; // par défaut : que des Reels (le format qui apporte de la visibilité)
+  minRatio?: number;        // par défaut 1 : au moins aussi bien que la moyenne du compte
 }
 
 // Les posts qu'une petite marque ne peut pas refaire pour gagner en visibilité : concours, promos, annonces
@@ -103,7 +104,8 @@ function mesure(m: MediaBD): { valeur: number; unite: "vues" | "interactions" } 
 }
 
 export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
-  const maxParCompte = o.maxParCompte ?? 3;
+  const maxParCompte = o.maxParCompte ?? 4;
+  const minRatio = o.minRatio ?? 1;
   const maxAge = (o.maxAgeJours ?? 120) * 86_400_000;
   const maintenant = (o.maintenant ?? new Date()).getTime();
   const candidats: IdeeCandidate[] = [];
@@ -120,7 +122,7 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
         if ((o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
         if (estNonReproductible(m.caption)) continue;
         const ratio = x!.valeur / med;
-        if (ratio < 1) continue; // moins bien que d'habitude : pas une bonne idée
+        if (ratio < minRatio) continue; // moins bien que d'habitude : pas une bonne idée
         const format = formatDuMedia(m);
         candidats.push({
           url_post: m.permalink!,
@@ -156,7 +158,7 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
 // Combien d'idées proposer : deux fois son rythme de publication, entre 6 et 10
 export function nbIdees(postsParSemaine: number | null | undefined): number {
   const p = Number(postsParSemaine) || 4;
-  return Math.min(10, Math.max(6, p * 2));
+  return Math.min(15, Math.max(12, p * 3)); // assez de choix pour en garder plusieurs par semaine
 }
 
 // ---------- Le tri par Gemini : reproductible par une petite marque ? quel concept ? ----------

@@ -82,3 +82,5 @@ Les anciens storyboards restent lisibles : les nouveaux champs sont facultatifs.
 | Certains comptes bloquent l'aperçu Instagram | Carte « Voir sur Instagram » à la place | Rien à faire, c'est le choix du compte |
 | Les comptes de la veille ne se modifient pas depuis l'app | Il faut passer par la base | Une fonction serveur pour les modifier |
 | Gemini gratuit peut être saturé | Réessais automatiques, modèles de secours, message clair | Facturation de l'API si besoin |
+
+- [ ] Redéployer `publier-posts` : la musique déjà mixée dans le Reel (`audio.integre`) ne doit pas être rajoutée par Instagram.

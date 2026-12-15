@@ -129,8 +129,13 @@ function PostEcran() {
 
   async function choisirSon(son: Son | null) {
     if (!post) return;
-    const a: Audio | null = son ? { ...son, volume_son: 80, volume_video: 40 } : null;
-    try { await enregistrerAudio(supabase(), post.id, a); setAudio(a); setRechercheSon(null); }
+    // integre : la musique est mixée dans la vidéo montée (Instagram ne la rajoute pas une 2e fois)
+    const a: Audio | null = son ? { ...son, volume_son: 80, volume_video: 40, integre: true } : null;
+    try {
+      await enregistrerAudio(supabase(), post.id, a);
+      const maj = await enregistrerReglages(supabase(), post.id, reglages); // le Reel se remonte avec le nouveau son
+      setAudio(a); setMajMontage(maj); setRechercheSon(null);
+    }
     catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
   }
   const [reelPret, setReelPret] = useState(false);
@@ -205,8 +210,8 @@ function PostEcran() {
 
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
         reglages={reglages} musique={audio?.apercu ?? null} />
-      <RetoucheVoix surDemande={demanderRetouche} occupe={retouche} reponse={reponse} />
       <ChoixMusique audio={audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} />
+      <RetoucheVoix surDemande={demanderRetouche} occupe={retouche} reponse={reponse} />
       {manquants > 0 && (
         <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
           <Link href={`/idees/${idee.id}`} className="lien">les filmer</Link>.</p>

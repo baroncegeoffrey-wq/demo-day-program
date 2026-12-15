@@ -13,7 +13,7 @@ import { AbsoluteFill, Img, OffthreadVideo, interpolate, spring, staticFile, use
 import { Audio, Video } from "@remotion/media";
 import { REGLAGES_DEFAUT, type Reglages } from "../../../supabase/functions/_shared/montage";
 import { loadFont } from "@remotion/fonts";
-import { TransitionSeries, linearTiming } from "@remotion/transitions";
+import { TransitionSeries, linearTiming, type TransitionPresentation, type TransitionPresentationComponentProps } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
 
@@ -31,7 +31,19 @@ export const LARGEUR = 1080;
 export const HAUTEUR = 1920;
 const FIN = 36;       // la fin à la marque (1,2 s)
 // Images de transition entre deux plans, selon le réglage
-const DUREE_TRANSITION: Record<Reglages["transitions"], number> = { douces: 10, rapides: 6, aucune: 0 };
+const DUREE_TRANSITION: Record<Reglages["transitions"], number> = { douces: 14, rapides: 9, aucune: 0 };
+
+// Le fondu « qui respire » : l'image qui part grossit un peu et s'efface, la suivante arrive
+// d'un léger zoom arrière. Les deux se mélangent, on ne voit plus de coupure.
+function FonduZoom({ children, presentationDirection, presentationProgress }: TransitionPresentationComponentProps<Record<string, never>>) {
+  const p = presentationProgress;
+  const entre = presentationDirection === "entering";
+  const style: React.CSSProperties = entre
+    ? { opacity: p, transform: `scale(${1.06 - 0.06 * p})` }
+    : { opacity: 1, transform: `scale(${1 + 0.05 * p})` };
+  return <AbsoluteFill style={style}>{children}</AbsoluteFill>;
+}
+const fonduZoom = (): TransitionPresentation<Record<string, never>> => ({ component: FonduZoom, props: {} });
 const FILTRE: Record<Reglages["etalonnage"], string> = {
   naturel: "none",
   chaud: "sepia(.18) saturate(1.2) contrast(1.05) brightness(1.03)",
@@ -56,7 +68,7 @@ export interface ReelProps extends Record<string, unknown> {
   compte: string;   // « magwear », sans @
   serveur?: boolean; // rendu sur ordinateur ou serveur : lecture vidéo par ffmpeg (plus fiable)
   reglages?: Reglages;    // post.montage (taille du texte, transitions, étalonnage...)
-  musique?: string | null; // extrait du son Instagram choisi : seulement pour l'aperçu (Instagram l'ajoute à la publication)
+  musique?: string | null; // le son Instagram choisi : mixé dans le Reel monté
 }
 
 const imagesDuPlan = (p: PlanReel) => Math.max(1, Math.round(Math.min(Math.max(p.duree_s, 0.5), 15) * FPS));
@@ -83,8 +95,8 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
     return [plan, (
       <TransitionSeries.Transition
         key={`t${i}`}
-        presentation={reglages.transitions === "douces" || dernier || i % 2 === 1 ? fade() : slide({ direction: "from-right" })}
-        timing={linearTiming({ durationInFrames: t })}
+        presentation={(reglages.transitions === "douces" || dernier ? fonduZoom() : i % 2 === 1 ? fade() : slide({ direction: "from-right" })) as TransitionPresentation<Record<string, unknown>>}
+        timing={linearTiming({ durationInFrames: t, easing: Easing.inOut(Easing.cubic) })}
       />
     )];
   });
@@ -94,11 +106,11 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
         {elements}
         {reglages.fin && (
           <TransitionSeries.Sequence durationInFrames={FIN}>
-            <Fin compte={compte} />
+            <Fin compte={compte} couleur={reglages.couleur} />
           </TransitionSeries.Sequence>
         )}
       </TransitionSeries>
-      {musique ? <Audio src={musique} volume={0.8} /> : null}
+      {musique ? <Musique src={musique} /> : null}
     </AbsoluteFill>
   );
 }
@@ -129,7 +141,7 @@ function Plan({ plan, numero, serveur, reglages }: { plan: PlanReel; numero: num
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   // Le « punch » d'entrée (zoom qui se pose en 0,2 s), puis une poussée lente : l'image ne reste jamais figée
-  const punch = interpolate(f, [0, 6], [1.14, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
+  const punch = plan.role === "accroche" ? interpolate(f, [0, 8], [1.12, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 1;
   const pousse = interpolate(f, [6, durationInFrames], [1, plan.role === "accroche" ? 1.08 : 1.04], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const zoom = punch * pousse;
   const filtre = FILTRE[reglages.etalonnage];
@@ -166,7 +178,12 @@ function Plan({ plan, numero, serveur, reglages }: { plan: PlanReel; numero: num
       )}
       {/* Dégradés haut et bas pour que le texte reste lisible sur n'importe quelle image */}
       <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 32%, rgba(0,0,0,0) 80%, rgba(0,0,0,.35) 100%)" }} />
-      {plan.texte_ecran ? <TexteEcran texte={plan.texte_ecran} role={plan.role} reglages={reglages} /> : null}
+      {plan.texte_ecran ? (
+        // Le texte s'efface juste avant le fondu : il ne se mélange pas avec celui du plan suivant
+        <AbsoluteFill style={{ opacity: interpolate(f, [durationInFrames - DUREE_TRANSITION[reglages.transitions] - 6, durationInFrames - DUREE_TRANSITION[reglages.transitions]], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
+          <TexteEcran texte={plan.texte_ecran} role={plan.role} reglages={reglages} />
+        </AbsoluteFill>
+      ) : null}
     </AbsoluteFill>
   );
 }
@@ -223,16 +240,31 @@ function TexteEcran({ texte, role, reglages }: { texte: string; role: PlanReel["
 }
 
 // La fin : le nom de la marque, pour qu'on se souvienne d'où vient le Reel
-function Fin({ compte }: { compte: string }) {
+// La musique : arrive en douceur et s'éteint sur la dernière demi-seconde
+function Musique({ src }: { src: string }) {
+  const { durationInFrames } = useVideoConfig();
+  return (
+    <Audio src={source(src)} volume={(f) => 0.8 * interpolate(f, [0, 8, durationInFrames - 15, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
+  );
+}
+
+// Lisible sur la couleur de la marque : texte sombre sur couleur claire, blanc sur couleur foncée
+function encre(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return l > 0.6 ? "#1B1124" : "#FFFFFF";
+}
+
+function Fin({ compte, couleur }: { compte: string; couleur: string }) {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const s = spring({ frame: f, fps, config: { damping: 14 } });
   return (
-    <AbsoluteFill style={{ backgroundColor: "#2B1B3D", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ fontFamily: SERIF, fontStyle: "italic", color: "#7FD3C8", fontSize: 170, transform: `scale(${0.82 + s * 0.18})`, opacity: s }}>
+    <AbsoluteFill style={{ backgroundColor: couleur, alignItems: "center", justifyContent: "center" }}>
+      <div style={{ fontFamily: SERIF, fontStyle: "italic", color: encre(couleur), fontSize: 170, transform: `scale(${0.82 + s * 0.18})`, opacity: s }}>
         {compte}
       </div>
-      <div style={{ fontFamily: OUTFIT, fontWeight: 600, color: "#FFF8EC", fontSize: 46, marginTop: 6, opacity: interpolate(f, [8, 18], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
+      <div style={{ fontFamily: OUTFIT, fontWeight: 600, color: encre(couleur), fontSize: 46, marginTop: 6, opacity: interpolate(f, [8, 18], [0, 0.8], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
         @{compte}
       </div>
     </AbsoluteFill>

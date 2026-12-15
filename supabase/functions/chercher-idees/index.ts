@@ -128,8 +128,10 @@ Deno.serve(async (req) => {
     const nb = nbIdees(creatrice?.posts_par_semaine);
     const legendes = new Map(comptes.flatMap((c) => c.media.map((m) => [m.permalink ?? "", m.caption ?? ""] as const)));
     // Que des Reels ; s'il n'y en a aucun dans la niche, on prend tous les formats
+    // Gemini en écarte une partie : on lui en donne le double. Pas assez ? on élargit petit à petit.
     let choix = choisirIdees(comptes, { nb: nb * 2 });
-    if (!choix.length) choix = choisirIdees(comptes, { nb: nb * 2, reelsSeulement: false });
+    if (choix.length < nb * 1.5) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240 });
+    if (choix.length < nb) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240, reelsSeulement: false });
     const candidats: CandidatTri[] = choix.map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
 
     // 4. Le tri par Gemini (facultatif : en cas d'échec, on garde le classement par les chiffres)

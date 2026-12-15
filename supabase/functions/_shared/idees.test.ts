@@ -76,7 +76,7 @@ test("photos : mesure en interactions", () => {
 });
 
 test("nombre d'idées selon le rythme", () => {
-  assert.equal(nbIdees(1), 6); assert.equal(nbIdees(4), 8); assert.equal(nbIdees(7), 10); assert.equal(nbIdees(null), 8);
+  assert.equal(nbIdees(1), 12); assert.equal(nbIdees(4), 12); assert.equal(nbIdees(5), 15); assert.equal(nbIdees(7), 15); assert.equal(nbIdees(null), 12);
 });
 
 console.log(`\n${ok} tests OK`);

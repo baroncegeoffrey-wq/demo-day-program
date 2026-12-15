@@ -24,14 +24,14 @@ export interface Reglages {
   couleur: string;             // couleur des mots forts (chiffres, dernier mot), en #rrggbb
   transitions: typeof TRANSITIONS[number];
   etalonnage: typeof ETALONNAGES[number];
-  fin: boolean;                // la fin à la marque
+  fin: boolean;                // la fin à la marque (non par défaut : on monte juste les plans)
   son_video: number;           // volume du son des clips, 0 à 100
   plans: ReglagePlan[];
 }
 
 export const REGLAGES_DEFAUT: Reglages = {
-  texte: "moyen", style_texte: "capcut", couleur: "#7FD3C8", transitions: "rapides",
-  etalonnage: "punchy", fin: true, son_video: 100, plans: [],
+  texte: "moyen", style_texte: "capcut", couleur: "#7FD3C8", transitions: "douces",
+  etalonnage: "punchy", fin: false, son_video: 100, plans: [],
 };
 
 const choix = <T extends string>(x: unknown, vals: readonly T[], d: T): T => ((vals as readonly string[]).includes(x as string) ? (x as T) : d);
@@ -60,7 +60,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     couleur,
     transitions: choix(o.transitions, TRANSITIONS, REGLAGES_DEFAUT.transitions),
     etalonnage: choix(o.etalonnage, ETALONNAGES, REGLAGES_DEFAUT.etalonnage),
-    fin: o.fin !== false,
+    fin: o.fin === true,
     son_video: Math.round(borne(o.son_video, 0, 100) ?? REGLAGES_DEFAUT.son_video),
     plans,
   };
@@ -146,9 +146,9 @@ export function construirePromptRetouche(consigne: string, reglages: Reglages, p
     "## Ce que veulent dire les réglages",
     "- texte : taille des textes à l'écran (petit, moyen, grand). style_texte : capcut (gros mots blancs cernés), bulle (mots dans des bulles blanches), minimal (texte fin et discret).",
     "- couleur : couleur des mots mis en avant, en #rrggbb (rose #FF5FA2, jaune #FFD23F, vert d'eau #7FD3C8, rouge #FF4D4D, orange #FF9F1C, bleu #4DA3FF, blanc #FFFFFF).",
-    "- transitions : douces (fondus), rapides (coupes nettes avec glissé), aucune (coupe sèche).",
+    "- transitions : douces (fondu fluide avec léger zoom, par défaut), rapides (glissés plus vifs), aucune (coupe sèche).",
     "- etalonnage : naturel, chaud (tons dorés), froid, punchy (contrasté et saturé), noir_et_blanc.",
-    "- fin : afficher ou non la fin avec le nom de la marque. son_video : volume du son des clips, 0 à 100 (0 = muet, pour ne garder que la musique).",
+    "- fin : afficher ou non une image de fin aux couleurs de la marque (false par défaut, à mettre à true seulement si on la demande). son_video : volume du son des clips, 0 à 100 (0 = muet, pour ne garder que la musique).",
     "- plans : un élément par plan modifié, avec seulement les champs changés. texte_ecran (6 mots max, null pour l'enlever), duree_s (0.5 à 15), vitesse (0.5 = ralenti, 1 = normal, 1.5 = accéléré), retire: true pour enlever le plan. Garde les éléments déjà présents dans les réglages actuels, sauf si elle demande de les annuler.",
     "- musique : si elle veut une autre musique ou un autre son, écris 2 à 4 mots-clés pour la chercher dans les sons Instagram (ex. « rap motivation », « son tendance gym »). Sinon null.",
     "- reponse : une phrase courte au tutoiement qui dit ce que tu as changé (ex. « Texte agrandi et ralenti enlevé sur le dernier plan. »). Si la demande n'est pas faisable, dis-le simplement.",

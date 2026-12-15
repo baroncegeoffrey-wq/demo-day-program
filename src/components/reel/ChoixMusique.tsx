@@ -66,14 +66,14 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
 
   return (
     <>
-      <button onClick={ouvrir} className="card flex items-center gap-3 !p-3 text-left">
+      <button onClick={ouvrir} className={`card flex items-center gap-3 !p-3 text-left ${audio ? "" : "!border-2 !border-lagoon"}`}>
         <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-plum text-[20px] text-cream">♪</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-xs font-extrabold text-muted">Musique</span>
-          <b className="truncate font-titre text-[15px]">{audio ? audio.titre ?? "Son choisi" : "Choisir un son tendance"}</b>
+          <b className="truncate font-titre text-[15px]">{audio ? audio.titre ?? "Son choisi" : "Ajoute une musique à ton Reel"}</b>
           {audio?.artiste && <span className="truncate text-[13px] text-muted">{audio.artiste}</span>}
         </span>
-        <span className="text-sm font-extrabold text-lagoon">{audio ? "Changer" : "Choisir"}</span>
+        <span className="text-sm font-extrabold text-lagoon">{audio ? "Changer" : "+ Ajouter"}</span>
       </button>
 
       <Feuille ouverte={ouvert} onFermer={fermer} titre="La musique de ton Reel">

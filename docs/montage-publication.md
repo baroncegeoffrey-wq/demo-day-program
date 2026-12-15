@@ -83,3 +83,11 @@ Testé le 14/12 en essai : le post Hyrox partirait en Reel avec sa légende et s
 1. **Le jeton Meta** : le régénérer avec la permission `instagram_content_publish` et le remettre dans les secrets Supabase (`META_ACCESS_TOKEN`). L'app Meta reste en mode développement : ça suffit pour le compte magwear, qui en est administrateur.
 2. **Le passage toutes les 5 minutes** : un scénario Make (déclencheur « toutes les 5 minutes », module HTTP vers `publier-posts` avec la clé serveur), ou pg_cron.
 3. Plus tard, pour d'autres créatrices : un jeton Instagram par créatrice (aujourd'hui, un seul compte).
+
+## Mise à jour du 15/12 : montage fluide et musique dans la vidéo
+
+- **Transitions** : par défaut « douces », un fondu de 0,5 s avec un léger zoom (l'image qui part grossit, la suivante arrive d'un petit zoom arrière). Le texte du plan s'efface juste avant le fondu, pour ne pas se mélanger avec le suivant. Le « punch » d'entrée ne reste que sur l'accroche.
+- **Musique** : le son Instagram choisi est mixé directement dans le MP4 (il arrive en douceur et s'éteint sur la dernière demi-seconde). Ce que la créatrice télécharge, c'est ce qui sera publié. `post.audio.integre = true` dit à la publication de ne pas rajouter le son une deuxième fois (`configurationAudio` renvoie `null`).
+- **Fin** : plus d'image de fin par défaut, on monte juste les plans. Si on la demande à la voix (« ajoute une fin avec le nom de la marque »), elle prend la couleur de la marque (`reglages.couleur`), avec un texte sombre ou blanc selon ce qui se lit le mieux.
+
+Exemple avec Léa : elle choisit un son tendance. Le Reel se remonte tout seul avec la musique dedans, elle tape « Écouter avec la musique » et entend exactement ce qui partira sur Instagram.
