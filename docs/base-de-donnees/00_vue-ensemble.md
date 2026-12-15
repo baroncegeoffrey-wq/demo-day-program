@@ -42,6 +42,7 @@ erDiagram
         text nom_marque
         int posts_par_semaine "1 à 7"
         text compte_instagram UK
+        text site_web "facultatif"
     }
     UNIVERS_MARQUE {
         uuid id PK
