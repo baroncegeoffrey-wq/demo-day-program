@@ -28,7 +28,7 @@ type Message =
 // Les sauvegardes réussies, la plus récente d'abord
 async function sauvegardes() {
   const page = await Snapshot.list({ limit: 20 });
-  return page.snapshots.filter((s) => s.status === "created").sort((a, b) => b.createdAt - a.createdAt);
+  return page.json.snapshots.filter((s) => s.status === "created").sort((a, b) => b.createdAt - a.createdAt);
 }
 
 // La machine prête (Chrome + Remotion) : la plus récente sauvegarde, sinon on en crée une (1 à 2 min, une seule fois)
