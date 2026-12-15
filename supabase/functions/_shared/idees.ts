@@ -45,7 +45,7 @@ export interface Options {
 }
 
 // Les posts qu'une petite marque ne peut pas refaire pour gagner en visibilité : concours, promos, annonces
-const NON_REPRODUCTIBLE = /\b(concours|giveaway|jeu[- ]concours|tirage au sort|à gagner|a gagner|gagne[rz]? (un|une|des|ta|ton|tes)|win (a|an|the)|code promo|promo code|-\d{2} ?%|soldes|black friday|cyber monday|ventes? privées?|sale ends|discount|lien en bio pour gagner|identifie \d|tag \d|tag (a|your) friend)/i;
+const NON_REPRODUCTIBLE = /\b(concours|giveaway|jeu[- ]concours|tirage au sort|à gagner|a gagner|gagne[rz]? (un|une|des|ta|ton|tes)|win (a|an|the)|code promo|promo code|-\d{2} ?%|soldes|black friday|cyber monday|ventes? privées?|sale ends|discount|lien en bio pour gagner|identifie \d|tag \d|tag (a|your) friend|just dropped|new (collection|drop|arrivals?)|nouvelle collection|now available|disponible (maintenant|dès|des aujourd)|en vente|pre-?order|précommande|launch(es|ing)?|lancement|on peut enfin vous le dire|advent calendar|calendrier de l'avent|collab(oration)?)/i;
 
 export function estNonReproductible(legende: string | undefined): boolean {
   return NON_REPRODUCTIBLE.test(legende ?? "");

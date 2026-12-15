@@ -104,6 +104,10 @@ test("par défaut : que des Reels, et pas de concours ni de promo", () => {
   assert.deepEqual(r.map((x) => x.url_post.split("/").pop()), ["R3", "R1"]);
   assert.ok(estNonReproductible("Jeu-concours : à gagner"));
   assert.ok(!estNonReproductible("3 erreurs à éviter au squat"));
+  assert.ok(estNonReproductible("Just Dropped: SKIMS Intimates Advent Calendar"));
+  assert.ok(estNonReproductible("🍾 ON PEUT ENFIN VOUS LE DIRE 🍾"));
+  assert.ok(estNonReproductible("Notre nouvelle collection est là"));
+  assert.ok(!estNonReproductible("POV : ton duo à l'Hyrox"));
 });
 
 test("tri Gemini : réponse vide, on garde tout jusqu'au nombre voulu", () => {
