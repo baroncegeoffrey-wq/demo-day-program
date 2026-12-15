@@ -17,7 +17,7 @@ const serveUrl = await bundle({
   webpackOverride: (c) => ({ ...c, resolve: { ...c.resolve, alias: { ...(c.resolve?.alias ?? {}), "@": path.join(racine, "src") } } }),
 });
 const navigateur = process.env.CHROME ?? "/usr/bin/google-chrome";
-const composition = await selectComposition({ serveUrl, id: "reel", inputProps, browserExecutable: navigateur });
+const composition = await selectComposition({ serveUrl, id: process.env.COMPOSITION ?? "reel", inputProps, browserExecutable: navigateur });
 console.log(`Reel : ${composition.durationInFrames} images (${(composition.durationInFrames / composition.fps).toFixed(1)} s)`);
 let dernier = -1;
 await renderMedia({
