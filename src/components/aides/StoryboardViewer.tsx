@@ -136,7 +136,9 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
           </div>
           {/* Le découpage : chaque plan s'allume quand il passe */}
           <div className="flex flex-col gap-1.5">
-            <p className="m-0 text-[13px] font-extrabold text-muted">Tu vas le refaire en {n} plans :</p>
+            <p className="m-0 text-[13px] font-extrabold text-muted">{n === 1
+              ? "C'est une seule prise : tu filmes d'une traite, du début à la fin, sans couper."
+              : `Tu vas le refaire en ${n} plans :`}</p>
             {plans.map((p, i) => {
               const actif = !!source && t >= temps[i].debut && t < temps[i].fin;
               return (

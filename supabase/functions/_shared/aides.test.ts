@@ -22,7 +22,7 @@ test("format vidéo détecté", () => {
 
 test("prompt vidéo : contient la marque, l'idée et la consigne vidéo", () => {
   const p = construirePrompt(ctx);
-  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "3 à 5 plans"]) assert.ok(p.includes(m), m);
+  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "1 seul si c'est une prise continue"]) assert.ok(p.includes(m), m);
 });
 
 test("prompt sans média : debut_source à null", () => {
@@ -77,7 +77,7 @@ test("storyboard sans vidéo analysée : pas de moments dans le Reel source", ()
 });
 
 test("storyboard vide : refusé", () => {
-  assert.throws(() => normaliserStoryboard({ plans: [{ action: "x" }] }, true), ReponseInvalide);
+  assert.throws(() => normaliserStoryboard({ plans: [] }, true), ReponseInvalide);
   assert.throws(() => normaliserStoryboard(null, true), ReponseInvalide);
 });
 
@@ -104,7 +104,6 @@ test("nom du compte source", () => {
   assert.equal(nomCompte("https://www.instagram.com/duo.fit/"), "duo.fit");
 });
 
-console.log(`\n${ok} tests OK`);
 
 // --- Rôles, titres courts, concept (ajoutés le 14/12) ---
 {
@@ -135,3 +134,14 @@ console.log(`\n${ok} tests OK`);
   assert.ok(p.includes("question qui donne envie"));
   console.log("ok  légende réécrite");
 }
+
+test("plan fixe : un storyboard d'un seul plan est accepté", () => {
+  const s = normaliserStoryboard({
+    titre: "Une seule prise", concept: "Plan fixe face caméra", pourquoi_ca_marche: "Identification", duree_totale_s: 12,
+    plans: [{ numero: 1, duree_s: 12, cadrage: "moyen", angle: "face", mouvement: "fixe", action: "Tu parles face caméra du début à la fin", texte_ecran: "Mon secret" }],
+  }, true);
+  assert.equal(s.plans.length, 1);
+  assert.equal(s.plans[0].role, "accroche");
+});
+
+console.log(`\n${ok} tests OK`);

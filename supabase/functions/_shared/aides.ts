@@ -119,7 +119,7 @@ export const SCHEMA_STORYBOARD = {
     duree_totale_s: { type: "integer" },
     plans: {
       type: "array",
-      minItems: 3,
+      minItems: 1,
       maxItems: 6,
       items: {
         type: "object",
@@ -223,7 +223,7 @@ export function construirePrompt(c: Contexte): string {
     "## Ce que tu as sous les yeux",
   ];
   if (c.source.a_la_video) {
-    lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ». Reprends le MÊME découpage : un plan du storyboard = un plan de la vidéo, et « duree_s » = sa durée réelle dans la vidéo (même rythme de coupes). « texte_ecran » reprend l'idée du texte affiché à ce moment-là dans la vidéo, réécrit pour la marque.");
+    lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ». Reprends le MÊME découpage : un plan du storyboard = un plan de la vidéo, et « duree_s » = sa durée réelle dans la vidéo (même rythme de coupes). « texte_ecran » reprend l'idée du texte affiché à ce moment-là dans la vidéo, réécrit pour la marque. Si la vidéo n'a AUCUNE coupe (un seul plan fixe ou un plan-séquence du début à la fin), rends UN SEUL plan, de la durée totale de la vidéo : la créatrice filmera une seule prise d'une traite. Ne découpe jamais une prise continue en plusieurs plans.");
   } else if (c.source.a_l_image) {
     lignes.push("Seule la miniature du post source est jointe (pas la vidéo). Mets « debut_source » à null. Appuie-toi sur la miniature, la légende et les infos ci-dessus.");
   } else {
@@ -237,7 +237,7 @@ export function construirePrompt(c: Contexte): string {
       "- « concept » : le format du post source en UNE phrase simple, comme si tu l'expliquais à une amie (ex. « Deux tenues côte à côte, le public vote en commentaire »).",
       "- « adaptation » : en une phrase, ce que la créatrice garde de l'original et ce qu'elle change pour SA marque.",
       "- « pourquoi_ca_marche » : une phrase sur le ressort psychologique (curiosité, humour, avant/après, identification...).",
-      "- Rends un storyboard de 3 à 5 plans, pour un Reel de 7 à 20 secondes au total. Moins de plans, c'est plus facile à filmer.",
+      "- Rends autant de plans que l'original en a vraiment : 1 seul si c'est une prise continue, sinon 2 à 5, pour un Reel de 7 à 20 secondes au total (jusqu'à 30 s pour une prise unique). Moins de plans, c'est plus facile à filmer.",
       "- « duree_totale_s » = la somme des « duree_s ».",
       "- « role » : le 1er plan est « accroche » (il doit arrêter le pouce en moins de 3 secondes), le dernier est « chute » (la fin qui fait réagir, commenter ou partager), les autres « coeur ».",
       "- « titre_court » : 3 à 5 mots qui résument le plan pour sa vignette (ex. « Vous deux face caméra », « Gros plan sur la matière »).",
@@ -336,7 +336,7 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
     // Le 1er plan est toujours l'accroche, le dernier la chute
     role: i === 0 ? "accroche" as const : i === tous.length - 1 ? "chute" as const : (p.role === "coeur" ? p.role : "coeur" as const),
   }));
-  if (plans.length < 2) throw new ReponseInvalide("Le storyboard reçu a moins de 2 plans exploitables.");
+  if (plans.length < 1) throw new ReponseInvalide("Le storyboard reçu n'a aucun plan exploitable.");
   const m = (o.montage ?? {}) as Record<string, unknown>;
   return {
     version: 1,
