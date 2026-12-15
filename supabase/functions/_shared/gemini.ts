@@ -6,7 +6,9 @@
 
 export const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash";
-const GEMINI_MODELES = [GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()).filter(Boolean)];
+// Chaque modèle a son propre quota gratuit : si l'un est à sec (429) ou indisponible, on passe au suivant.
+const RELAIS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const GEMINI_MODELES = [...new Set([GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()), ...RELAIS].filter(Boolean))];
 
 // Gemini peut être saturé (503) ou limiter le débit (429) : on réessaie, sans dépasser le temps
 // qu'une fonction Supabase a pour répondre.
@@ -47,7 +49,13 @@ export async function appelerGemini(parts: unknown[], schema: unknown): Promise<
           r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
         }
 
-        if ([429, 500, 503, 504].includes(r.status)) {
+        // Quota épuisé ou modèle inconnu : inutile d'insister sur ce modèle, on passe au suivant
+        if (r.status === 429 || r.status === 404) {
+          derniere = `${modele} : ${r.status === 429 ? "quota épuisé" : "modèle introuvable"}`;
+          console.warn(`Gemini ${derniere}, modèle suivant`, (await r.text()).slice(0, 200));
+          break;
+        }
+        if ([500, 503, 504].includes(r.status)) {
           derniere = `${modele} : ${r.status}`;
           console.warn(`Gemini saturé (${derniere}), essai ${essai + 1}`, (await r.text()).slice(0, 200));
         } else {

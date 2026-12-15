@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
     if (corps.essai) return repondre(200, { essai: true, tri, comptes_lus: lus, erreurs, idees });
     // Sans le tri de Gemini, les idées sont brutes (titres en anglais, posts pas faisables) : on garde les actuelles
     if (tri !== "gemini" && GEMINI_API_KEY) {
-      return repondre(503, { erreur: "L'IA qui trie les idées est saturée en ce moment. Tes idées actuelles sont gardées : réessaie dans quelques minutes.", tri });
+      return repondre(503, { erreur: "L'IA qui trie les idées n'est pas disponible pour le moment (quota ou surcharge chez Google). Tes idées actuelles sont gardées : réessaie dans quelques minutes.", tri });
     }
 
     // 4. Enregistrer (une idée déjà proposée n'est pas recréée)
