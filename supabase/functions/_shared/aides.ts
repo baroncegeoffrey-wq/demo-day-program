@@ -233,7 +233,7 @@ export function construirePrompt(c: Contexte): string {
   if (video) {
     lignes.push(
       "- « titre » : le nom de TON idée pour la marque, en français, 3 à 7 mots, sans emoji (ex. « Notre duo à l'Hyrox »). Ne recopie jamais le titre anglais du post source.",
-      "- « texte_ecran » et tous les textes : en français, pour la marque.",
+      "- « texte_ecran » et tous les textes : en français correct, AVEC tous les accents (é, è, à, ç...), pour la marque.",
       "- « concept » : le format du post source en UNE phrase simple, comme si tu l'expliquais à une amie (ex. « Deux tenues côte à côte, le public vote en commentaire »).",
       "- « adaptation » : en une phrase, ce que la créatrice garde de l'original et ce qu'elle change pour SA marque.",
       "- « pourquoi_ca_marche » : une phrase sur le ressort psychologique (curiosité, humour, avant/après, identification...).",
