@@ -9,6 +9,8 @@ export const TAILLES = ["petit", "moyen", "grand"] as const;
 export const STYLES_TEXTE = ["capcut", "bulle", "minimal"] as const;
 export const TRANSITIONS = ["douces", "rapides", "aucune"] as const;
 export const ETALONNAGES = ["naturel", "chaud", "froid", "punchy", "noir_et_blanc"] as const;
+// Les effets de lumière (halo, reflets, vignette, grain) posés sur le Reel
+export const LUMIERES = ["aucune", "douce", "forte"] as const;
 // Le style de montage, choisi selon la niche (comme les monteurs des comptes qui marchent)
 export const STYLES_MONTAGE = ["dynamique", "emotion", "elegant", "fun"] as const;
 export type StyleMontage = typeof STYLES_MONTAGE[number];
@@ -27,6 +29,7 @@ export interface Reglages {
   couleur: string;             // couleur des mots forts (chiffres, dernier mot), en #rrggbb
   transitions: typeof TRANSITIONS[number];
   etalonnage: typeof ETALONNAGES[number];
+  lumiere: typeof LUMIERES[number]; // effets de lumière
   fin: boolean;                // la fin à la marque (non par défaut : on monte juste les plans)
   son_video: number;           // volume du son des clips, 0 à 100
   style?: StyleMontage;        // absent : choisi d'après la niche
@@ -35,7 +38,7 @@ export interface Reglages {
 
 export const REGLAGES_DEFAUT: Reglages = {
   texte: "moyen", style_texte: "capcut", couleur: "#7FD3C8", transitions: "douces",
-  etalonnage: "punchy", fin: false, son_video: 100, plans: [],
+  etalonnage: "punchy", lumiere: "douce", fin: false, son_video: 100, plans: [],
 };
 
 const choix = <T extends string>(x: unknown, vals: readonly T[], d: T): T => ((vals as readonly string[]).includes(x as string) ? (x as T) : d);
@@ -64,6 +67,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     couleur,
     transitions: choix(o.transitions, TRANSITIONS, REGLAGES_DEFAUT.transitions),
     etalonnage: choix(o.etalonnage, ETALONNAGES, REGLAGES_DEFAUT.etalonnage),
+    lumiere: choix(o.lumiere, LUMIERES, REGLAGES_DEFAUT.lumiere),
     fin: o.fin === true,
     son_video: Math.round(borne(o.son_video, 0, 100) ?? REGLAGES_DEFAUT.son_video),
     ...((STYLES_MONTAGE as readonly string[]).includes(o.style as string) ? { style: o.style as StyleMontage } : {}),
@@ -101,6 +105,7 @@ export const SCHEMA_RETOUCHE = {
         couleur: { type: "string" },
         transitions: { type: "string", enum: [...TRANSITIONS] },
         etalonnage: { type: "string", enum: [...ETALONNAGES] },
+        lumiere: { type: "string", enum: [...LUMIERES] },
         fin: { type: "boolean" },
         son_video: { type: "integer" },
         plans: {
@@ -118,7 +123,7 @@ export const SCHEMA_RETOUCHE = {
           },
         },
       },
-      required: ["texte", "style_texte", "couleur", "transitions", "etalonnage", "fin", "son_video", "plans"],
+      required: ["texte", "style_texte", "couleur", "transitions", "etalonnage", "lumiere", "fin", "son_video", "plans"],
     },
     musique: { type: ["string", "null"] },
     reponse: { type: "string" },
@@ -152,7 +157,8 @@ export function construirePromptRetouche(consigne: string, reglages: Reglages, p
     "- texte : taille des textes à l'écran (petit, moyen, grand). style_texte : capcut (gros mots blancs cernés), bulle (mots dans des bulles blanches), minimal (texte fin et discret).",
     "- couleur : couleur des mots mis en avant, en #rrggbb (rose #FF5FA2, jaune #FFD23F, vert d'eau #7FD3C8, rouge #FF4D4D, orange #FF9F1C, bleu #4DA3FF, blanc #FFFFFF).",
     "- transitions : douces (fondu fluide avec léger zoom, par défaut), rapides (glissés plus vifs), aucune (coupe sèche).",
-    "- etalonnage : naturel, chaud (tons dorés), froid, punchy (contrasté et saturé), noir_et_blanc.",
+    "- etalonnage : naturel, chaud (tons dorés), froid, punchy (par défaut : les couleurs du style de la niche), noir_et_blanc.",
+    "- lumiere : effets de lumière (halo, reflets, vignette). aucune (image brute), douce (par défaut), forte (plus visible, ambiance cinéma).",
     "- fin : afficher ou non une image de fin aux couleurs de la marque (false par défaut, à mettre à true seulement si on la demande). son_video : volume du son des clips, 0 à 100 (0 = muet, pour ne garder que la musique).",
     "- plans : un élément par plan modifié, avec seulement les champs changés. texte_ecran (6 mots max, null pour l'enlever), duree_s (0.5 à 15), vitesse (0.5 = ralenti, 1 = normal, 1.5 = accéléré), retire: true pour enlever le plan. Garde les éléments déjà présents dans les réglages actuels, sauf si elle demande de les annuler.",
     "- musique : si elle veut une autre musique ou un autre son, écris 2 à 4 mots-clés pour la chercher dans les sons Instagram (ex. « rap motivation », « son tendance gym »). Sinon null.",
@@ -249,13 +255,30 @@ export interface StyleDetail {
   poussee: number;           // zoom lent pendant chaque plan (1.06 = +6 %)
   punch: boolean;            // petit zoom d'entrée à chaque plan
   lumiere: boolean;          // voile chaud et doux sur tout le Reel
+  image: ImageDetail;        // couleurs et lumière, voir « La lumière »
+}
+
+export interface ImageDetail {
+  contraste: number;                     // courbe en S : 0 = rien, 1 = très marqué
+  saturation: number;
+  ombres: [number, number, number];      // teinte ajoutée aux zones sombres (rouge, vert, bleu)
+  clairs: [number, number, number];      // teinte ajoutée aux zones claires
+  halo: number;                          // les zones claires diffusent (0 à 1)
+  reflet: number;                        // reflet de lumière qui traverse l'image (0 à 1)
+  teinte_reflet: string;                 // « r,v,b » du reflet
+  vignette: number;                      // bords assombris (0 à 1)
+  grain: number;                         // grain de pellicule (0 à 1)
 }
 
 export const STYLES: Record<StyleMontage, StyleDetail> = {
-  dynamique: { motif: ["zoom", "coupe", "fouet", "coupe", "flash"], images: { zoom: 7, fouet: 8, flash: 6, coupe: 0 }, poussee: 1.05, punch: true, lumiere: false },
-  emotion: { motif: ["fondu_lumiere", "zoom_doux", "fondu_lumiere", "coupe"], images: { fondu_lumiere: 18, zoom_doux: 14, coupe: 0 }, poussee: 1.09, punch: false, lumiere: true },
-  elegant: { motif: ["coupe", "glisse", "coupe", "zoom_doux"], images: { glisse: 12, zoom_doux: 12, coupe: 0 }, poussee: 1.04, punch: false, lumiere: false },
-  fun: { motif: ["rebond", "fouet", "coupe", "flash"], images: { rebond: 9, fouet: 8, flash: 6, coupe: 0 }, poussee: 1.03, punch: true, lumiere: false },
+  dynamique: { motif: ["zoom", "coupe", "fouet", "coupe", "flash"], images: { zoom: 7, fouet: 8, flash: 6, coupe: 0 }, poussee: 1.05, punch: true, lumiere: false,
+    image: { contraste: 0.5, saturation: 1.12, ombres: [-0.015, 0.004, 0.022], clairs: [0.018, 0.006, -0.014], halo: 0.16, reflet: 0.22, teinte_reflet: "120,190,255", vignette: 0.34, grain: 0.05 } },
+  emotion: { motif: ["fondu_lumiere", "zoom_doux", "fondu_lumiere", "coupe"], images: { fondu_lumiere: 18, zoom_doux: 14, coupe: 0 }, poussee: 1.09, punch: false, lumiere: true,
+    image: { contraste: 0.24, saturation: 1.04, ombres: [0.018, 0.006, 0.004], clairs: [0.03, 0.012, -0.022], halo: 0.34, reflet: 0.42, teinte_reflet: "255,176,104", vignette: 0.26, grain: 0.07 } },
+  elegant: { motif: ["coupe", "glisse", "coupe", "zoom_doux"], images: { glisse: 12, zoom_doux: 12, coupe: 0 }, poussee: 1.04, punch: false, lumiere: false,
+    image: { contraste: 0.36, saturation: 0.94, ombres: [0.004, 0.006, 0.014], clairs: [0.014, 0.01, 0], halo: 0.24, reflet: 0.2, teinte_reflet: "255,232,206", vignette: 0.3, grain: 0.06 } },
+  fun: { motif: ["rebond", "fouet", "coupe", "flash"], images: { rebond: 9, fouet: 8, flash: 6, coupe: 0 }, poussee: 1.03, punch: true, lumiere: false,
+    image: { contraste: 0.34, saturation: 1.2, ombres: [0.006, 0, 0.01], clairs: [0.014, 0.01, -0.006], halo: 0.14, reflet: 0.2, teinte_reflet: "255,206,120", vignette: 0.14, grain: 0 } },
 };
 
 // Les transitions entre les plans : le motif du style, l'accroche toujours en coupe nette (on garde l'énergie)
@@ -265,4 +288,72 @@ export function transitionsDuStyle(style: StyleMontage, nbPlans: number): { type
     const type = d.motif[i % d.motif.length];
     return { type, images: type === "coupe" ? 0 : d.images[type] ?? 10 };
   });
+}
+
+// ---------- La lumière ----------
+// Deux étapes, comme un étalonneur :
+//   1. Corriger : chaque clip est mesuré (trop sombre ? trop jaune ?) et ramené à une image propre.
+//      Les plans filmés à des moments différents se ressemblent enfin.
+//   2. Donner le style : la courbe et les teintes de la niche (voir STYLES, champ « image »).
+// Exemple avec Léa : son plan de bougies filmé le soir est sombre et jaune. Il est éclairci et le jaune est
+// adouci, puis le style « emotion » ajoute des clairs dorés et un halo.
+
+export interface Correction {
+  noir: number;                       // niveau qui devient noir (0 à 0,08)
+  blanc: number;                      // niveau qui devient blanc (0,75 à 1)
+  gamma: number;                      // plus petit que 1 : éclaircit les tons moyens
+  gains: [number, number, number];    // balance des blancs (rouge, vert, bleu)
+}
+export const CORRECTION_NEUTRE: Correction = { noir: 0, blanc: 1, gamma: 1, gains: [1, 1, 1] };
+
+const entre = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
+
+// Mesure des pixels (rouge, vert, bleu, opacité à la suite) et propose une correction prudente
+export function mesurerLumiere(pixels: ArrayLike<number>): Correction {
+  const histo = new Array<number>(256).fill(0);
+  const somme = [0, 0, 0];
+  let n = 0, gris = 0;
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    const r = pixels[i], v = pixels[i + 1], b = pixels[i + 2];
+    histo[Math.min(255, Math.round(0.2126 * r + 0.7152 * v + 0.0722 * b))]++;
+    n++;
+    // Balance des blancs : seulement les pixels presque gris (un pull rouge ne doit pas fausser la mesure)
+    const max = Math.max(r, v, b), min = Math.min(r, v, b);
+    if (max > 50 && max < 245 && (max - min) / max < 0.28) { somme[0] += r; somme[1] += v; somme[2] += b; gris++; }
+  }
+  if (!n) return CORRECTION_NEUTRE;
+  const centile = (c: number) => {
+    let cumul = 0;
+    for (let i = 0; i < 256; i++) { cumul += histo[i]; if (cumul >= n * c) return i / 255; }
+    return 1;
+  };
+  const noir = entre(centile(0.01), 0, 0.08);
+  // On n'étire les clairs qu'à moitié : sinon une image déjà lumineuse ressort brûlée
+  const haut = centile(0.99);
+  const blanc = entre(haut + (1 - haut) * 0.5, 0.8, 1);
+  const milieu = entre((centile(0.5) - noir) / (blanc - noir), 0.02, 0.98);
+  // Les tons moyens vont vers 0,42, mais à moitié seulement : une scène de nuit reste une scène de nuit
+  const cible = milieu + (0.42 - milieu) * 0.5;
+  const gamma = entre(Math.log(cible) / Math.log(milieu), 0.68, 1.15);
+  let gains: Correction["gains"] = [1, 1, 1];
+  if (gris > n * 0.08) {
+    const moyenne = (somme[0] + somme[1] + somme[2]) / 3;
+    gains = somme.map((x) => entre(1 + (moyenne / x - 1) * 0.6, 0.92, 1.08)) as Correction["gains"];
+  }
+  const arrondi = (x: number) => Math.round(x * 1000) / 1000;
+  return { noir: arrondi(noir), blanc: arrondi(blanc), gamma: arrondi(gamma), gains: gains.map(arrondi) as Correction["gains"] };
+}
+
+// La courbe finale (correction, puis style) : 33 points par couleur, pour le filtre de l'image
+export function courbesImage(c: Correction, d: Pick<ImageDetail, "contraste" | "ombres" | "clairs"> | null): [number[], number[], number[]] {
+  return [0, 1, 2].map((canal) => Array.from({ length: 33 }, (_, i) => {
+    let x = entre(((i / 32) * c.gains[canal] - c.noir) / (c.blanc - c.noir), 0, 1);
+    x = Math.pow(x, c.gamma);
+    if (d) {
+      const s = x * x * (3 - 2 * x); // courbe en S : ombres plus denses, clairs plus lumineux
+      x += (s - x) * d.contraste;
+      x += d.ombres[canal] * (1 - x) ** 2 * Math.min(1, x * 8 + 0.4) + d.clairs[canal] * x * x * Math.min(1, (1 - x) * 8);
+    }
+    return Math.round(entre(x, 0, 1) * 1000) / 1000;
+  })) as [number[], number[], number[]];
 }

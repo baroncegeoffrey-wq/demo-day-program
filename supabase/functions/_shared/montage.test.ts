@@ -1,7 +1,7 @@
 // Tests des réglages du montage : node --experimental-strip-types supabase/functions/_shared/montage.test.ts
 import assert from "node:assert/strict";
 import { appliquerReglages, normaliserReglages, normaliserRetouche, REGLAGES_DEFAUT } from "./montage.ts";
-import { estimerTempo, calerSurTemps, styleDeNiche, transitionsDuStyle } from "./montage.ts";
+import { estimerTempo, calerSurTemps, styleDeNiche, transitionsDuStyle, mesurerLumiere, courbesImage, CORRECTION_NEUTRE, STYLES } from "./montage.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -65,6 +65,24 @@ test("style selon la niche", () => {
   const t = transitionsDuStyle("dynamique", 4);
   assert.deepEqual(t.map((x) => x.type), ["zoom", "coupe", "fouet"]);
   assert.equal(t[1].images, 0);
+});
+
+test("lumière : un clip sombre et jaune est éclairci et rééquilibré, un clip correct bouge peu", () => {
+  const image = (f: (x: number) => number[]) => Array.from({ length: 2000 }, (_, i) => [...f(i / 1999), 255]).flat();
+  const sombre = mesurerLumiere(image((x) => [x * 110, x * 100, x * 84]));
+  assert.ok(sombre.gamma < 1 && sombre.blanc <= 0.8);
+  assert.ok(sombre.gains[2] > 1 && sombre.gains[0] < 1);
+  const bon = mesurerLumiere(image((x) => [x * 255, x * 255, x * 255]));
+  assert.ok(Math.abs(bon.gamma - 1) < 0.15);
+  assert.deepEqual(bon.gains, [1, 1, 1]);
+  assert.deepEqual(mesurerLumiere([]), CORRECTION_NEUTRE);
+});
+
+test("courbes : toujours croissantes, sans changement si rien à corriger", () => {
+  assert.equal(courbesImage(CORRECTION_NEUTRE, null)[0][16], 0.5);
+  for (const s of Object.values(STYLES)) for (const c of courbesImage(CORRECTION_NEUTRE, s.image)) {
+    for (let i = 1; i < c.length; i++) assert.ok(c[i] >= c[i - 1] - 0.002);
+  }
 });
 
 console.log(`\n${ok} tests de montage OK`);

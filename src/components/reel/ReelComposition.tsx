@@ -11,7 +11,8 @@
 
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, Easing } from "remotion";
 import { Audio, Video } from "@remotion/media";
-import { REGLAGES_DEFAUT, STYLES, transitionsDuStyle, type Reglages, type StyleMontage, type TypeTransition } from "../../../supabase/functions/_shared/montage";
+import { REGLAGES_DEFAUT, STYLES, transitionsDuStyle, CORRECTION_NEUTRE, type Correction, type ImageDetail, type Reglages, type StyleMontage, type TypeTransition } from "../../../supabase/functions/_shared/montage";
+import { ImageEtalonnee, type ReglageImage } from "./ImageEtalonnee";
 import { loadFont } from "@remotion/fonts";
 import { TransitionSeries, linearTiming, type TransitionPresentation, type TransitionPresentationComponentProps } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
@@ -91,6 +92,7 @@ export interface PlanReel {
   role: "accroche" | "coeur" | "chute";
   debut_s?: number;              // où commence le passage dans le clip (rush long)
   vitesse?: number;              // 0.5 = ralenti
+  correction?: Correction;       // exposition et blancs du clip, mesurés avant le montage (src/lib/lumiere.ts)
   paysage?: boolean;             // clip filmé à l'horizontale : cadré au carré sur fond flouté
 }
 
@@ -123,7 +125,7 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
     const sortie = passages[i]?.images ?? 0;
     const plan = (
       <TransitionSeries.Sequence key={`p${i}`} durationInFrames={imagesDuPlan(p)}>
-        <Plan plan={p} numero={i + 1} serveur={serveur} reglages={reglages} sousMusique={!!musique} sortie={sortie} poussee={detail.poussee} punch={detail.punch} />
+        <Plan plan={p} numero={i + 1} serveur={serveur} reglages={reglages} sousMusique={!!musique} sortie={sortie} poussee={detail.poussee} punch={detail.punch} image={detail.image} />
       </TransitionSeries.Sequence>
     );
     const dernier = i === plans.length - 1;
@@ -152,13 +154,18 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
       </TransitionSeries>
       {/* Style émotion : un voile chaud et doux, comme une lumière de fin de journée */}
       {detail.lumiere && <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(255,200,150,.10), rgba(60,20,10,.28) 100%)", mixBlendMode: "soft-light", pointerEvents: "none" }} />}
+      {reglages.lumiere !== "aucune" && <Lumiere image={detail.image} force={reglages.lumiere === "forte" ? 1.7 : 1} />}
       {musique ? <Musique src={musique} debut={musique_debut_s ?? 0} /> : null}
     </AbsoluteFill>
   );
 }
 
-function Media({ plan, style, muet, serveur, volume = 1 }: { plan: PlanReel; style: React.CSSProperties; muet?: boolean; serveur?: boolean; volume?: number }) {
+function Media({ plan, style, muet, serveur, volume = 1, etalonnage, hauteur = HAUTEUR }: { plan: PlanReel; style: React.CSSProperties; muet?: boolean; serveur?: boolean; volume?: number; etalonnage?: ReglageImage; hauteur?: number }) {
   if (!plan.src) return null;
+  if (etalonnage) {
+    return <ImageEtalonnee reglage={etalonnage} largeur={LARGEUR} hauteur={hauteur} filtre={style.filter} type={plan.type} src={source(plan.src)}
+      debut={plan.debut_s ? Math.round(plan.debut_s * FPS) : undefined} vitesse={plan.vitesse ?? 1} volume={muet ? 0 : volume} />;
+  }
   if (plan.type === "photo") return <Img src={source(plan.src)} style={{ ...style, objectFit: "cover" }} />;
   if (serveur) {
     return (
@@ -179,8 +186,9 @@ function Media({ plan, style, muet, serveur, volume = 1 }: { plan: PlanReel; sty
   );
 }
 
-function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: zoomLent, punch: avecPunch }: {
+function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: zoomLent, punch: avecPunch, image }: {
   plan: PlanReel; numero: number; serveur?: boolean; reglages: Reglages; sousMusique?: boolean;
+  image: ImageDetail;
   sortie: number; poussee: number; punch: boolean; // images de la transition de sortie, zoom lent et punch du style
 }) {
   const f = useCurrentFrame();
@@ -189,7 +197,17 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
   const punch = avecPunch || plan.role === "accroche" ? interpolate(f, [0, 7], [1.1, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 1;
   const pousse = interpolate(f, [0, durationInFrames], [1, zoomLent], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const zoom = punch * pousse;
-  const filtre = FILTRE[reglages.etalonnage];
+  // Les couleurs : « punchy » (le réglage par défaut) prend celles du style, les autres gardent leur filtre.
+  // Sur le serveur, un vrai étalonnage (ImageEtalonnee) ; dans le téléphone (aperçu, secours), un filtre simple équivalent.
+  const correction = plan.correction ?? CORRECTION_NEUTRE;
+  const duStyle = reglages.etalonnage === "punchy";
+  const simple = duStyle
+    ? `brightness(${(1 + (1 - correction.gamma) * 0.7).toFixed(3)}) contrast(${(1 + image.contraste * 0.18).toFixed(3)}) saturate(${image.saturation})`
+    : FILTRE[reglages.etalonnage];
+  const filtre = serveur && duStyle ? "none" : simple;
+  const force = reglages.lumiere === "aucune" ? 0 : reglages.lumiere === "forte" ? 1.7 : 1;
+  const etalonnage: ReglageImage | undefined = serveur
+    ? { correction, image: duStyle ? image : null, halo: Math.min(0.8, image.halo * force), grain: image.grain * force } : undefined;
   const plein: React.CSSProperties = { width: "100%", height: "100%", ...(filtre !== "none" ? { filter: filtre } : {}) };
   // Avec une musique, le son des clips passe en fond (sinon le bruit du tournage couvre la musique)
   const volume = (reglages.son_video / 100) * (sousMusique ? 0.25 : 1);
@@ -212,14 +230,14 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
           <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
             <div style={{ width: 1080, height: 1080, overflow: "hidden", borderRadius: 8, boxShadow: "0 30px 80px rgba(0,0,0,.5)" }}>
               <div style={{ width: "100%", height: "100%", transform: `scale(${zoom})` }}>
-                <Media plan={plan} style={plein} serveur={serveur} volume={volume} />
+                <Media plan={plan} style={plein} serveur={serveur} volume={volume} etalonnage={etalonnage} hauteur={1080} />
               </div>
             </div>
           </AbsoluteFill>
         </>
       ) : (
         <AbsoluteFill style={{ transform: `scale(${zoom})` }}>
-          <Media plan={plan} style={plein} serveur={serveur} volume={volume} />
+          <Media plan={plan} style={plein} serveur={serveur} volume={volume} etalonnage={etalonnage} />
         </AbsoluteFill>
       )}
       {/* Dégradés haut et bas pour que le texte reste lisible sur n'importe quelle image */}
@@ -230,6 +248,21 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
           <TexteEcran texte={plan.texte_ecran} role={plan.role} reglages={reglages} />
         </AbsoluteFill>
       ) : null}
+    </AbsoluteFill>
+  );
+}
+
+// La lumière posée sur tout le Reel : un reflet qui traverse lentement, des bords assombris.
+// Elle est très légère et la même partout : c'est elle qui lie les plans entre eux.
+function Lumiere({ image, force }: { image: ImageDetail; force: number }) {
+  const f = useCurrentFrame();
+  const t = f / FPS;
+  const reflet = Math.min(0.85, image.reflet * force) * (0.65 + 0.35 * Math.sin(t * 1.1));
+  const x = 88 + 14 * Math.sin(t * 0.55), y = 12 + 12 * Math.cos(t * 0.4);
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <AbsoluteFill style={{ opacity: reflet * 0.6, background: `radial-gradient(ellipse 85% 48% at ${x}% ${y}%, rgba(${image.teinte_reflet},.85), rgba(${image.teinte_reflet},.28) 42%, rgba(${image.teinte_reflet},0) 100%)` }} />
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 78% 72% at 50% 48%, rgba(0,0,0,0) 55%, rgba(0,0,0,${Math.min(0.6, image.vignette * force)}) 125%)` }} />
     </AbsoluteFill>
   );
 }
