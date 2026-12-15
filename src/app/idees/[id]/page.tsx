@@ -2,7 +2,7 @@
 // E4 À filmer / À photographier (étape 1 sur 2) : l'aide de création d'une idée gardée, et l'ajout des clips.
 // Si l'aide n'existe pas encore, on la demande à Gemini. Les clips vont dans le post (brouillon) de l'idée.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Protege, Chargement } from "@/components/Protege";
 import { Barre, Ecran } from "@/components/ui/Ecran";
@@ -11,6 +11,7 @@ import { supabase, type Idee } from "@/lib/supabase";
 import { genererAide, lireAide, lireSource, type Aide } from "@/lib/aides";
 import { creerPost, envoyerMedia, lireMedias, lirePost, type Media, type Post } from "@/lib/posts";
 import { StoryboardViewer } from "@/components/aides/StoryboardViewer";
+import { ApercuStories } from "@/components/aides/ApercuStories";
 import { CompositionViewer } from "@/components/aides/CompositionViewer";
 
 export default function PageAide() {
@@ -22,13 +23,16 @@ function AideIdee() {
   const router = useRouter();
   const [idee, setIdee] = useState<Idee | null>(null);
   const [aide, setAide] = useState<Aide | null>(null);
-  const [post, setPost] = useState<Post | null>(null);
   const [medias, setMedias] = useState<Record<number, Media>>({});
   const [envoi, setEnvoi] = useState<number | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "generation" | "erreur">("chargement");
   const [erreur, setErreur] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null); // la vidéo d'origine, pour montrer chaque plan en boucle
   const [apercu, setApercu] = useState<string | null>(null); // sa couverture (Reel) ou la photo d'origine
+  // Reel : d'abord l'aperçu (ce qu'elle va faire), puis le storyboard. Un plan déjà ajouté : directement le storyboard.
+  const [vueReel, setVueReel] = useState<"apercu" | "storyboard">("apercu");
+  // Le post brouillon, dans une ref : plusieurs vidéos ajoutées d'un coup ne doivent créer qu'un seul post
+  const postRef = useRef<Post | null>(null);
 
   const charger = useCallback(async () => {
     const sb = supabase();
@@ -39,8 +43,12 @@ function AideIdee() {
     setAide(lireAide(i));
     lireSource(sb, i.id).then((s) => { setSource(i.format === "reel" ? s.video : null); setApercu(s.image); });
     const p = await lirePost(sb, i.id);
-    setPost(p);
-    if (p) setMedias(Object.fromEntries((await lireMedias(sb, p.id)).map((m) => [m.ordre, m])));
+    postRef.current = p;
+    if (p) {
+      const liste = await lireMedias(sb, p.id);
+      setMedias(Object.fromEntries(liste.map((m) => [m.ordre, m])));
+      if (liste.length) setVueReel("storyboard");
+    }
     setEtat("pret");
   }, [id]);
 
@@ -62,8 +70,8 @@ function AideIdee() {
     setEnvoi(numero); setErreur(null);
     try {
       const sb = supabase();
-      const p = post ?? (await creerPost(sb, idee));
-      setPost(p);
+      const p = postRef.current ?? (await creerPost(sb, idee));
+      postRef.current = p;
       const m = await envoyerMedia(sb, p, numero, fichier);
       setMedias((avant) => ({ ...avant, [numero]: m }));
     } catch (e) {
@@ -76,7 +84,7 @@ function AideIdee() {
   async function versLePost() {
     if (!idee) return;
     try {
-      const p = post ?? (await creerPost(supabase(), idee));
+      const p = postRef.current ?? (await creerPost(supabase(), idee));
       router.push(`/posts/${p.id}`);
     } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
   }
@@ -94,7 +102,8 @@ function AideIdee() {
   );
 
   return (
-    <Ecran entete={false}>
+    // Le storyboard d'origine a ses boutons au-dessus de la barre du bas : on la garde pour lui
+    <Ecran entete={false} barre={video && vueReel === "storyboard"}>
       <Barre retour="/creer" titre={video ? "Ton storyboard" : "Ta composition"} droite={regenerer} />
 
       {etat === "chargement" && <Chargement />}
@@ -114,13 +123,17 @@ function AideIdee() {
         <div className="flex flex-1 flex-col gap-4">
           <h1 className="text-[26px] leading-tight">{idee.titre}</h1>
           <p className="m-0 text-muted">Ton plan de tournage n&apos;est pas encore prêt.</p>
-          <div className="sticky bottom-24 mt-auto">
+          <div className="sticky bottom-6 mt-auto">
             <button onClick={() => generer()} className="btn">Préparer mon plan de tournage</button>
           </div>
         </div>
       )}
 
-      {idee && aide?.type === "video" && etat === "pret" && (
+      {idee && aide?.type === "video" && etat === "pret" && vueReel === "apercu" && (
+        <ApercuStories storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} quand={quand}
+          onFilmer={() => { setVueReel("storyboard"); window.scrollTo(0, 0); }} />
+      )}
+      {idee && aide?.type === "video" && etat === "pret" && vueReel === "storyboard" && (
         <StoryboardViewer storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} medias={medias} envoi={envoi}
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
