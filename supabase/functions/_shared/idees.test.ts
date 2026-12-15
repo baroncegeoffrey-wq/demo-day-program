@@ -1,6 +1,6 @@
 // Tests de la recherche d'idées : node --experimental-strip-types supabase/functions/_shared/idees.test.ts
 import assert from "node:assert/strict";
-import { appliquerTri, choisirIdees, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
+import { estNonReproductible, appliquerTri, choisirIdees, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -42,7 +42,7 @@ test("chiffres lisibles", () => {
 
 test("garde les posts au-dessus de la moyenne, les meilleurs d'abord", () => {
   const comptes: CompteBD[] = [{ username: "gymshark", media: [reel("A", 1000), reel("B", 1000), reel("C", 5000), reel("D", 2000), reel("E", 100)] }];
-  const r = choisirIdees(comptes, { nb: 10, maxParCompte: 10, maintenant });
+  const r = choisirIdees(comptes, { nb: 10, maxParCompte: 10, maintenant, reelsSeulement: false });
   assert.deepEqual(r.map((i) => i.url_post.split("/")[4]), ["C", "D", "A", "B"]);
   assert.equal(r[0].compte_source, "@gymshark");
   assert.equal(r[0].nb_vues, 5000);
@@ -54,7 +54,7 @@ test("limite par compte, mélange des comptes, nombre total", () => {
     { username: "a", media: [reel("A1", 100), reel("A2", 900), reel("A3", 800), reel("A4", 700), reel("A5", 600)] },
     { username: "b", media: [reel("B1", 100), reel("B2", 300), reel("B3", 300)] },
   ];
-  const r = choisirIdees(comptes, { nb: 4, maxParCompte: 2, maintenant });
+  const r = choisirIdees(comptes, { nb: 4, maxParCompte: 2, maintenant, reelsSeulement: false });
   assert.equal(r.length, 4);
   assert.equal(r.filter((i) => i.compte_source === "@a").length, 2);
   assert.equal(r.filter((i) => i.compte_source === "@b").length, 2);
@@ -62,14 +62,14 @@ test("limite par compte, mélange des comptes, nombre total", () => {
 
 test("ignore les posts trop vieux et ceux sans lien", () => {
   const comptes: CompteBD[] = [{ username: "a", media: [reel("V", 9000, "x", 400), reel("N", 1000), reel("M", 1000), { ...reel("X", 5000), permalink: undefined }] }];
-  const r = choisirIdees(comptes, { nb: 10, maintenant });
+  const r = choisirIdees(comptes, { nb: 10, maintenant, reelsSeulement: false });
   assert.ok(!r.some((i) => i.url_post.includes("/V/")));
   assert.equal(r.length, 2);
 });
 
 test("photos : mesure en interactions", () => {
   const photo = (code: string, j: number) => ({ permalink: `https://www.instagram.com/p/${code}/`, media_type: "IMAGE", like_count: j, comments_count: 0, caption: "Matching set" });
-  const r = choisirIdees([{ username: "skims", media: [photo("P1", 100), photo("P2", 300), photo("P3", 200)] }], { nb: 5, maintenant });
+  const r = choisirIdees([{ username: "skims", media: [photo("P1", 100), photo("P2", 300), photo("P3", 200)] }], { nb: 5, maintenant, reelsSeulement: false });
   assert.equal(r[0].format, "photo");
   assert.equal(r[0].nb_vues, null);
   assert.ok(r[0].pourquoi_proposee.includes("interactions"));
@@ -95,6 +95,15 @@ test("tri Gemini : on écarte le non reproductible, on réécrit titre et raison
   assert.equal(r[1].titre, "Leg day"); // pas de verdict : gardé tel quel
   assert.ok(!("legende" in r[0]));
   assert.ok(construirePromptTri(candidats, { nom_marque: "Magwear", activite: null, cible: null, ton: null, niche: "Sport en couple" }).includes("Magwear"));
+});
+
+test("par défaut : que des Reels, et pas de concours ni de promo", () => {
+  const maintenant = new Date("2026-12-14T12:00:00Z");
+  const m = (id: string, v: number, legende: string, reel = true) => ({ id, permalink: `https://instagram.com/reel/${id}`, caption: legende, media_type: reel ? "VIDEO" : "IMAGE", media_product_type: reel ? "REELS" : "FEED", view_count: v, like_count: v / 10, comments_count: 1, timestamp: "2026-12-10T10:00:00Z" });
+  const r = choisirIdees([{ username: "a", media: [m("R1", 100, "Tuto rapide"), m("R2", 900, "CONCOURS : gagne ta tenue !"), m("R3", 500, "POV : lundi matin"), m("P1", 900, "photo", false), m("R4", 50, "x"), m("R5", 40, "-30% code promo")] }], { nb: 5, maintenant });
+  assert.deepEqual(r.map((x) => x.url_post.split("/").pop()), ["R3", "R1"]);
+  assert.ok(estNonReproductible("Jeu-concours : à gagner"));
+  assert.ok(!estNonReproductible("3 erreurs à éviter au squat"));
 });
 
 test("tri Gemini : réponse vide, on garde tout jusqu'au nombre voulu", () => {

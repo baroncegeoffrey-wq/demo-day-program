@@ -127,7 +127,10 @@ Deno.serve(async (req) => {
     // 3. Choisir (deux fois plus de candidats que nécessaire : Gemini va en écarter)
     const nb = nbIdees(creatrice?.posts_par_semaine);
     const legendes = new Map(comptes.flatMap((c) => c.media.map((m) => [m.permalink ?? "", m.caption ?? ""] as const)));
-    const candidats: CandidatTri[] = choisirIdees(comptes, { nb: nb * 2 }).map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
+    // Que des Reels ; s'il n'y en a aucun dans la niche, on prend tous les formats
+    let choix = choisirIdees(comptes, { nb: nb * 2 });
+    if (!choix.length) choix = choisirIdees(comptes, { nb: nb * 2, reelsSeulement: false });
+    const candidats: CandidatTri[] = choix.map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
 
     // 4. Le tri par Gemini (facultatif : en cas d'échec, on garde le classement par les chiffres)
     let idees: IdeeCandidate[] = candidats.slice(0, nb).map(({ legende: _l, ...c }) => c);
@@ -169,7 +172,13 @@ Deno.serve(async (req) => {
       misesAJour += count ?? 0;
     }
 
-    return repondre(200, { tri, comptes_lus: lus, erreurs, idees_creees: crees?.length ?? 0, idees_mises_a_jour: misesAJour, idees: crees });
+    // Les anciennes idées pas encore swipées qui ne sont plus dans la sélection sont écartées : la liste reste fraîche
+    const gardees = new Set(lignes.map((l) => l.url_post));
+    const { data: anciennes } = await admin.from("idee").select("id, url_post").eq("creatrice_id", creatriceId).eq("statut", "proposee");
+    const aEcarter = (anciennes ?? []).filter((a) => !gardees.has(a.url_post)).map((a) => a.id);
+    if (aEcarter.length && lignes.length) await admin.from("idee").update({ statut: "ecartee" }).in("id", aEcarter);
+
+    return repondre(200, { tri, comptes_lus: lus, erreurs, idees_ecartees: aEcarter.length, idees_creees: crees?.length ?? 0, idees_mises_a_jour: misesAJour, idees: crees });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error("chercher-idees :", message);

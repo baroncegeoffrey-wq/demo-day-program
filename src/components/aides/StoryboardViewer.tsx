@@ -1,67 +1,81 @@
 "use client";
-// E4 « À filmer » : refaire la vidéo tendance, plan par plan (comme un modèle CapCut).
+// E4 « À filmer » : refaire un Reel tendance, comme un guide pas à pas.
 //
-// Un plan à la fois, sans jargon :
-//   Plan 2 sur 4 · Le cœur · 3 s                 ← où on en est (pastilles cliquables)
-//   [ l'original qui tourne en boucle ]           ← on VOIT ce qu'il faut refaire
-//   À toi : « Lève le sac et souris à la caméra » ← une seule phrase
-//   Téléphone posé · Cadré à la taille · De face  ← 3 repères simples
-//   Le texte « 100 m de fentes » sera ajouté au montage
-//   [ Filmer ce plan ]  [ Galerie ]               ← sous le pouce
+//   Étape 0 · « Regarde l'original »   le Reel d'origine en entier, découpé en plans (on voit où chaque plan commence)
+//   Étape 1 à n · « Plan 1 sur 3 »     l'extrait du plan en boucle + « Comment le filmer » en 4 gestes numérotés
+//                                      + Filmer / Galerie ; une fois ajouté, comparaison « L'original / Ton plan »
+//   Dernière étape · « C'est dans la boîte »   récap des plans filmés + « Monter mon Reel »
 //
-// Quand tous les plans sont là : « Voir mon Reel » ouvre l'étape 2, où le Reel se monte tout seul.
+// Plus de schémas dessinés : on montre toujours de vraies images (l'original, ou sa miniature).
 
 import { useEffect, useRef, useState } from "react";
-import { Cadre } from "./Cadre";
-import { ReelSource } from "./ReelSource";
 import { Icone } from "@/components/ui/Icone";
-import { Feuille } from "@/components/ui/Feuille";
 import type { Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
 import type { Media } from "@/lib/posts";
 
-const CADRAGE_COURT: Record<string, string> = {
-  tres_large: "Tout le décor", large: "En entier", moyen: "Cadré à la taille",
-  serre: "Cadré aux épaules", gros_plan: "Très près", detail: "Un détail",
+const CADRAGE: Record<string, string> = {
+  tres_large: "de loin : tout le décor doit être dans l'image", large: "en entier, de la tête aux pieds", moyen: "à la taille (de la tête à la ceinture)",
+  serre: "aux épaules : le visage remplit l'image", gros_plan: "très près : un visage ou un produit en grand", detail: "un détail en très gros plan (matière, geste, étiquette)",
 };
-const ANGLE_COURT: Record<string, string> = {
-  face: "De face", cote_gauche: "De côté", cote_droit: "De côté", dessus: "Vu du dessus",
-  contre_plongee: "Vu d'en bas", plongee: "Vu d'un peu haut", dos: "De dos",
+const ANGLE: Record<string, string> = {
+  face: "en face, à hauteur des yeux", cote_gauche: "de côté (côté gauche)", cote_droit: "de côté (côté droit)", dessus: "au-dessus, objectif vers le bas",
+  contre_plongee: "en bas, objectif vers le haut (ça donne de l'allure)", plongee: "un peu plus haut que toi, incliné vers le bas", dos: "derrière, on te voit de dos",
 };
-const MOUVEMENT_COURT: Record<string, string> = {
-  fixe: "Téléphone posé", main: "Téléphone à la main", travelling: "Tu avances en filmant",
-  panoramique: "Tu tournes le téléphone", zoom: "Tu te rapproches",
+const POSE: Record<string, string> = {
+  fixe: "Pose ton téléphone (trépied, pile de livres) : il ne bouge pas", main: "Tiens ton téléphone à la main, ou demande à quelqu'un",
+  travelling: "Avance doucement en filmant, téléphone à hauteur de poitrine", panoramique: "Tourne doucement le téléphone de gauche à droite", zoom: "Rapproche-toi lentement du sujet en filmant",
 };
-const ROLE: Record<string, string> = { accroche: "L'accroche", coeur: "Le cœur", chute: "La chute" };
+const ROLE: Record<string, { nom: string; aide: string }> = {
+  accroche: { nom: "L'accroche", aide: "Les 3 premières secondes : c'est là qu'on arrête le pouce." },
+  coeur: { nom: "Le cœur", aide: "On montre, on raconte." },
+  chute: { nom: "La chute", aide: "La fin qui fait réagir, commenter ou partager." },
+};
 
-function roleDe(p: Plan, i: number, n: number): keyof typeof ROLE {
-  if (i === 0) return "accroche";
-  if (i === n - 1) return "chute";
-  return p.role === "accroche" || p.role === "chute" ? "coeur" : (p.role ?? "coeur");
-}
 const secondes = (mss: string | null) => {
   const m = mss?.match(/^(\d+):(\d{1,2})(?:\.(\d))?$/);
   return m ? Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 10 : 0) : null;
 };
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const roleDe = (i: number, n: number) => (i === 0 ? "accroche" : i === n - 1 ? "chute" : "coeur");
 
-// Un extrait de la vidéo d'origine, en boucle, sans son
-function ExtraitOriginal({ src, debut, fin }: { src: string; debut: number; fin: number }) {
+// Où commence et finit chaque plan dans l'original
+function bornes(plans: Plan[]) {
+  let cumul = 0;
+  return plans.map((p) => {
+    const debut = secondes(p.debut_source) ?? cumul;
+    cumul = debut + p.duree_s;
+    return { debut, fin: debut + Math.max(1, p.duree_s) };
+  });
+}
+
+// La vidéo d'origine : en entier (avec le plan en cours qui s'allume), ou un seul plan en boucle
+function Original({ src, image, debut, fin, entier, surTemps }: {
+  src: string | null; image: string | null; debut?: number; fin?: number; entier?: boolean; surTemps?: (t: number) => void;
+}) {
   const v = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = v.current;
-    if (!el) return;
+    if (!el || entier || debut === undefined || fin === undefined) return;
     const caler = () => { if (el.currentTime < debut - 0.25 || el.currentTime >= fin) el.currentTime = debut; };
     el.addEventListener("loadedmetadata", caler);
     el.addEventListener("timeupdate", caler);
     if (el.readyState >= 1) el.currentTime = debut;
     return () => { el.removeEventListener("loadedmetadata", caler); el.removeEventListener("timeupdate", caler); };
-  }, [src, debut, fin]);
-  return <video ref={v} src={src} className="absolute inset-0 h-full w-full object-cover" muted playsInline autoPlay preload="auto" />;
+  }, [src, debut, fin, entier]);
+  if (src) {
+    return <video ref={v} src={src} className="absolute inset-0 h-full w-full object-cover" muted={!entier} controls={entier} loop playsInline autoPlay preload="auto"
+      onTimeUpdate={(e) => surTemps?.(e.currentTarget.currentTime)} />;
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  if (image) return <img src={image} alt="Le Reel d'origine" className="absolute inset-0 h-full w-full object-cover" />;
+  return <span className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-cream/70">Aperçu indisponible pour ce compte</span>;
 }
 
 export interface StoryboardViewerProps {
   storyboard: Storyboard;
   urlPost: string;
-  source: string | null;                               // vidéo d'origine (lien temporaire), si on l'a
+  source: string | null;   // vidéo d'origine (lien temporaire)
+  apercu?: string | null;  // miniature de l'original
   medias: Record<number, Media>;
   envoi: number | null;
   onAjouter: (numeroPlan: number, fichier: File) => void;
@@ -69,141 +83,185 @@ export interface StoryboardViewerProps {
   quand?: string;
 }
 
-export function StoryboardViewer({ storyboard, urlPost, source, medias, envoi, onAjouter, onPost, quand }: StoryboardViewerProps) {
+export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand }: StoryboardViewerProps) {
   const plans = storyboard.plans;
-  const premierVide = Math.max(0, plans.findIndex((q) => !medias[q.numero]));
-  const [i, setI] = useState(premierVide);
+  const n = plans.length;
+  const temps = bornes(plans);
+  const dejaCommence = plans.some((q) => medias[q.numero]);
+  // -1 = regarder l'original ; 0..n-1 = les plans ; n = c'est fini
+  const [etape, setEtape] = useState(() => (dejaCommence ? Math.max(0, plans.findIndex((q) => !medias[q.numero])) : -1));
   const [vue, setVue] = useState<"original" | "toi">("original");
-  const [recette, setRecette] = useState(false);
-  const [original, setOriginal] = useState(false);
+  const [t, setT] = useState(0);
   const camera = useRef<HTMLInputElement>(null);
   const galerie = useRef<HTMLInputElement>(null);
-  const p = plans[i];
-  const role = roleDe(p, i, plans.length);
   const ajoutes = plans.filter((q) => medias[q.numero]).length;
-  const tout = ajoutes === plans.length;
-  const m = medias[p.numero];
+  const etapeAffichee = dejaCommence && ajoutes === n && etape === -1 ? n : etape;
 
-  // Où commence le plan dans l'original : le minutage de Gemini, sinon la somme des plans d'avant
-  const cumul = plans.slice(0, i).reduce((t, q) => t + q.duree_s, 0);
-  const debut = secondes(p.debut_source) ?? cumul;
-  const fin = debut + Math.max(1, p.duree_s);
-
-  // Après un ajout : on montre « ton plan », puis on passe tout seul au plan suivant à filmer
+  // Après un ajout : on montre ton plan 1,5 s, puis plan suivant (ou la fin)
   const avant = useRef(ajoutes);
   useEffect(() => {
     if (ajoutes > avant.current) {
       const suivant = plans.findIndex((q) => !medias[q.numero]);
-      const t = setTimeout(() => { if (suivant >= 0) { setI(suivant); setVue("original"); } }, 1400);
+      const t1 = setTimeout(() => setVue("toi"), 0);
+      const t2 = setTimeout(() => { setEtape(suivant >= 0 ? suivant : n); setVue("original"); }, 1500);
       avant.current = ajoutes;
-      return () => clearTimeout(t);
+      return () => { clearTimeout(t1); clearTimeout(t2); };
     }
     avant.current = ajoutes;
-  }, [ajoutes, medias, plans]);
+  }, [ajoutes, medias, plans, n]);
 
-  function aller(j: number) { setI(j); setVue(medias[plans[j].numero] ? "toi" : "original"); }
+  function aller(e: number) { setEtape(e); setVue(e >= 0 && e < n && medias[plans[e].numero] ? "toi" : "original"); }
 
-  const montrerToi = vue === "toi" && m?.url;
-  const reperes = [MOUVEMENT_COURT[p.mouvement], CADRAGE_COURT[p.cadrage], ANGLE_COURT[p.angle]].filter(Boolean);
+  const total = n + 2; // regarder + n plans + fin
+  const position = etapeAffichee + 2;
 
   return (
     <>
-      <div className="-mt-1 flex flex-col gap-1">
-        <p className="eyebrow">{quand ? `Pour ${quand} · ` : ""}Refais la tendance, plan par plan</p>
-        <h1 className="text-[24px] leading-tight">{storyboard.titre}</h1>
-        <button onClick={() => setRecette(!recette)} className="self-start text-left text-[13px] font-bold text-muted" aria-expanded={recette}>
-          {storyboard.concept || storyboard.pourquoi_ca_marche} <span className="text-lagoon">{recette ? "Moins" : "Pourquoi ça marche"}</span>
-        </button>
-        {recette && (
-          <div className="card apparait flex flex-col gap-1.5 !p-3 text-sm text-muted">
-            {storyboard.pourquoi_ca_marche && <p className="m-0"><b className="text-plum">Pourquoi ça marche :</b> {storyboard.pourquoi_ca_marche}</p>}
-            {storyboard.adaptation && <p className="m-0"><b className="text-plum">Pour ta marque :</b> {storyboard.adaptation}</p>}
-            <button onClick={() => setOriginal(true)} className="lien self-start text-sm">Voir le Reel d&apos;origine en entier</button>
-          </div>
-        )}
+      {/* En-tête : où on en est, du début à la fin */}
+      <div className="-mt-1 flex flex-col gap-1.5">
+        <p className="eyebrow">{quand ? `Pour ${quand} · ` : ""}Étape {position} sur {total}</p>
+        <h1 className="text-[23px] leading-tight">{storyboard.titre}</h1>
+        <div className="flex gap-1" aria-hidden>
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < position - 1 ? "bg-lagoon" : i === position - 1 ? "bg-plum" : "bg-line"}`} />
+          ))}
+        </div>
       </div>
 
-      {/* Les plans : une pastille par plan, verte quand il est filmé */}
-      <div className="flex items-center gap-1.5" role="tablist" aria-label="Plans">
-        {plans.map((q, j) => (
-          <button key={q.numero} role="tab" aria-selected={j === i} onClick={() => aller(j)} style={{ flex: Math.max(q.duree_s, 1.5) }}
-            className={`grid h-9 place-items-center rounded-full text-[13px] font-extrabold transition ${
-              medias[q.numero] ? "bg-lagoon text-white" : j === i ? "bg-plum text-cream" : "bg-line text-muted"
-            } ${j === i ? "ring-2 ring-plum ring-offset-2 ring-offset-cream" : ""}`}>
-            {medias[q.numero] ? "✓" : j + 1}
-          </button>
-        ))}
-      </div>
-
-      <section key={i} className="apparait flex flex-col gap-3">
-        <p className="m-0 flex items-center justify-between text-[13px] font-extrabold">
-          <span><span className="text-plum">Plan {i + 1} sur {plans.length}</span> <span className="text-muted">· {ROLE[role]} · {p.duree_s} s</span></span>
-          {m && (
-            <span className="flex rounded-full bg-line p-0.5 text-[12px]">
-              <button onClick={() => setVue("original")} className={`rounded-full px-2.5 py-1 ${vue === "original" ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>L&apos;original</button>
-              <button onClick={() => setVue("toi")} className={`rounded-full px-2.5 py-1 ${vue === "toi" ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>Ton plan</button>
-            </span>
-          )}
-        </p>
-
-        {/* La consigne, en une phrase, avant l'image */}
-        <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">À toi :</span> {p.action}</p>
-
-        {/* Ce qu'il faut refaire : l'extrait de l'original en boucle (ou ton plan) */}
-        <div className="relative mx-auto aspect-[9/16] w-[56%] max-w-[230px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_36px_-18px_rgba(43,27,61,.6)]">
-          {montrerToi ? (
-            m!.type === "video"
-              ? <video src={m!.url} className="absolute inset-0 h-full w-full object-cover" muted loop playsInline autoPlay />
-              // eslint-disable-next-line @next/next/no-img-element
-              : <img src={m!.url} alt="Ton plan" className="absolute inset-0 h-full w-full object-cover" />
-          ) : source ? (
-            <ExtraitOriginal src={source} debut={debut} fin={fin} />
-          ) : (
-            <span className="absolute inset-x-6 bottom-12 top-[30%] text-cream/60"><Cadre cadrage={p.cadrage} figures={p.figures} mouvement={p.mouvement} sombre /></span>
-          )}
-          <span className={`absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${montrerToi ? "bg-lagoon text-white" : "bg-plum/80 text-cream"}`}>
-            {montrerToi ? "✓ Ton plan" : source ? "À refaire" : "Le cadre"}
-          </span>
-          {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-sm font-extrabold text-cream">Envoi en cours…</span>}
-        </div>
-
-        {/* Les repères et le texte du montage */}
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {reperes.map((r) => <span key={r} className="chip !min-h-8 !text-[13px]">{r}</span>)}
+      {etapeAffichee === -1 && (
+        <section className="apparait flex flex-col gap-3">
+          <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">D&apos;abord :</span> regarde l&apos;original en entier, avec le son.</p>
+          <div className="relative mx-auto aspect-[9/16] w-[64%] max-w-[250px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_36px_-18px_rgba(43,27,61,.6)]">
+            <Original src={source} image={apercu} entier surTemps={setT} />
           </div>
-          {p.texte_ecran && (
-            <p className="m-0 text-[13px] text-muted">Le texte <b className="text-plum">« {p.texte_ecran} »</b> sera ajouté tout seul au montage.</p>
-          )}
-          {p.astuce && <p className="m-0 text-[13px] text-muted"><b className="text-plum">Astuce :</b> {p.astuce}</p>}
-        </div>
-      </section>
+          {/* Le découpage : chaque plan s'allume quand il passe */}
+          <div className="flex flex-col gap-1.5">
+            <p className="m-0 text-[13px] font-extrabold text-muted">Tu vas le refaire en {n} plans :</p>
+            {plans.map((p, i) => {
+              const actif = !!source && t >= temps[i].debut && t < temps[i].fin;
+              return (
+                <div key={p.numero} className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2 transition ${actif ? "border-plum bg-plum text-cream" : "border-line bg-paper"}`}>
+                  <span className={`grid h-7 w-7 flex-none place-items-center rounded-full text-[13px] font-extrabold ${actif ? "bg-cream text-plum" : "bg-line text-plum"}`}>{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold">{p.titre_court || p.action}</span>
+                  <span className={`text-[12px] ${actif ? "text-cream/80" : "text-muted"}`}>{mmss(temps[i].debut)} · {p.duree_s} s</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pourquoi ça marche :</b> {storyboard.pourquoi_ca_marche}</p>
+          {storyboard.adaptation && <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pour ta marque :</b> {storyboard.adaptation}</p>}
+          <a href={urlPost} target="_blank" rel="noreferrer" className="lien self-start text-sm">Ouvrir sur Instagram ↗</a>
+        </section>
+      )}
 
-      {/* Sous le pouce */}
+      {etapeAffichee >= 0 && etapeAffichee < n && (() => {
+        const i = etapeAffichee, p = plans[i], m = medias[p.numero], role = ROLE[roleDe(i, n)];
+        const montrerToi = vue === "toi" && m?.url;
+        return (
+          <section key={i} className="apparait flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <p className="m-0 text-[13px] font-extrabold"><span className="text-plum">Plan {i + 1} sur {n}</span> <span className="text-muted">· {role.nom} · {p.duree_s} s</span></p>
+              {m && (
+                <span className="flex rounded-full bg-line p-0.5 text-[12px] font-bold">
+                  <button onClick={() => setVue("original")} className={`rounded-full px-2.5 py-1 ${vue === "original" ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>L&apos;original</button>
+                  <button onClick={() => setVue("toi")} className={`rounded-full px-2.5 py-1 ${vue === "toi" ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>Ton plan</button>
+                </span>
+              )}
+            </div>
+            <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">À toi :</span> {p.action}</p>
+
+            <div className="grid grid-cols-[42%_1fr] gap-3">
+              <div className="relative aspect-[9/16] overflow-hidden rounded-[18px] bg-plum">
+                {montrerToi
+                  ? (m!.type === "video"
+                    ? <video src={m!.url} className="absolute inset-0 h-full w-full object-cover" muted loop playsInline autoPlay />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={m!.url} alt="Ton plan" className="absolute inset-0 h-full w-full object-cover" />)
+                  : <Original src={source} image={apercu} debut={temps[i].debut} fin={temps[i].fin} />}
+                <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${montrerToi ? "bg-lagoon text-white" : "bg-plum/80 text-cream"}`}>
+                  {montrerToi ? "✓ Ton plan" : `Original ${mmss(temps[i].debut)}→${mmss(temps[i].fin)}`}
+                </span>
+                {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-xs font-extrabold text-cream">Envoi…</span>}
+              </div>
+
+              {/* Comment le filmer, en 4 gestes */}
+              <ol className="m-0 flex list-none flex-col gap-2 p-0 text-[13.5px] leading-snug">
+                {[
+                  POSE[p.mouvement] ?? "Pose ton téléphone",
+                  `Place-le ${ANGLE[p.angle] ?? "en face"}`,
+                  `Cadre ${CADRAGE[p.cadrage] ?? "à la taille"}`,
+                  `Lance, fais l'action, et filme ${p.duree_s + 2} s (2 s de marge, on coupe au montage)`,
+                ].map((g, k) => (
+                  <li key={k} className="flex gap-2">
+                    <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-soft text-[11px] font-extrabold text-lagoon">{k + 1}</span>
+                    <span>{g}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="card flex flex-col gap-1 !p-3 text-[13px]">
+              <p className="m-0"><b className="text-plum">{role.nom} :</b> <span className="text-muted">{role.aide}</span></p>
+              {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
+              {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
+            </div>
+          </section>
+        );
+      })()}
+
+      {etapeAffichee === n && (
+        <section className="apparait flex flex-col gap-3">
+          <p className="m-0 font-titre text-[24px] font-medium leading-snug">C&apos;est dans la boîte <span className="text-lagoon">✓</span></p>
+          <p className="m-0 text-sm text-muted">Tes {ajoutes} plans sont prêts. L&apos;app coupe, ajoute les textes, les transitions et monte ton Reel toute seule.</p>
+          <div className="grid grid-cols-3 gap-2">
+            {plans.map((p, i) => {
+              const m = medias[p.numero];
+              return (
+                <button key={p.numero} onClick={() => aller(i)} className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-plum">
+                  {m?.url && (m.type === "video"
+                    ? <video src={m.url} className="absolute inset-0 h-full w-full object-cover" muted playsInline />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={m.url} alt="" className="absolute inset-0 h-full w-full object-cover" />)}
+                  <span className="absolute left-1.5 top-1.5 rounded-full bg-paper px-1.5 text-[11px] font-extrabold text-plum">{i + 1}</span>
+                  {!m && <span className="absolute inset-0 grid place-items-center text-[11px] text-cream/70">à filmer</span>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Navigation, sous le pouce */}
       <input ref={camera} type="file" accept="video/*,image/*" capture="environment" className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) onAjouter(p.numero, f); e.target.value = ""; }} />
+        onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
       <input ref={galerie} type="file" accept="video/*,image/*" className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) onAjouter(p.numero, f); e.target.value = ""; }} />
+        onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
       <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
-        {tout ? (
-          <button className="btn" onClick={onPost}>Voir mon Reel monté <Icone nom="fleche" taille={18} /></button>
-        ) : (
-          <div className="flex gap-2">
-            <button className="btn btn-ghost !w-auto flex-none" disabled={envoi !== null} onClick={() => galerie.current?.click()}>Galerie</button>
-            <button className="btn" disabled={envoi !== null} onClick={() => camera.current?.click()}>
-              <Icone nom="camera" taille={20} /> {envoi !== null ? "Envoi en cours…" : m ? "Refilmer ce plan" : "Filmer ce plan"}
-            </button>
-          </div>
-        )}
-        {!tout && ajoutes > 0 && (
-          <button onClick={onPost} className="lien self-center py-1 text-sm">Monter avec {ajoutes} plan{ajoutes > 1 ? "s" : ""} sur {plans.length}</button>
+        {etapeAffichee === -1 && <button className="btn" onClick={() => aller(0)}>J&apos;ai compris, je filme le plan 1 <Icone nom="fleche" taille={18} /></button>}
+        {etapeAffichee >= 0 && etapeAffichee < n && (() => {
+          const m = medias[plans[etapeAffichee].numero];
+          return (
+            <>
+              <div className="flex gap-2">
+                <button className="btn btn-ghost !w-auto flex-none" disabled={envoi !== null} onClick={() => galerie.current?.click()}>Galerie</button>
+                <button className="btn" disabled={envoi !== null} onClick={() => camera.current?.click()}>
+                  <Icone nom="camera" taille={20} /> {envoi !== null ? "Envoi en cours…" : m ? "Refilmer" : "Filmer ce plan"}
+                </button>
+              </div>
+              <div className="flex items-center justify-between px-1 text-sm">
+                <button className="lien" onClick={() => aller(etapeAffichee - 1)}>← {etapeAffichee === 0 ? "L'original" : `Plan ${etapeAffichee}`}</button>
+                {m && <button className="lien" onClick={() => aller(etapeAffichee + 1)}>{etapeAffichee === n - 1 ? "Terminer" : `Plan ${etapeAffichee + 2}`} →</button>}
+              </div>
+            </>
+          );
+        })()}
+        {etapeAffichee === n && (
+          <>
+            <button className="btn" onClick={onPost}>Monter mon Reel <Icone nom="fleche" taille={18} /></button>
+            {ajoutes < n && <p className="m-0 text-center text-xs text-muted">Il manque {n - ajoutes} plan{n - ajoutes > 1 ? "s" : ""} : tu peux monter quand même.</p>}
+          </>
         )}
       </div>
-
-      <Feuille ouverte={original} onFermer={() => setOriginal(false)} titre="Le Reel d'origine">
-        <div className="cadre-reel overflow-hidden bg-white"><ReelSource url={urlPost} /></div>
-        <p className="m-0 text-xs text-muted">On reprend la structure et le rythme, pas les images : tes plans, ta marque.</p>
-      </Feuille>
     </>
   );
 }

@@ -40,6 +40,14 @@ export interface Options {
   maxParCompte?: number;    // pour ne pas avoir 8 idées du même compte
   maxAgeJours?: number;     // on ignore les posts trop vieux
   maintenant?: Date;
+  reelsSeulement?: boolean; // par défaut : que des Reels (le format qui apporte de la visibilité)
+}
+
+// Les posts qu'une petite marque ne peut pas refaire pour gagner en visibilité : concours, promos, annonces
+const NON_REPRODUCTIBLE = /\b(concours|giveaway|jeu[- ]concours|tirage au sort|à gagner|a gagner|gagne[rz]? (un|une|des|ta|ton|tes)|win (a|an|the)|code promo|promo code|-\d{2} ?%|soldes|black friday|cyber monday|ventes? privées?|sale ends|discount|lien en bio pour gagner|identifie \d|tag \d|tag (a|your) friend)/i;
+
+export function estNonReproductible(legende: string | undefined): boolean {
+  return NON_REPRODUCTIBLE.test(legende ?? "");
 }
 
 export function formatDuMedia(m: MediaBD): Format {
@@ -109,6 +117,8 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
       if (med <= 0) continue;
       for (const { m, x } of groupe) {
         if (m.timestamp && maintenant - Date.parse(m.timestamp) > maxAge) continue;
+        if ((o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
+        if (estNonReproductible(m.caption)) continue;
         const ratio = x!.valeur / med;
         if (ratio < 1) continue; // moins bien que d'habitude : pas une bonne idée
         const format = formatDuMedia(m);
@@ -209,7 +219,9 @@ export function construirePromptTri(candidats: CandidatTri[], m: Marque): string
     ...candidats.map((c, i) => `${i + 1}. ${c.url_post} · ${c.format} de ${c.compte_source} · ${c.pourquoi_proposee}\n   Légende : ${(c.legende ?? c.titre).replace(/\s+/g, " ").slice(0, 300)}`),
     "",
     "## Règles",
-    "- « reproductible » : false si le post repose sur une célébrité, un gros budget, un lieu ou un événement impossible à refaire, ou une promo propre à la marque source. Sinon true.",
+    "- L'objectif de la créatrice : la VISIBILITÉ (toucher des gens qui ne la suivent pas encore), avec des Reels qu'elle peut tourner seule.",
+    "- « reproductible » : false si le post est un concours ou un jeu, une promo, des soldes ou un code de réduction, une annonce (lancement, date, collaboration), s'il repose sur une célébrité, un gros budget, un lieu ou un événement impossible à refaire. false aussi s'il ne fonctionne que grâce à la notoriété du compte source. Sinon true.",
+    "- Préfère les formats qui font venir de nouvelles personnes : tendance ou son repris, humour, POV, avant/après, tuto rapide, coulisses, « 3 erreurs », réaction, défi.",
     "- « titre » : le CONCEPT du post adapté à cette marque, en français, 60 caractères maximum, sans nom de marque source ni hashtag (ex. « Hot or not : 2 tenues, ta communauté vote »).",
     "- « pourquoi » : une phrase simple sur ce qui accroche (humour, avant/après, curiosité, identification...).",
     "- Renvoie une entrée par post, avec la même « url_post ».",

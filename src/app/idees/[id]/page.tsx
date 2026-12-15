@@ -28,6 +28,7 @@ function AideIdee() {
   const [etat, setEtat] = useState<"chargement" | "pret" | "generation" | "erreur">("chargement");
   const [erreur, setErreur] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null); // la vidéo d'origine, pour montrer chaque plan en boucle
+  const [apercu, setApercu] = useState<string | null>(null); // sa miniature, si la vidéo n'est pas disponible
 
   const charger = useCallback(async () => {
     const sb = supabase();
@@ -36,7 +37,7 @@ function AideIdee() {
     const i = data as Idee;
     setIdee(i);
     setAide(lireAide(i));
-    if (i.format === "reel") lireSource(sb, i.id).then((s) => setSource(s.video));
+    if (i.format === "reel") lireSource(sb, i.id).then((s) => { setSource(s.video); setApercu(s.image); });
     const p = await lirePost(sb, i.id);
     setPost(p);
     if (p) setMedias(Object.fromEntries((await lireMedias(sb, p.id)).map((m) => [m.ordre, m])));
@@ -120,7 +121,7 @@ function AideIdee() {
       )}
 
       {idee && aide?.type === "video" && etat === "pret" && (
-        <StoryboardViewer storyboard={aide} urlPost={idee.url_post} source={source} medias={medias} envoi={envoi}
+        <StoryboardViewer storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} medias={medias} envoi={envoi}
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
       {idee && aide?.type === "photo" && etat === "pret" && (
