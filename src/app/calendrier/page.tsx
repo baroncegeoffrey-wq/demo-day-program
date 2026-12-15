@@ -19,12 +19,17 @@ export default function PageCalendrier() {
   return <Protege>{() => <Calendrier />}</Protege>;
 }
 
-interface PostSemaine { id: string; idee_id: string; date_publication: string; statut: "brouillon" | "programme" | "publie"; idee: { titre: string; format: string } | null }
-interface Element { cle: string; jour: string; heure: string | null; titre: string; format: string; etat: "publie" | "programme" | "brouillon" | "a_filmer"; lien: string }
+interface PostSemaine {
+  id: string; idee_id: string; date_publication: string; statut: "brouillon" | "programme" | "publie";
+  idee: { titre: string; format: string; storyboard: string | null; composition_image: string | null } | null;
+}
+interface Element { cle: string; jour: string; heure: string | null; titre: string; format: string; etat: "publie" | "programme" | "en_attente" | "brouillon" | "a_filmer"; lien: string }
 
 const STATUT: Record<Element["etat"], { label: string; classe: string }> = {
   publie: { label: "Publié", classe: "bg-plum text-cream" },
   programme: { label: "Programmé", classe: "bg-lagoon text-white" },
+  // L'heure est passée mais Instagram ne l'a pas encore confirmé (Make passe toutes les 15 min)
+  en_attente: { label: "Part dans quelques minutes", classe: "border border-lagoon bg-paper text-lagoon" },
   brouillon: { label: "En cours", classe: "bg-soft text-lagoon" },
   a_filmer: { label: "À filmer", classe: "border border-line bg-paper text-plum" },
 };
@@ -47,6 +52,7 @@ function Calendrier() {
   const [rythme, setRythme] = useState(3);
   const [jour, setJour] = useState(() => cleJour(new Date()));
   const [aPlacer, setAPlacer] = useState<Idee | null>(null);
+  const [maintenant, setMaintenant] = useState(0); // l'heure du dernier chargement
 
   const jours = useMemo(() => Array.from({ length: 7 }, (_, k) => {
     const d = new Date(debut); d.setDate(d.getDate() + k); return d;
@@ -56,7 +62,7 @@ function Calendrier() {
     const sb = supabase();
     const fin = new Date(debut); fin.setDate(fin.getDate() + 7);
     const [{ data: p }, { data: i }, { data: c }, { data: tous }] = await Promise.all([
-      sb.from("post").select("id, idee_id, date_publication, statut, idee(titre, format)")
+      sb.from("post").select("id, idee_id, date_publication, statut, idee(titre, format, storyboard, composition_image)")
         .gte("date_publication", debut.toISOString()).lt("date_publication", fin.toISOString()).order("date_publication"),
       sb.from("idee").select("*").eq("statut", "gardee"),
       sb.from("creatrice").select("posts_par_semaine").maybeSingle(),
@@ -66,6 +72,7 @@ function Calendrier() {
     setPosts((p ?? []) as unknown as PostSemaine[]);
     setIdees(((i ?? []) as Idee[]).filter((x) => !avecPost.has(x.id)));
     setRythme(c?.posts_par_semaine ?? 3);
+    setMaintenant(Date.now());
   }, [debut]);
 
   useEffect(() => { const t = setTimeout(charger, 0); return () => clearTimeout(t); }, [charger]);
@@ -74,23 +81,25 @@ function Calendrier() {
   const elements: Element[] = useMemo(() => {
     const e: Element[] = (posts ?? []).map((p) => {
       const d = new Date(p.date_publication);
+      const enAttente = p.statut === "programme" && d.getTime() <= maintenant;
       return {
         cle: p.id, jour: cleJour(d), heure: d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-        titre: p.idee?.titre ?? "Post", format: p.idee?.format ?? "reel", etat: p.statut, lien: `/posts/${p.id}`,
+        titre: p.idee ? titreIdee(p.idee) : "Post", format: p.idee?.format ?? "reel", etat: enAttente ? "en_attente" : p.statut, lien: `/posts/${p.id}`,
       };
     });
     for (const i of idees) {
-      if (i.jour_prevu && jours.some((d) => cleJour(d) === i.jour_prevu)) {
+      if (i.jour_prevu && i.jour_prevu >= cleJour(new Date(maintenant)) && jours.some((d) => cleJour(d) === i.jour_prevu)) {
         e.push({ cle: i.id, jour: i.jour_prevu, heure: null, titre: titreIdee(i), format: i.format, etat: "a_filmer", lien: `/idees/${i.id}` });
       }
     }
     return e;
-  }, [posts, idees, jours]);
+  }, [posts, idees, jours, maintenant]);
 
   const joursRemplis = new Set(elements.map((e) => e.jour)).size;
   const duJour = elements.filter((e) => e.jour === jour);
-  const sansJour = idees.filter((i) => !i.jour_prevu);
   const aujourdhui = cleJour(new Date());
+  // Sans jour, ou avec un jour déjà passé sans avoir été filmée : elle revient ici pour être replacée
+  const sansJour = idees.filter((i) => !i.jour_prevu || i.jour_prevu < aujourdhui);
 
   async function placer(idee: Idee, j: string) {
     await supabase().from("idee").update({ jour_prevu: j }).eq("id", idee.id);
@@ -153,7 +162,7 @@ function Calendrier() {
           </h2>
           {duJour.length === 0 && (
             <p className="m-0 rounded-2xl border-[1.5px] border-dashed border-line p-4 text-center text-sm font-bold text-muted">
-              Rien ce jour-là.{sansJour.length > 0 && <> Place une idée gardée ci-dessous.</>}
+              Rien ce jour-là.{sansJour.length > 0 && jour >= aujourdhui && <> Place une idée gardée ci-dessous.</>}
             </p>
           )}
           {duJour.map((e) => (
@@ -179,7 +188,10 @@ function Calendrier() {
           <p className="eyebrow">À planifier</p>
           {sansJour.map((i) => (
             <div key={i.id} className="card flex items-center gap-3 !p-3">
-              <span className="flex-1 font-titre text-[15px] font-semibold leading-tight">{titreIdee(i)}</span>
+              <span className="flex flex-1 flex-col gap-0.5">
+                <span className="font-titre text-[15px] font-semibold leading-tight">{titreIdee(i)}</span>
+                {i.jour_prevu && <small className="text-xs font-bold text-muted">Prévue le {new Date(`${i.jour_prevu}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}, pas encore filmée</small>}
+              </span>
               <button onClick={() => setAPlacer(i)} className="btn btn-ghost !min-h-11 !w-auto !text-sm">Choisir un jour</button>
             </div>
           ))}
@@ -187,7 +199,7 @@ function Calendrier() {
       )}
 
       <Feuille ouverte={aPlacer !== null} onFermer={() => setAPlacer(null)} titre="Quel jour ?">
-        <p className="m-0 text-sm text-muted">{aPlacer?.titre}</p>
+        <p className="m-0 text-sm text-muted">{aPlacer && titreIdee(aPlacer)}</p>
         <div className="grid grid-cols-4 gap-2">
           {jours.map((d) => {
             const c = cleJour(d);
