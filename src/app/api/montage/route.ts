@@ -101,6 +101,10 @@ export async function POST(req: Request) {
     let machine: Sandbox | null = null;
     try {
       machine = await machinePrete(dire);
+      if (req.headers.get("x-diagnostic")) {
+        const d = await machine.runCommand({ cmd: "sh", args: ["-c", "pwd; echo ---; ls -la /vercel; echo ---; ls /vercel/sandbox | head -20; id"] });
+        await dire({ type: "etape", texte: "diag: " + (await d.stdout()) + (await d.stderr()), progres: 0 });
+      }
       await dire({ type: "etape", texte: "On prépare ton montage", progres: 0.25 });
       await copierMontage(machine);
 
