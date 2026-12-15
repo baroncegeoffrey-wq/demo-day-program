@@ -48,7 +48,11 @@ function Stats() {
     setMaj("en_cours");
     const { data, error } = await supabase().functions.invoke("relever-stats", { body: {} });
     if (error) { setMaj("Instagram n'a pas répondu, réessaie dans un instant."); return; }
-    setMaj(data?.attention ? "J'aime et commentaires à jour. Les vues ne sont pas encore lisibles." : "ok");
+    const releves = (data?.releves ?? []) as { ok: boolean }[];
+    const perdus = releves.filter((r) => !r.ok).length;
+    if (releves.length && perdus === releves.length) setMaj("Instagram ne retrouve pas ces posts : vérifie qu'ils sont bien en ligne.");
+    else if (data?.attention) setMaj("J'aime et commentaires à jour. Les vues ne sont pas encore lisibles.");
+    else setMaj(perdus ? `Chiffres à jour, sauf ${perdus} post${perdus > 1 ? "s" : ""} introuvable${perdus > 1 ? "s" : ""} sur Instagram.` : "ok");
     await charger();
   }
 
