@@ -1,6 +1,6 @@
 // Tests de la recherche d'idées : node --experimental-strip-types supabase/functions/_shared/idees.test.ts
 import assert from "node:assert/strict";
-import { estNonReproductible, appliquerTri, choisirIdees, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
+import { estNonReproductible, appliquerTri, choisirIdees, nbVerdicts, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -88,11 +88,11 @@ test("tri Gemini : on écarte le non reproductible, on réécrit titre et raison
     { url_post: "u1", reproductible: false, titre: "x", pourquoi: "célébrité" },
     { url_post: "u2", reproductible: true, titre: "Hot or not : 2 tenues, ta communauté vote", pourquoi: "Le vote fait commenter" },
   ] }, 5);
-  assert.equal(r.length, 2);
+  assert.equal(r.length, 1);
   assert.equal(r[0].titre, "Hot or not : 2 tenues, ta communauté vote");
   assert.ok(r[0].pourquoi_proposee.startsWith("Le vote fait commenter. 100 vues"));
   assert.ok(r[0].pourquoi_proposee.includes("3,0 fois sa moyenne"));
-  assert.equal(r[1].titre, "Leg day"); // pas de verdict : gardé tel quel
+  assert.ok(!r.some((x) => x.url_post === "u3")); // pas de verdict : pas proposée
   assert.ok(!("legende" in r[0]));
   assert.ok(construirePromptTri(candidats, { nom_marque: "Magwear", activite: null, cible: null, ton: null, niche: "Sport en couple" }).includes("Magwear"));
 });
@@ -110,7 +110,23 @@ test("par défaut : que des Reels, et pas de concours ni de promo", () => {
   assert.ok(!estNonReproductible("POV : ton duo à l'Hyrox"));
 });
 
-test("tri Gemini : réponse vide, on garde tout jusqu'au nombre voulu", () => {
+test("tri Gemini : réponse vide, aucune idée non triée", () => {
   const c = (u: string) => ({ url_post: u, compte_source: "@a", format: "reel" as const, nb_jaime: 1, nb_vues: 1, titre: u, pourquoi_proposee: "p", score: 1 });
-  assert.equal(appliquerTri([c("a"), c("b"), c("c")], null, 2).length, 2);
+  assert.equal(appliquerTri([c("a"), c("b"), c("c")], null, 2).length, 0);
+  assert.equal(nbVerdicts(null), 0);
+  assert.equal(nbVerdicts({ idees: [{ url_post: "a" }] }), 1);
+});
+
+test("tri Gemini : une idée rejetée n'est jamais proposée, même mal répondue", () => {
+  const c = (u: string, format: "reel" | "photo" = "reel") => ({ url_post: u, compte_source: "@waekura", format, nb_jaime: 1, nb_vues: 1, titre: "Présentation de notre nouveau bijou connecté", pourquoi_proposee: "p", score: 1 });
+  const r = appliquerTri([c("annonce"), c("texte"), c("sans-titre"), c("titre-annonce"), c("photo", "photo"), c("bon")], { idees: [
+    { url_post: "annonce", reproductible: true, titre: "Mon bijou connecté en gros plan", pourquoi: "C'est une simple annonce de nouveauté" },
+    { url_post: "texte", reproductible: "false", titre: "x", pourquoi: "Promo" },
+    { url_post: "sans-titre", reproductible: true, titre: "", pourquoi: "Humour" },
+    { url_post: "titre-annonce", reproductible: true, titre: "Présentation de notre nouveau bijou connecté", pourquoi: "Curiosité" },
+    { url_post: "photo", reproductible: "true", titre: "Ma bague portée au soleil, sur une main bronzée", pourquoi: "Belle lumière" },
+    { url_post: "bon", reproductible: true, titre: "Mes mains enfilent une bague, en gros plan", pourquoi: "Geste satisfaisant" },
+  ] }, 10);
+  // Le Reel passe devant la photo, même si la photo était mieux classée
+  assert.deepEqual(r.map((x) => x.url_post), ["bon", "photo"]);
 });
