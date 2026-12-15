@@ -7,7 +7,7 @@ const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + n
 const maintenant = new Date("2026-12-14T10:00:00Z");
 
 const reel = (code: string, vues: number, legende = "Lui vs elle", jours = 5) => ({
-  permalink: `https://www.instagram.com/reel/${code}/`, caption: legende, media_type: "VIDEO", media_product_type: "REELS",
+  permalink: `https://www.instagram.com/reel/${code}/`, caption: legende, media_type: "VIDEO", media_product_type: "REELS", media_url: `https://cdn/${code}.mp4`,
   view_count: vues, like_count: Math.round(vues / 20), comments_count: 10,
   timestamp: new Date(maintenant.getTime() - jours * 86_400_000).toISOString(),
 });
@@ -99,7 +99,7 @@ test("tri Gemini : on écarte le non reproductible, on réécrit titre et raison
 
 test("par défaut : que des Reels, et pas de concours ni de promo", () => {
   const maintenant = new Date("2026-12-14T12:00:00Z");
-  const m = (id: string, v: number, legende: string, reel = true) => ({ id, permalink: `https://instagram.com/reel/${id}`, caption: legende, media_type: reel ? "VIDEO" : "IMAGE", media_product_type: reel ? "REELS" : "FEED", view_count: v, like_count: v / 10, comments_count: 1, timestamp: "2026-12-10T10:00:00Z" });
+  const m = (id: string, v: number, legende: string, reel = true) => ({ id, permalink: `https://instagram.com/reel/${id}`, caption: legende, media_type: reel ? "VIDEO" : "IMAGE", media_product_type: reel ? "REELS" : "FEED", media_url: `https://cdn/${id}`, view_count: v, like_count: v / 10, comments_count: 1, timestamp: "2026-12-10T10:00:00Z" });
   const r = choisirIdees([{ username: "a", media: [m("R1", 100, "Tuto rapide"), m("R2", 900, "CONCOURS : gagne ta tenue !"), m("R3", 500, "POV : lundi matin"), m("P1", 900, "photo", false), m("R4", 50, "x"), m("R5", 40, "-30% code promo")] }], { nb: 5, maintenant });
   assert.deepEqual(r.map((x) => x.url_post.split("/").pop()), ["R3", "R1"]);
   assert.ok(estNonReproductible("Jeu-concours : à gagner"));
@@ -129,4 +129,16 @@ test("tri Gemini : une idée rejetée n'est jamais proposée, même mal répondu
   ] }, 10);
   // Le Reel passe devant la photo, même si la photo était mieux classée
   assert.deepEqual(r.map((x) => x.url_post), ["bon", "photo"]);
+});
+
+test("un Reel sans fichier vidéo (musique sous licence) n'est pas proposé ; une photo, si", () => {
+  const maintenant = new Date("2026-12-14T12:00:00Z");
+  const m = (id: string, v: number, type: "reel" | "photo", fichier: boolean) => ({
+    id, permalink: `https://instagram.com/p/${id}`, caption: "Tuto rapide", media_type: type === "reel" ? "VIDEO" : "IMAGE",
+    media_product_type: type === "reel" ? "REELS" : "FEED", media_url: fichier ? `https://cdn/${id}` : undefined,
+    view_count: v, like_count: v / 10, comments_count: 1, timestamp: "2026-12-10T10:00:00Z",
+  });
+  const comptes = [{ username: "a", media: [m("AVEC", 900, "reel", true), m("SANS", 950, "reel", false), m("PHOTO", 900, "photo", false), m("X", 10, "reel", true), m("Y", 10, "reel", true)] }];
+  assert.deepEqual(choisirIdees(comptes, { nb: 5, maintenant }).map((x) => x.url_post.split("/").pop()), ["AVEC"]);
+  assert.ok(!choisirIdees(comptes, { nb: 5, maintenant, reelsSeulement: false }).some((x) => x.url_post.endsWith("SANS")));
 });

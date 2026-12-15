@@ -11,6 +11,7 @@ export interface MediaBD {
   caption?: string;
   media_type?: string;          // IMAGE, VIDEO, CAROUSEL_ALBUM
   media_product_type?: string;  // FEED, REELS
+  media_url?: string;           // le fichier ; Meta ne le donne pas pour un Reel avec une musique sous licence
   like_count?: number;
   comments_count?: number;
   view_count?: number;
@@ -120,6 +121,8 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
       for (const { m, x } of groupe) {
         if (m.timestamp && maintenant - Date.parse(m.timestamp) > maxAge) continue;
         if ((o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
+        // Un Reel sans fichier vidéo ne se regarde pas dans le guide pour filmer : on ne le propose pas
+        if (formatDuMedia(m) === "reel" && !m.media_url) continue;
         if (estNonReproductible(m.caption)) continue;
         const ratio = x!.valeur / med;
         if (ratio < minRatio) continue; // moins bien que d'habitude : pas une bonne idée
