@@ -5,6 +5,9 @@
 //   ou { "garder": ["compte1", "compte2"] } pour enregistrer la liste après que la créatrice en a retiré
 //   ou { "etape": "lire", "instagram": "atelierlea" } pour « Connecter » : lit seulement le profil public
 //      (photo, nom, abonnés), en 1 à 2 secondes, sans Gemini et sans rien enregistrer
+//   ou { "etape": "stats", "instagram": "atelierlea" } pour ses chiffres : abonnés et ses 24 derniers posts
+//      (vues, j'aime, commentaires, date, miniature). Si c'est le compte de notre clé, aussi les abonnés
+//      gagnés sur 7 jours (insights). Rien n'est enregistré.
 //
 // Étapes :
 //   1. Business Discovery lit son compte (bio, abonnés, légendes des derniers posts) s'il est pro
@@ -75,6 +78,52 @@ async function lireProfil(nom: string) {
   }
 }
 
+// Ses chiffres : abonnés et 24 derniers posts. Si Meta refuse view_count, on redemande sans (les vues sont alors absentes).
+async function lireStats(nom: string) {
+  const appeler = (avecVues: boolean) => {
+    const champs = `business_discovery.username(${nom}){username,followers_count,media.limit(24){id,media_type,media_product_type,like_count,comments_count,${avecVues ? "view_count," : ""}timestamp,thumbnail_url,media_url,permalink,caption}}`;
+    return fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}?fields=${encodeURIComponent(champs)}`, {
+      headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(20_000),
+    });
+  };
+  try {
+    let r = await appeler(true);
+    if (r.status === 400 && /view_count/i.test(await r.clone().text())) r = await appeler(false);
+    if (!r.ok) return null;
+    const bd = (await r.json())?.business_discovery;
+    if (!bd) return null;
+    type M = { id: string; media_type?: string; media_product_type?: string; like_count?: number; comments_count?: number; view_count?: number; timestamp?: string; thumbnail_url?: string; media_url?: string; permalink?: string; caption?: string };
+    const posts = ((bd.media?.data ?? []) as M[]).map((m) => ({
+      id: m.id,
+      format: m.media_product_type === "REELS" || m.media_type === "VIDEO" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "carrousel" : "photo",
+      jaime: m.like_count ?? null, commentaires: m.comments_count ?? null, vues: m.view_count ?? null,
+      date: m.timestamp ?? null, image: m.thumbnail_url ?? (m.media_type === "VIDEO" ? null : m.media_url ?? null),
+      lien: m.permalink ?? null, legende: (m.caption ?? "").slice(0, 160),
+    }));
+    const username = String(bd.username ?? nom).toLowerCase();
+    return { username, abonnes: (bd.followers_count as number | undefined) ?? null, posts, gagnes_7j: await gagnes7Jours(username) };
+  } catch {
+    return null;
+  }
+}
+
+// Abonnés gagnés sur 7 jours : Meta ne le donne que pour le compte de notre clé (et à partir de 100 abonnés)
+async function gagnes7Jours(username: string): Promise<number | null> {
+  try {
+    const moi = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}?fields=username`, { headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(10_000) });
+    if (!moi.ok || String((await moi.json())?.username ?? "").toLowerCase() !== username) return null;
+    const jusqua = Math.floor(Date.now() / 1000), depuis = jusqua - 7 * 86_400;
+    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}/insights?metric=follower_count&period=day&since=${depuis}&until=${jusqua}`, {
+      headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) return null;
+    const valeurs = ((await r.json())?.data?.[0]?.values ?? []) as { value?: number }[];
+    return valeurs.length ? valeurs.reduce((s, v) => s + (v.value ?? 0), 0) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Gemini avec la recherche Google (pour proposer de vrais comptes) ; sans recherche si elle est refusée
 async function demanderGemini(prompt: string): Promise<string> {
   let derniere = "";
@@ -113,7 +162,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!META_TOKEN || !IG_USER_ID || !GEMINI_API_KEY) return repondre(500, { erreur: "Secrets Meta ou Gemini manquants." });
 
-  let corps: { instagram?: string; description?: string; garder?: string[]; etape?: "analyse" | "verifier" | "lire"; analyse?: unknown; profil?: ProfilInstagram | null };
+  let corps: { instagram?: string; description?: string; garder?: string[]; etape?: "analyse" | "verifier" | "lire" | "stats"; analyse?: unknown; profil?: ProfilInstagram | null };
   try { corps = await req.json(); } catch { corps = {}; }
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
   const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -130,6 +179,16 @@ Deno.serve(async (req) => {
     // Meta répond pareil pour un compte qui n'existe pas, privé ou personnel : un seul message, côté app
     if (!compte) return repondre(404, { erreur: "introuvable" });
     return repondre(200, { compte });
+  }
+
+  // Mode « stats » : les chiffres de son compte, pour « Ta niche, décryptée » et l'accueil
+  // Exemple : { etape: "stats", instagram: "atelierlea" } → { abonnes, posts: [...], gagnes_7j }
+  if (corps.etape === "stats") {
+    const nom = corps.instagram ? nettoyerCompte(corps.instagram) : null;
+    if (!nom) return repondre(400, { erreur: "Tape le nom de ton compte Instagram." });
+    const stats = await lireStats(nom);
+    if (!stats) return repondre(404, { erreur: "introuvable" });
+    return repondre(200, stats);
   }
 
   // Mode « garder » : la créatrice a retiré des comptes de la liste proposée
