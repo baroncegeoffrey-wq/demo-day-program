@@ -9,12 +9,13 @@ import { chercherSons, type Audio, type Son } from "@/lib/montage";
 
 type Onglet = "tendance" | "original" | "recherche";
 
-export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOriginal = null }: {
+export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOriginal = null, cache = false }: {
   audio: Audio | null;
   compteSource: string;             // pour retrouver le son de la vidéo d'origine
   surChoix: (son: Son | null) => void;
   ouvrirAvec?: string | null;       // une recherche demandée à la voix : on ouvre la liste dessus
   sonOriginal?: Son | null;         // le son exact de la vidéo d'origine (lu depuis la vidéo)
+  cache?: boolean;                  // le choix rapide est affiché : on garde seulement la liste complète
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [onglet, setOnglet] = useState<Onglet>("tendance");
@@ -71,7 +72,7 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOri
 
   return (
     <>
-      <button onClick={ouvrir} className={`card flex items-center gap-3 !p-3 text-left ${audio ? "" : "!border-2 !border-lagoon"}`}>
+      {!cache && <button onClick={ouvrir} className={`card flex items-center gap-3 !p-3 text-left ${audio ? "" : "!border-2 !border-lagoon"}`}>
         <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-plum text-[20px] text-cream">♪</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-xs font-extrabold text-muted">Musique</span>
@@ -79,7 +80,7 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOri
           {audio?.artiste && <span className="truncate text-[13px] text-muted">{audio.artiste}</span>}
         </span>
         <span className="text-sm font-extrabold text-lagoon">{audio ? "Changer" : "+ Ajouter"}</span>
-      </button>
+      </button>}
 
       <Feuille ouverte={ouvert} onFermer={fermer} titre="La musique de ton Reel">
         <div className="flex rounded-full bg-line p-0.5 text-[13px] font-extrabold">

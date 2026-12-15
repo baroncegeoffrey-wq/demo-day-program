@@ -14,6 +14,7 @@ import { Icone } from "@/components/ui/Icone";
 import { MonteurReel } from "@/components/reel/MonteurReel";
 import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
+import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
 import { enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
 import { appliquerReglages, calerSurTemps, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
 import { analyserRythme, aDuSon } from "@/lib/rythme";
@@ -256,22 +257,10 @@ function PostEcran() {
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
         reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} style={style} />
       {sonAChoisir && (
-        <div className="card flex flex-col gap-2 !border-2 !border-lagoon">
-          <p className="m-0 text-[13px] font-extrabold text-lagoon">Dernière étape avant le montage</p>
-          {sourceAudible === false && (
-            <p className="m-0 text-[13px] text-muted">Instagram ne donne pas le son de la vidéo d&apos;origine (musique protégée). Choisis un son tendance : on cale les coupes dessus.</p>
-          )}
-          {sourceAudible === null && videoSource && <p className="m-0 animate-pulse text-[13px] text-muted">On écoute la vidéo d&apos;origine…</p>}
-          <b className="font-titre text-[19px] leading-snug">Choisis le son de ton Reel</b>
-          {sonOriginal && (
-            <button className="btn" onClick={() => choisirSon(sonOriginal)}>♪ Garder le son de la vidéo d&apos;origine</button>
-          )}
-          <p className="m-0 text-[13px] text-muted">{sonOriginal
-            ? "Recommandé : tes plans suivent déjà son rythme. Sinon, choisis une musique : on cale les coupes sur ses temps."
-            : "Choisis une musique : on cale les coupes sur ses temps."}</p>
-        </div>
+        <ChoixSonRapide sonOriginal={sonOriginal} verificationEnCours={sourceAudible === null && !!videoSource}
+          surChoix={choisirSon} autresSons={() => setRechercheSon(`${idee.titre} `.slice(0, 40))} />
       )}
-      <ChoixMusique audio={audio?.id === "aucun" ? null : audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} />
+      <ChoixMusique audio={audio?.id === "aucun" ? null : audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={sonAChoisir} />
       <RetoucheVoix surDemande={demanderRetouche} occupe={retouche} reponse={reponse} />
       {manquants > 0 && (
         <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
