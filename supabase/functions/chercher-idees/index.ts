@@ -17,7 +17,7 @@
 // Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID (obligatoires), META_GRAPH_VERSION, GEMINI_API_KEY (facultatifs)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { appliquerTri, choisirIdees, construirePromptTri, lundiDe, nbIdees, SCHEMA_TRI, type CandidatTri, type CompteBD, type IdeeCandidate } from "../_shared/idees.ts";
+import { appliquerTri, choisirIdees, nbVerdicts, construirePromptTri, lundiDe, nbIdees, SCHEMA_TRI, type CandidatTri, type CompteBD, type IdeeCandidate } from "../_shared/idees.ts";
 import { appelerGemini, GEMINI_API_KEY } from "../_shared/gemini.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
     if (choix.length < nb) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240, reelsSeulement: false });
     const candidats: CandidatTri[] = choix.map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
 
-    // 4. Le tri par Gemini (facultatif : en cas d'échec, on garde le classement par les chiffres)
+    // 4. Le tri par Gemini : seules les idées qu'il valide sont proposées (moins d'idées plutôt que des mauvaises)
     let idees: IdeeCandidate[] = candidats.slice(0, nb).map(({ legende: _l, ...c }) => c);
     let tri = "sans";
     if (GEMINI_API_KEY && candidats.length) {
@@ -144,7 +144,10 @@ Deno.serve(async (req) => {
           ton: creatrice?.ton ?? null, niche: univers?.niche ?? null,
         };
         const brut = await appelerGemini([{ text: construirePromptTri(candidats, marque) }], SCHEMA_TRI);
-        idees = appliquerTri(candidats, lireJson(brut), nb);
+        const json = lireJson(brut);
+        // Aucun verdict : le tri n'a pas eu lieu (réponse vide ou coupée), on ne propose rien de non trié
+        if (!nbVerdicts(json)) throw new Error("réponse de Gemini sans verdict");
+        idees = appliquerTri(candidats, json, nb);
         tri = "gemini";
       } catch (e) {
         tri = "echec : " + (e instanceof Error ? e.message : String(e));
@@ -179,10 +182,11 @@ Deno.serve(async (req) => {
     }
 
     // Les anciennes idées pas encore swipées qui ne sont plus dans la sélection sont écartées : la liste reste fraîche
+    // (même si le tri n'en garde aucune : une idée rejetée par Gemini ne doit plus être proposée)
     const gardees = new Set(lignes.map((l) => l.url_post));
     const { data: anciennes } = await admin.from("idee").select("id, url_post").eq("creatrice_id", creatriceId).eq("statut", "proposee");
     const aEcarter = (anciennes ?? []).filter((a) => !gardees.has(a.url_post)).map((a) => a.id);
-    if (aEcarter.length && lignes.length) await admin.from("idee").update({ statut: "ecartee" }).in("id", aEcarter);
+    if (aEcarter.length) await admin.from("idee").update({ statut: "ecartee" }).in("id", aEcarter);
 
     return repondre(200, { tri, comptes_lus: lus, erreurs, idees_ecartees: aEcarter.length, idees_creees: crees?.length ?? 0, idees_mises_a_jour: misesAJour, idees: crees });
   } catch (e) {
