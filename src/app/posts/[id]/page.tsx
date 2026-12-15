@@ -309,7 +309,9 @@ function PostEcran() {
 
       {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
 
-      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
+      {/* Tant que la musique n'est pas choisie, le Reel n'est pas monté : on ne programme pas encore,
+          et le bouton du bas ne cache plus la carte des sons */}
+      <div className={`${sonAChoisir ? "hidden" : "sticky"} bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5`}>
         <button className="btn" disabled={envoi || !legende.trim() || !quand} onClick={programmer}>
           {envoi ? "Un instant…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
         </button>
