@@ -1,9 +1,10 @@
 "use client";
 // « Trouve ma niche » : la première chose qu'une nouvelle créatrice fait dans l'app.
-// Elle tape son @Instagram (ou dit ce qu'elle fait), l'app lit son compte, Gemini trouve sa niche
-// et des comptes à suivre (vérifiés un par un), puis on cherche tout de suite ses premières idées.
+// D'abord « On fait connaissance ? » (FaireConnaissance.tsx) : son compte Instagram connecté, son rythme, son site.
+// Puis l'app lit son compte, Gemini trouve sa niche et des comptes à suivre (vérifiés un par un),
+// et on cherche tout de suite ses premières idées.
 //
-// Exemple : Léa tape @atelierlea → niche « céramique artisanale », 8 comptes de référence,
+// Exemple : Léa connecte @atelierlea → niche « céramique artisanale », 8 comptes de référence,
 // puis « 6 idées trouvées » et elle arrive sur l'écran Idées.
 
 import { useEffect, useState } from "react";
@@ -13,6 +14,7 @@ import { Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { chercherIdees } from "@/lib/aides";
+import { FaireConnaissance } from "./FaireConnaissance";
 
 interface Resultat {
   compte_lu: boolean;
@@ -33,17 +35,11 @@ export default function PageNiche() {
 
 function Niche() {
   const router = useRouter();
-  const [insta, setInsta] = useState("");
-  const [description, setDescription] = useState("");
+  const [siteEnAttente, setSiteEnAttente] = useState(false);
   const [phase, setPhase] = useState<"saisie" | "analyse" | "resultat" | "idees">("saisie");
   const [etape, setEtape] = useState(0);
   const [res, setRes] = useState<Resultat | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-
-  useEffect(() => {
-    supabase().from("creatrice").select("compte_instagram, activite").maybeSingle()
-      .then(({ data }) => { if (data?.compte_instagram) setInsta(data.compte_instagram); if (data?.activite) setDescription(data.activite); });
-  }, []);
 
   // Les étapes défilent pendant que le serveur travaille
   useEffect(() => {
@@ -54,7 +50,7 @@ function Niche() {
     return () => clearInterval(t);
   }, [phase]);
 
-  async function analyser() {
+  async function analyser(compte: string) {
     setErreur(null); setEtape(0); setPhase("analyse");
     const sb = supabase();
     const appeler = async (body: Record<string, unknown>) => {
@@ -67,9 +63,9 @@ function Niche() {
     };
     let data;
     try {
-      const a = await appeler({ etape: "analyse", instagram: insta || undefined, description: description || undefined });
+      const a = await appeler({ etape: "analyse", instagram: compte });
       setEtape(2);
-      data = await appeler({ etape: "verifier", instagram: insta || undefined, analyse: a.analyse, profil: a.profil });
+      data = await appeler({ etape: "verifier", instagram: compte, analyse: a.analyse, profil: a.profil });
     } catch (e) {
       setErreur((e as Error).message); setPhase("saisie"); return;
     }
@@ -104,6 +100,7 @@ function Niche() {
             <p className="eyebrow !text-lagoon">✦ {phase === "analyse" ? "Trouve ma niche" : "Tes premières idées"}</p>
             <h1 className="mt-1 text-[30px] leading-tight">{phase === "analyse" ? <>On apprend à <em>te connaître</em></> : <>On fouille <em>ta niche</em></>}</h1>
             <p className="mt-1 text-sm text-muted">Environ {phase === "analyse" ? "1 minute 30" : "40 secondes"}. Reste sur cet écran.</p>
+            {phase === "analyse" && siteEnAttente && <p className="m-0 mt-1 text-[12px] text-muted">Ton site n&apos;a pas pu être enregistré pour l&apos;instant : tu pourras l&apos;ajouter plus tard.</p>}
           </div>
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {liste.map((l, i) => (
@@ -168,25 +165,9 @@ function Niche() {
   }
 
   return (
-    <Ecran>
-      <div>
-        <p className="eyebrow !text-lagoon">✦ Trouve ma niche</p>
-        <h1 className="mt-1 text-[30px] leading-tight">Montre-nous <em>ton compte</em></h1>
-        <p className="mt-1 text-sm text-muted">On lit ton Instagram, on trouve ta niche et les comptes qui cartonnent chez toi. Ensuite, les idées arrivent toutes seules.</p>
-      </div>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-[15px] font-extrabold">Ton Instagram</span>
-        <input className="champ" placeholder="@atelierlea" value={insta} autoCapitalize="none" autoCorrect="off" onChange={(e) => setInsta(e.target.value)} />
-        <span className="text-[12px] text-muted">Un compte pro ou créateur (c&apos;est gratuit dans les réglages Instagram).</span>
-      </label>
-      <label className="flex flex-col gap-1.5">
-        <span className="flex justify-between text-[15px] font-extrabold">Ce que tu fais <span className="text-[13px] font-semibold text-muted">facultatif</span></span>
-        <textarea className="champ min-h-20" placeholder="Ex. : je fais des bougies parfumées à la main" value={description} onChange={(e) => setDescription(e.target.value)} />
-      </label>
+    <Ecran barre={false}>
+      <FaireConnaissance onAnalyser={(compte, attente) => { setSiteEnAttente(attente); analyser(compte); }} />
       {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
-      <div className="sticky bottom-24 z-20 -mx-5 mt-auto bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
-        <button className="btn" disabled={!insta.trim() && !description.trim()} onClick={analyser}>✦ Analyser mon compte</button>
-      </div>
     </Ecran>
   );
 }

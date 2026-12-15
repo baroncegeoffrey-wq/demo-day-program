@@ -3,6 +3,8 @@
 // Appel depuis l'app, avec le jeton de la créatrice :
 //   POST /functions/v1/analyser-compte   corps : { "instagram": "@atelierlea", "description": "facultatif" }
 //   ou { "garder": ["compte1", "compte2"] } pour enregistrer la liste après que la créatrice en a retiré
+//   ou { "etape": "lire", "instagram": "atelierlea" } pour « Connecter » : lit seulement le profil public
+//      (photo, nom, abonnés), en 1 à 2 secondes, sans Gemini et sans rien enregistrer
 //
 // Étapes :
 //   1. Business Discovery lit son compte (bio, abonnés, légendes des derniers posts) s'il est pro
@@ -53,6 +55,26 @@ async function lireCompte(nom: string, avecPosts: boolean): Promise<ProfilInstag
   }
 }
 
+// Le profil public seul (pour « Connecter ») : nom, photo, abonnés
+async function lireProfil(nom: string) {
+  const champs = `business_discovery.username(${nom}){username,name,profile_picture_url,followers_count,media_count}`;
+  try {
+    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}?fields=${encodeURIComponent(champs)}`, {
+      headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return null;
+    const bd = (await r.json())?.business_discovery;
+    if (!bd) return null;
+    return {
+      username: String(bd.username ?? nom).toLowerCase(), nom: (bd.name as string | undefined) ?? null,
+      photo: (bd.profile_picture_url as string | undefined) ?? null,
+      abonnes: (bd.followers_count as number | undefined) ?? null, nb_posts: (bd.media_count as number | undefined) ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Gemini avec la recherche Google (pour proposer de vrais comptes) ; sans recherche si elle est refusée
 async function demanderGemini(prompt: string): Promise<string> {
   let derniere = "";
@@ -91,13 +113,24 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!META_TOKEN || !IG_USER_ID || !GEMINI_API_KEY) return repondre(500, { erreur: "Secrets Meta ou Gemini manquants." });
 
-  let corps: { instagram?: string; description?: string; garder?: string[]; etape?: "analyse" | "verifier"; analyse?: unknown; profil?: ProfilInstagram | null };
+  let corps: { instagram?: string; description?: string; garder?: string[]; etape?: "analyse" | "verifier" | "lire"; analyse?: unknown; profil?: ProfilInstagram | null };
   try { corps = await req.json(); } catch { corps = {}; }
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
   const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: u, error: eU } = await admin.auth.getUser(jeton);
   if (eU || !u.user) return repondre(401, { erreur: "Connecte-toi d'abord." });
   const id = u.user.id;
+
+  // Mode « lire » : le bouton « Connecter » de l'écran « On fait connaissance ? »
+  // Exemple : { etape: "lire", instagram: "atelierlea" } → { compte: { username, nom, photo, abonnes, nb_posts } }
+  if (corps.etape === "lire") {
+    const nom = corps.instagram ? nettoyerCompte(corps.instagram) : null;
+    if (!nom) return repondre(400, { erreur: "Tape le nom de ton compte Instagram." });
+    const compte = await lireProfil(nom);
+    // Meta répond pareil pour un compte qui n'existe pas, privé ou personnel : un seul message, côté app
+    if (!compte) return repondre(404, { erreur: "introuvable" });
+    return repondre(200, { compte });
+  }
 
   // Mode « garder » : la créatrice a retiré des comptes de la liste proposée
   if (Array.isArray(corps.garder)) {
