@@ -1,39 +1,56 @@
 "use client";
 // E9-E10 Stats : ce qui a marché. Les posts publiés, leurs vues, j'aime et commentaires (table statistique,
-// relevée chaque jour par Make). Le meilleur post en premier, avec l'évolution de ses vues.
+// relevée chaque jour par Make via la fonction relever-stats, ou tout de suite avec « Mettre à jour »).
+// Le meilleur post en premier, avec l'évolution de ses vues.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Protege, Chargement } from "@/components/Protege";
 import { Ecran, Vide } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { nombre } from "@/lib/format";
+import { titreIdee } from "@/lib/aides";
 
 export default function PageStats() {
   return <Protege>{() => <Stats />}</Protege>;
 }
 
 interface Releve { date_releve: string; vues: number; jaime: number; commentaires: number }
-interface PostPublie { id: string; date_publication: string; idee: { titre: string; format: string } | null; statistique: Releve[] }
+interface PostPublie {
+  id: string; date_publication: string; instagram_url: string | null;
+  idee: { titre: string; format: string; storyboard: string | null; composition_image: string | null } | null;
+  statistique: Releve[];
+}
 
 function Stats() {
   const [posts, setPosts] = useState<PostPublie[] | null>(null);
   const [ouvert, setOuvert] = useState<string | null>(null);
+  const [maj, setMaj] = useState<"" | "en_cours" | "ok" | string>("");
 
-  useEffect(() => {
-    supabase().from("post").select("id, date_publication, idee(titre, format), statistique(date_releve, vues, jaime, commentaires)")
-      .eq("statut", "publie").order("date_publication", { ascending: false })
-      .then(({ data }) => {
-        const p = ((data ?? []) as unknown as PostPublie[]).map((x) => ({
-          ...x, statistique: [...(x.statistique ?? [])].sort((a, b) => a.date_releve.localeCompare(b.date_releve)),
-        }));
-        // Le meilleur post (le plus de vues au dernier relevé) en premier
-        p.sort((a, b) => (dernier(b)?.vues ?? 0) - (dernier(a)?.vues ?? 0));
-        setPosts(p);
-        if (p[0]) setOuvert(p[0].id);
-      });
+  const charger = useCallback(async () => {
+    const { data } = await supabase().from("post")
+      .select("id, date_publication, instagram_url, idee(titre, format, storyboard, composition_image), statistique(date_releve, vues, jaime, commentaires)")
+      .eq("statut", "publie").order("date_publication", { ascending: false });
+    const p = ((data ?? []) as unknown as PostPublie[]).map((x) => ({
+      ...x, statistique: [...(x.statistique ?? [])].sort((a, b) => a.date_releve.localeCompare(b.date_releve)),
+    }));
+    // Le meilleur post (le plus de vues au dernier relevé) en premier
+    p.sort((a, b) => (dernier(b)?.vues ?? 0) - (dernier(a)?.vues ?? 0));
+    setPosts(p);
+    setOuvert((o) => o ?? p[0]?.id ?? null);
   }, []);
+
+  useEffect(() => { const t = setTimeout(charger, 0); return () => clearTimeout(t); }, [charger]);
+
+  // Demande à Instagram les chiffres du jour, puis relit la table
+  async function mettreAJour() {
+    setMaj("en_cours");
+    const { data, error } = await supabase().functions.invoke("relever-stats", { body: {} });
+    if (error) { setMaj("Instagram n'a pas répondu, réessaie dans un instant."); return; }
+    setMaj(data?.attention ? "J'aime et commentaires à jour. Les vues ne sont pas encore lisibles." : "ok");
+    await charger();
+  }
 
   if (posts === null) return <Ecran><Chargement /></Ecran>;
 
@@ -43,10 +60,20 @@ function Stats() {
 
   return (
     <Ecran>
-      <div>
-        <p className="eyebrow">Tes posts publiés</p>
-        <h1 className="mt-1 text-[28px] leading-tight">Ce qui <em>a marché</em></h1>
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Tes posts publiés</p>
+          <h1 className="mt-1 text-[28px] leading-tight">Ce qui <em>a marché</em></h1>
+        </div>
+        {posts.length > 0 && (
+          <button onClick={mettreAJour} disabled={maj === "en_cours"} className="btn btn-ghost !min-h-11 !w-auto flex-none !text-sm">
+            {maj === "en_cours" ? "Lecture…" : "Mettre à jour"}
+          </button>
+        )}
       </div>
+      {maj && maj !== "en_cours" && (
+        <p className="m-0 text-sm font-bold text-muted" role="status">{maj === "ok" ? "Chiffres à jour." : maj}</p>
+      )}
 
       {posts.length === 0 ? (
         <Vide titre={<>Ton premier <em>bilan</em></>} texte="Ton premier bilan arrive après ton premier post."
@@ -71,15 +98,19 @@ function Stats() {
                   <button onClick={() => setOuvert(ouvre ? null : p.id)} className="flex items-center gap-3 text-left" aria-expanded={ouvre}>
                     <span className={`grid h-12 w-12 flex-none place-items-center rounded-xl font-serif text-2xl italic ${rang === 0 ? "bg-lagoon text-white" : "bg-soft text-lagoon"}`}>{rang + 1}</span>
                     <span className="flex-1">
-                      <b className="block font-titre leading-tight">{p.idee?.titre ?? "Post"}</b>
+                      <b className="block font-titre leading-tight">{p.idee ? titreIdee(p.idee) : "Post"}</b>
                       <span className="text-sm text-muted">Publié le {new Date(p.date_publication).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}</span>
                     </span>
                     <span className="text-right">
-                      <b className="block font-titre text-lg">{nombre(d?.vues ?? 0)}</b>
-                      <small className="text-xs text-muted">vues</small>
+                      {d ? (
+                        <><b className="block font-titre text-lg">{nombre(d.vues)}</b><small className="text-xs text-muted">vues</small></>
+                      ) : <small className="text-xs font-bold text-muted">à venir</small>}
                     </span>
                   </button>
                   {ouvre && <Detail releves={p.statistique} />}
+                  {ouvre && p.instagram_url && (
+                    <a href={p.instagram_url} target="_blank" rel="noreferrer" className="text-sm font-extrabold text-lagoon underline">Voir sur Instagram</a>
+                  )}
                 </li>
               );
             })}
@@ -98,7 +129,7 @@ function dernier(p: PostPublie): Releve | undefined {
 
 // L'évolution des vues, jour après jour, en barres simples
 function Detail({ releves }: { releves: Releve[] }) {
-  if (!releves.length) return <p className="m-0 text-sm text-muted">Les premiers chiffres arrivent demain.</p>;
+  if (!releves.length) return <p className="m-0 text-sm text-muted">Pas encore de chiffres : touche « Mettre à jour » pour les lire sur Instagram.</p>;
   const max = Math.max(...releves.map((r) => r.vues), 1);
   const d = releves[releves.length - 1];
   return (
