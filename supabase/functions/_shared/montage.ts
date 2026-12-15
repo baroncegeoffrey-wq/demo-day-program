@@ -161,3 +161,54 @@ export function normaliserRetouche(brut: unknown): { reglages: Reglages; musique
   const reponse = typeof o.reponse === "string" && o.reponse.trim() ? o.reponse.trim() : "C'est fait.";
   return { reglages: normaliserReglages(o.reglages), musique, reponse };
 }
+
+// ---------- Caler le montage sur la musique ----------
+// Exemple avec Léa : elle choisit un son à 120 BPM (un temps toutes les 0,5 s). Ses plans de 2,3 s et 1,8 s
+// deviennent 2,5 s et 2 s : chaque coupe tombe pile sur un temps, comme dans un montage pro.
+
+export interface Rythme {
+  periode: number; // secondes entre deux temps
+  phase: number;   // moment du premier temps, en secondes
+}
+
+// Trouve le tempo à partir d'une courbe d'« attaques » (hausses d'énergie), une valeur tous les `pas` secondes
+export function estimerTempo(attaques: number[], pas: number): Rythme | null {
+  if (attaques.length < 50 || pas <= 0) return null;
+  const moyenne = attaques.reduce((a, b) => a + b, 0) / attaques.length;
+  const x = attaques.map((v) => Math.max(0, v - moyenne));
+  let meilleur = { lag: 0, score: 0 };
+  const lagMin = Math.round(0.33 / pas), lagMax = Math.round(1.0 / pas); // de 60 à 180 BPM
+  for (let lag = lagMin; lag <= lagMax; lag++) {
+    let s = 0;
+    for (let i = 0; i + lag < x.length; i++) s += x[i] * x[i + lag];
+    s /= x.length - lag;
+    if (s > meilleur.score) meilleur = { lag, score: s };
+  }
+  if (!meilleur.lag || meilleur.score <= 0) return null;
+  // La phase : le décalage où les temps tombent sur le plus d'attaques
+  let phase = { k: 0, score: -1 };
+  for (let k = 0; k < meilleur.lag; k++) {
+    let s = 0;
+    for (let i = k; i < x.length; i += meilleur.lag) s += x[i];
+    if (s > phase.score) phase = { k, score: s };
+  }
+  return { periode: meilleur.lag * pas, phase: phase.k * pas };
+}
+
+// Déplace chaque coupe sur le temps le plus proche (au moins un temps et 0,6 s par plan)
+export function calerSurTemps(durees: number[], r: Rythme): number[] {
+  if (!durees.length || !(r.periode > 0.2)) return durees;
+  const pasMin = Math.max(1, Math.ceil(0.6 / r.periode));
+  const temps = (t: number) => Math.max(0, Math.round((t - r.phase) / r.periode));
+  const resultat: number[] = [];
+  let fin = 0, debutBeat = 0, cumul = 0;
+  durees.forEach((d) => {
+    cumul += d;
+    let beat = temps(cumul);
+    if (beat - debutBeat < pasMin) beat = debutBeat + pasMin;
+    const t = r.phase + beat * r.periode;
+    resultat.push(Math.round((t - fin) * 100) / 100);
+    fin = t; debutBeat = beat;
+  });
+  return resultat;
+}

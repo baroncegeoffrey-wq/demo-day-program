@@ -75,7 +75,8 @@ export async function envoyerReel(sb: SupabaseClient, post: Pick<Post, "id" | "c
 
 export type { Son };
 
-export interface Audio extends Partial<Son> { id: string; volume_son?: number; volume_video?: number; integre?: boolean }
+// id « original » = le son de la vidéo d'origine ; id « aucun » = sans musique (choix fait)
+export interface Audio extends Partial<Son> { id: string; volume_son?: number; volume_video?: number; integre?: boolean; debut_s?: number }
 
 async function erreurDe(error: unknown): Promise<Error> {
   const reponse = (error as { context?: unknown }).context;

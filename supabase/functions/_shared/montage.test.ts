@@ -1,6 +1,7 @@
 // Tests des réglages du montage : node --experimental-strip-types supabase/functions/_shared/montage.test.ts
 import assert from "node:assert/strict";
 import { appliquerReglages, normaliserReglages, normaliserRetouche, REGLAGES_DEFAUT } from "./montage.ts";
+import { estimerTempo, calerSurTemps } from "./montage.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -37,6 +38,22 @@ test("retouche : musique et réponse", () => {
   assert.equal(x.musique, "rap motivation");
   assert.equal(x.reponse, "Texte agrandi.");
   assert.equal(normaliserRetouche({}).musique, null);
+});
+
+
+test("tempo : un battement toutes les 0,5 s est retrouvé, avec son décalage", () => {
+  const pas = 0.01;
+  const courbe = Array.from({ length: 1000 }, (_, i) => ((i - 12) % 50 === 0 && i >= 12 ? 1 : 0.05));
+  const r = estimerTempo(courbe, pas)!;
+  assert.ok(Math.abs(r.periode - 0.5) < 0.011, String(r.periode));
+  assert.ok(Math.abs(r.phase - 0.12) < 0.011, String(r.phase));
+});
+
+test("calage : les coupes tombent sur les temps, aucun plan trop court", () => {
+  const d = calerSurTemps([2.3, 1.8, 0.3, 3], { periode: 0.5, phase: 0 });
+  let t = 0;
+  for (const x of d) { t += x; assert.ok(Math.abs(t / 0.5 - Math.round(t / 0.5)) < 0.01); assert.ok(x >= 0.6); }
+  assert.deepEqual(d, [2.5, 1.5, 1, 2.5]);
 });
 
 console.log(`\n${ok} tests de montage OK`);

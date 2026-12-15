@@ -1,0 +1,46 @@
+// Écoute la musique choisie dans le téléphone et trouve son tempo, pour caler les coupes du Reel dessus.
+//
+// Exemple avec Léa : elle choisit un son tendance. On décode les 30 premières secondes, on repère les
+// « attaques » (les moments où le son cogne : grosse caisse, claquement) et on en déduit le tempo.
+// Le montage met ensuite chaque coupe sur un temps (voir calerSurTemps).
+
+import { estimerTempo, type Rythme } from "../../supabase/functions/_shared/montage";
+
+const cache = new Map<string, Promise<Rythme | null>>();
+
+export function analyserRythme(url: string): Promise<Rythme | null> {
+  if (!cache.has(url)) cache.set(url, analyser(url).catch(() => null));
+  return cache.get(url)!;
+}
+
+async function analyser(url: string): Promise<Rythme | null> {
+  const donnees = await (await fetch(url)).arrayBuffer();
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = new Ctx();
+  try {
+    const son = await new Promise<AudioBuffer>((ok, ko) => ctx.decodeAudioData(donnees, ok, ko));
+    const taux = son.sampleRate;
+    const n = Math.min(son.length, Math.round(taux * 30));
+    // Un seul canal, avec un filtre passe-bas simple : on écoute surtout la grosse caisse
+    const canaux = Array.from({ length: son.numberOfChannels }, (_, c) => son.getChannelData(c));
+    const fenetre = Math.round(taux * 0.01); // une valeur toutes les 10 ms
+    const energies: number[] = [];
+    let filtre = 0;
+    const a = Math.exp(-2 * Math.PI * 180 / taux);
+    for (let debut = 0; debut + fenetre <= n; debut += fenetre) {
+      let e = 0;
+      for (let i = debut; i < debut + fenetre; i++) {
+        let x = 0;
+        for (const c of canaux) x += c[i];
+        filtre = a * filtre + (1 - a) * (x / canaux.length);
+        e += filtre * filtre;
+      }
+      energies.push(Math.sqrt(e / fenetre));
+    }
+    // Les attaques : seulement les hausses d'énergie
+    const attaques = energies.map((e, i) => (i ? Math.max(0, e - energies[i - 1]) : 0));
+    return estimerTempo(attaques, 0.01);
+  } finally {
+    ctx.close().catch(() => {});
+  }
+}

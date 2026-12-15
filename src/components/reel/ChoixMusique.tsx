@@ -1,6 +1,6 @@
 "use client";
-// La musique du Reel : un son Instagram (tendance, son de la vidéo d'origine, ou recherche).
-// On écoute l'extrait ici ; Instagram pose le vrai son sur le Reel au moment de la publication.
+// La musique du Reel : le son de la vidéo d'origine, un son tendance, ou une recherche.
+// Le son choisi est mixé dans le Reel monté, avec les coupes calées sur ses temps.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Feuille } from "@/components/ui/Feuille";
@@ -9,11 +9,12 @@ import { chercherSons, type Audio, type Son } from "@/lib/montage";
 
 type Onglet = "tendance" | "original" | "recherche";
 
-export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
+export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOriginal = null }: {
   audio: Audio | null;
   compteSource: string;             // pour retrouver le son de la vidéo d'origine
   surChoix: (son: Son | null) => void;
   ouvrirAvec?: string | null;       // une recherche demandée à la voix : on ouvre la liste dessus
+  sonOriginal?: Son | null;         // le son exact de la vidéo d'origine (lu depuis la vidéo)
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [onglet, setOnglet] = useState<Onglet>("tendance");
@@ -31,6 +32,7 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
       const nom = compteSource.replace(/^@/, "");
       if (o === "tendance") { setSons(await chercherSons(sb, undefined, "music")); return; }
       if (o === "original") {
+        if (sonOriginal) { setSons([sonOriginal]); return; }
         const r = await chercherSons(sb, nom, "original_sound");
         if (!r.length) setNote(`Le son de @${nom} n'est pas disponible pour les applis. Voici les sons tendance.`);
         setSons(r.length ? r : await chercherSons(sb, undefined, "music"));
@@ -45,7 +47,7 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e)); setSons([]);
     }
-  }, [compteSource]);
+  }, [compteSource, sonOriginal]);
 
   // Une recherche dictée (« une musique plus énergique ») ouvre la liste sur cette recherche
   useEffect(() => {
@@ -54,7 +56,10 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
     return () => clearTimeout(t);
   }, [ouvrirAvec, charger]);
 
-  function ouvrir() { setOuvert(true); if (!sons) charger(onglet, recherche); }
+  function ouvrir() {
+    const o = sonOriginal && !audio ? "original" : onglet;
+    setOnglet(o); setOuvert(true); if (!sons || o !== onglet) charger(o, recherche);
+  }
   function changer(o: Onglet) { setOnglet(o); if (o !== "recherche") charger(o, ""); else setSons([]); }
   function jouer(s: Son) {
     lecteur.current?.pause();
@@ -108,8 +113,8 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec }: {
             </li>
           ))}
         </ul>
-        {audio && <button onClick={() => { surChoix(null); fermer(); }} className="lien self-center text-sm">Sans musique</button>}
-        <p className="m-0 text-xs text-muted">Tu entends un extrait ici. Instagram pose le vrai son sur ton Reel au moment de la publication.</p>
+        <button onClick={() => { surChoix(null); fermer(); }} className="lien self-center text-sm">Sans musique (garder le son de mes vidéos)</button>
+        <p className="m-0 text-xs text-muted">Le son choisi est mixé dans ton Reel, et les coupes tombent sur ses temps.</p>
       </Feuille>
     </>
   );

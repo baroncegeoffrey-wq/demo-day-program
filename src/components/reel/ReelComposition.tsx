@@ -68,7 +68,8 @@ export interface ReelProps extends Record<string, unknown> {
   compte: string;   // « magwear », sans @
   serveur?: boolean; // rendu sur ordinateur ou serveur : lecture vidéo par ffmpeg (plus fiable)
   reglages?: Reglages;    // post.montage (taille du texte, transitions, étalonnage...)
-  musique?: string | null; // le son Instagram choisi : mixé dans le Reel monté
+  musique?: string | null; // le son choisi (Instagram ou celui de la vidéo d'origine) : mixé dans le Reel monté
+  musique_debut_s?: number; // où commence la musique (son de l'original : au début du passage reproduit)
 }
 
 const imagesDuPlan = (p: PlanReel) => Math.max(1, Math.round(Math.min(Math.max(p.duree_s, 0.5), 15) * FPS));
@@ -82,12 +83,12 @@ export function dureeReel(plans: PlanReel[], reglages: Reglages = REGLAGES_DEFAU
   return Math.max(FPS, somme - DUREE_TRANSITION[reglages.transitions] * nbTransitions);
 }
 
-export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DEFAUT, musique }: ReelProps) {
+export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DEFAUT, musique, musique_debut_s }: ReelProps) {
   const t = DUREE_TRANSITION[reglages.transitions];
   const elements = plans.flatMap((p, i) => {
     const plan = (
       <TransitionSeries.Sequence key={`p${i}`} durationInFrames={imagesDuPlan(p)}>
-        <Plan plan={p} numero={i + 1} serveur={serveur} reglages={reglages} />
+        <Plan plan={p} numero={i + 1} serveur={serveur} reglages={reglages} sousMusique={!!musique} />
       </TransitionSeries.Sequence>
     );
     const dernier = i === plans.length - 1;
@@ -110,7 +111,7 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
           </TransitionSeries.Sequence>
         )}
       </TransitionSeries>
-      {musique ? <Musique src={musique} /> : null}
+      {musique ? <Musique src={musique} debut={musique_debut_s ?? 0} /> : null}
     </AbsoluteFill>
   );
 }
@@ -137,7 +138,7 @@ function Media({ plan, style, muet, serveur, volume = 1 }: { plan: PlanReel; sty
   );
 }
 
-function Plan({ plan, numero, serveur, reglages }: { plan: PlanReel; numero: number; serveur?: boolean; reglages: Reglages }) {
+function Plan({ plan, numero, serveur, reglages, sousMusique }: { plan: PlanReel; numero: number; serveur?: boolean; reglages: Reglages; sousMusique?: boolean }) {
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   // Le « punch » d'entrée (zoom qui se pose en 0,2 s), puis une poussée lente : l'image ne reste jamais figée
@@ -146,7 +147,8 @@ function Plan({ plan, numero, serveur, reglages }: { plan: PlanReel; numero: num
   const zoom = punch * pousse;
   const filtre = FILTRE[reglages.etalonnage];
   const plein: React.CSSProperties = { width: "100%", height: "100%", ...(filtre !== "none" ? { filter: filtre } : {}) };
-  const volume = reglages.son_video / 100;
+  // Avec une musique, le son des clips passe en fond (sinon le bruit du tournage couvre la musique)
+  const volume = (reglages.son_video / 100) * (sousMusique ? 0.25 : 1);
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#120B1A", overflow: "hidden" }}>
@@ -241,10 +243,10 @@ function TexteEcran({ texte, role, reglages }: { texte: string; role: PlanReel["
 
 // La fin : le nom de la marque, pour qu'on se souvienne d'où vient le Reel
 // La musique : arrive en douceur et s'éteint sur la dernière demi-seconde
-function Musique({ src }: { src: string }) {
+function Musique({ src, debut }: { src: string; debut: number }) {
   const { durationInFrames } = useVideoConfig();
   return (
-    <Audio src={source(src)} volume={(f) => 0.8 * interpolate(f, [0, 8, durationInFrames - 15, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
+    <Audio src={source(src)} trimBefore={debut > 0 ? Math.round(debut * FPS) : undefined} volume={(f) => 0.8 * interpolate(f, [0, 8, durationInFrames - 15, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
   );
 }
 

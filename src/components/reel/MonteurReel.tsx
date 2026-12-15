@@ -20,14 +20,16 @@ type Etat =
   | { e: "pret"; reel: ReelMonte }
   | { e: "impossible"; raison: string };
 
-export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglages = REGLAGES_DEFAUT, musique = null }: {
+export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglages = REGLAGES_DEFAUT, musique = null, musiqueDebut = 0, enAttente = false }: {
   post: Pick<Post, "id" | "creatrice_id">;
   plans: PlanReel[];
   compte: string;
   dernierClip: string | null; // dernière modification (clip ou réglages) : si elle est plus récente que le Reel, on remonte
   surPret?: (pret: boolean) => void;
   reglages?: Reglages;
-  musique?: string | null;    // extrait du son choisi, joué dans l'aperçu
+  musique?: string | null;    // le son choisi, mixé dans le Reel
+  musiqueDebut?: number;      // où commence le son (son de l'original)
+  enAttente?: boolean;        // le son n'est pas encore choisi : on ne monte pas tout de suite
 }) {
   const [etat, setEtat] = useState<Etat>({ e: "verif" });
   const lance = useRef(false);
@@ -46,7 +48,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
   }
   const complet = plans.length > 0 && plans.every((p) => p.src);
   const props = { plans, compte: compte.replace(/^@/, ""), reglages };
-  const cle = (musique ?? "") + plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse]));
+  const cle = (musique ?? "") + musiqueDebut + plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse]));
 
   const monter = useCallback(async () => {
     const sb = supabase();
@@ -57,7 +59,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
       const progres = (p: number) => setEtat({ e: "montage", progres: p, envoi: false });
       let fichier: Blob;
       try {
-        fichier = await monterReel({ plans, compte: compte.replace(/^@/, ""), reglages, musique }, progres);
+        fichier = await monterReel({ plans, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut }, progres);
       } catch (e) {
         if (!musique) throw e;
         console.warn("Montage avec la musique impossible, on monte sans :", e);
@@ -82,11 +84,11 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
       if (fini) return;
       const aJour = reel && (!dernierClip || new Date(reel.fait_le) >= new Date(dernierClip));
       if (aJour) { setEtat({ e: "pret", reel: reel! }); return; }
-      if (!complet) { setEtat({ e: "apercu" }); return; }
+      if (!complet || enAttente) { setEtat({ e: "apercu" }); return; }
       if (!lance.current) { lance.current = true; monter(); }
     })();
     return () => { fini = true; };
-  }, [cle, dernierClip, complet, post, monter]);
+  }, [cle, dernierClip, complet, enAttente, post, monter]);
 
   useEffect(() => { surPret?.(etat.e === "pret"); }, [etat.e, surPret]);
 
@@ -116,7 +118,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
       <div className={cadre}>
         <Player
           component={ReelComposition}
-          inputProps={{ ...props, musique }}
+          inputProps={{ ...props, musique, musique_debut_s: musiqueDebut }}
           durationInFrames={dureeReel(plans, reglages)}
           fps={FPS}
           compositionWidth={LARGEUR}
@@ -139,7 +141,9 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
           </div>
         )}
       </div>
-      {etat.e === "apercu" && <p className="m-0 text-center text-[13px] text-muted">Aperçu en direct. Le Reel se monte tout seul quand tous les plans sont filmés.</p>}
+      {etat.e === "apercu" && <p className="m-0 text-center text-[13px] text-muted">{enAttente && complet
+        ? "Tous tes plans sont là. Choisis ton son juste en dessous : le montage se cale dessus."
+        : "Aperçu en direct. Le Reel se monte tout seul quand tous les plans sont filmés."}</p>}
       {etat.e === "impossible" && (
         <p className="insight m-0 flex items-start gap-2"><Icone nom="recharger" taille={18} />
           <span>Montage impossible ici : {etat.raison} Ouvre l&apos;app dans Chrome ou Safari à jour, ou <button className="lien" onClick={() => monter()}>réessaie</button>.</span>
