@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createSandbox, renderMediaOnVercel } from "@remotion/vercel";
 import { Sandbox, Snapshot } from "@vercel/sandbox";
+import { get, put } from "@vercel/blob";
 import { waitUntil } from "@vercel/functions";
 import { createClient } from "@supabase/supabase-js";
 
@@ -45,32 +46,53 @@ async function copierMontage(machine: Sandbox) {
   for (let i = 0; i < fichiers.length; i += 40) await machine.writeFiles(fichiers.slice(i, i + 40));
 }
 
-// Les sauvegardes réussies, la plus récente d'abord
-async function sauvegardes() {
-  const page = await Snapshot.list({ limit: 20 });
-  return page.json.snapshots.filter((s) => s.status === "created").sort((a, b) => b.createdAt - a.createdAt);
+// La sauvegarde de NOTRE machine (la liste de Vercel contient aussi celles des autres projets du compte) :
+// son identifiant est rangé dans le Blob store du projet
+const CLE = "montage/sauvegarde.json";
+const ACCES = ["private", "public"] as const;
+
+async function lireSauvegarde(): Promise<string | null> {
+  for (const access of ACCES) {
+    try {
+      const b = await get(CLE, { access, useCache: false });
+      if (b) return (JSON.parse(await new Response(b.stream).text()) as { id?: string }).id ?? null;
+      return null;
+    } catch { /* l'autre type d'accès */ }
+  }
+  return null;
 }
 
-// La machine prête (Chrome + Remotion) : la plus récente sauvegarde, sinon on en crée une (1 à 2 min, une seule fois)
-async function machinePrete(dire: (m: Message) => Promise<void>) {
-  try {
-    const dispo = await sauvegardes();
-    if (dispo[0]) {
-      await dire({ type: "etape", texte: "On prépare la table de montage", progres: 0.05 });
-      return await Sandbox.create({ source: { type: "snapshot", snapshotId: dispo[0].id }, resources: RESSOURCES, timeout: DUREE_MACHINE });
-    }
-  } catch (e) {
-    console.warn("montage : pas de sauvegarde utilisable", e);
+async function ecrireSauvegarde(id: string) {
+  for (const access of ACCES) {
+    try {
+      await put(CLE, JSON.stringify({ id, le: new Date().toISOString() }), { access, contentType: "application/json", addRandomSuffix: false, allowOverwrite: true });
+      return;
+    } catch (e) { if (access === "public") throw e; }
   }
-  await dire({ type: "etape", texte: "Première fois : on installe la table de montage (1 à 2 min)", progres: 0.02 });
+}
+
+// La machine prête (Chrome + Remotion) : notre sauvegarde, sinon on en crée une (30 s à 2 min, une seule fois)
+async function machinePrete(dire: (m: Message) => Promise<void>) {
+  const id = await lireSauvegarde().catch(() => null);
+  if (id) {
+    try {
+      const s = await Snapshot.get({ snapshotId: id });
+      if (s.status === "created") {
+        await dire({ type: "etape", texte: "On prépare la table de montage", progres: 0.05 });
+        return await Sandbox.create({ source: { type: "snapshot", snapshotId: id }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+      }
+    } catch (e) {
+      console.warn("montage : sauvegarde inutilisable", e);
+    }
+  }
+  await dire({ type: "etape", texte: "Première fois : on installe la table de montage (1 min)", progres: 0.02 });
   const neuve = await createSandbox({
     resources: RESSOURCES,
     onProgress: async ({ progress }) => dire({ type: "etape", texte: "Installation de la table de montage", progres: 0.02 + progress * 0.2 }),
   });
-  await neuve.snapshot({ expiration: 0 }); // la sauvegarde arrête cette machine
-  const s = (await sauvegardes())[0];
-  if (!s) throw new Error("La table de montage n'a pas pu être sauvegardée.");
-  return await Sandbox.create({ source: { type: "snapshot", snapshotId: s.id }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+  const sauvegarde = await neuve.snapshot({ expiration: 0 }); // la sauvegarde arrête cette machine
+  await ecrireSauvegarde(sauvegarde.snapshotId);
+  return await Sandbox.create({ source: { type: "snapshot", snapshotId: sauvegarde.snapshotId }, resources: RESSOURCES, timeout: DUREE_MACHINE });
 }
 
 export async function POST(req: Request) {
