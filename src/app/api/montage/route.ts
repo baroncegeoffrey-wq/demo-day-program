@@ -46,6 +46,20 @@ async function copierMontage(machine: Sandbox) {
   for (let i = 0; i < fichiers.length; i += 40) await machine.writeFiles(fichiers.slice(i, i + 40));
 }
 
+// Remotion range une glibc récente dans /tmp, qui ne survit pas à la sauvegarde : on la remet si besoin
+const GLIBC = `set -e
+if [ ! -e /tmp/glibc235/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 ]; then
+  mkdir -p /tmp/glibc235 && cd /tmp
+  curl -fsSL -o libc6.deb https://launchpadlibrarian.net/612471225/libc6_2.35-0ubuntu3.1_amd64.deb || curl -fsSL -o libc6.deb https://remotion.media/libc6_2.35-0ubuntu3.1_amd64.deb
+  ar x libc6.deb && zstd -q -f -d data.tar.zst -o data.tar && tar xf data.tar -C /tmp/glibc235 --strip-components=1
+  rm -f libc6.deb data.tar data.tar.zst control.tar.zst debian-binary
+fi`;
+
+async function remettreGlibc(machine: Sandbox) {
+  const r = await machine.runCommand({ cmd: "bash", args: ["-c", GLIBC] });
+  if (r.exitCode !== 0) throw new Error("Préparation de la machine impossible : " + (await r.stderr()).slice(0, 300));
+}
+
 // La sauvegarde de NOTRE machine (la liste de Vercel contient aussi celles des autres projets du compte) :
 // son identifiant est rangé dans le Blob store du projet
 const CLE = "montage/sauvegarde.json";
@@ -123,12 +137,8 @@ export async function POST(req: Request) {
     let machine: Sandbox | null = null;
     try {
       machine = await machinePrete(dire);
-      if (req.headers.get("x-diagnostic")) {
-        const d = await machine.runCommand({ cmd: "sh", args: ["-c", "pwd; echo ---; ls -la /vercel; echo ---; ls /vercel/sandbox | head -20; id"] });
-        await dire({ type: "etape", texte: "diag: " + (await d.stdout()) + (await d.stderr()), progres: 0 });
-      }
       await dire({ type: "etape", texte: "On prépare ton montage", progres: 0.25 });
-      await copierMontage(machine);
+      await Promise.all([copierMontage(machine), remettreGlibc(machine)]);
 
       const { sandboxFilePath } = await renderMediaOnVercel({
         sandbox: machine,

@@ -13,5 +13,10 @@ await bundle({
   webpackOverride: (c) => ({ ...c, resolve: { ...c.resolve, alias: { ...(c.resolve?.alias ?? {}), "@": path.join(racine, "src") } } }),
 });
 // Sans les cartes de débogage (.map) : 4 fois plus léger à copier dans le serveur
-for (const f of fs.readdirSync(sortie)) if (f.endsWith(".map")) fs.rmSync(path.join(sortie, f));
+// (et on retire les liens vers ces cartes, sinon le rendu les cherche)
+for (const f of fs.readdirSync(sortie)) {
+  const fichier = path.join(sortie, f);
+  if (f.endsWith(".map")) fs.rmSync(fichier);
+  else if (f.endsWith(".js")) fs.writeFileSync(fichier, fs.readFileSync(fichier, "utf8").replace(/\n?\/\/# sourceMappingURL=\S+\s*$/, "\n"));
+}
 console.log("Montage prêt pour le serveur : " + sortie);
