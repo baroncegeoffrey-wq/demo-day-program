@@ -428,8 +428,10 @@ export function construirePrompt(c: Contexte, prises: Prise[] | null = null): st
 
 // ---------- Validation et nettoyage de la réponse ----------
 
+// Gemini oublie parfois les apostrophes : « l humour » devient « l'humour » (mais « 30 s et » ne change pas)
+export const apostrophes = (t: string) => t.replace(/(^|[\s«(])(?<!\d\s)([ldjmtsnc]|qu) (?=[aeiouyhàâéèêëîïôùûœ])/giu, "$1$2'");
 function texte(x: unknown, defaut = ""): string {
-  return typeof x === "string" ? x.trim() : defaut;
+  return typeof x === "string" ? apostrophes(x.trim()) : defaut;
 }
 function texteOuNull(x: unknown): string | null {
   const t = texte(x);

@@ -1,7 +1,7 @@
 // Tests de la logique des aides : node --experimental-strip-types supabase/functions/_shared/aides.test.ts
 import assert from "node:assert/strict";
 import {
-  normaliserLegende, construirePromptLegende, normaliserDecoupage, appliquerDecoupage,
+  normaliserLegende, construirePromptLegende, normaliserDecoupage, appliquerDecoupage, apostrophes,
   codeCourt, construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, trouverMedia, type Contexte,
 } from "./aides.ts";
@@ -159,6 +159,11 @@ test("découpage : deux caméras = deux plans, et une réponse vide ne bloque ri
   const prises = normaliserDecoupage({ morceaux: [bout(0, 3, { texte: "Avant" }), bout(3, 7, { camera: 2 })] })!;
   assert.deepEqual(prises.map((p) => [p.debut_s, p.duree_s, p.effets.length]), [[0, 3, 0], [3, 4, 0]]);
   assert.equal(normaliserDecoupage({}), null);
+});
+
+test("apostrophes oubliées : remises, sans toucher au reste", () => {
+  assert.equal(apostrophes("Coulisses de l ouverture : L humour et l authenticité, tente d ouvrir, qu elle rit"), "Coulisses de l'ouverture : L'humour et l'authenticité, tente d'ouvrir, qu'elle rit");
+  assert.equal(apostrophes("Filme 30 s et pose ton t shirt, il y a"), "Filme 30 s et pose ton t shirt, il y a");
 });
 
 test("effets de montage : gardés s'ils sont dans le plan, sinon retirés ; une prise unique peut durer 31 s", () => {
