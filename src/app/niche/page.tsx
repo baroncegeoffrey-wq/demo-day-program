@@ -170,6 +170,9 @@ function Niche() {
           <button className="btn" disabled={phrase.trim().length < 10} onClick={() => analyser(modif.compte, phrase.trim())}>
             Relancer l&apos;analyse <Icone nom="fleche" taille={18} />
           </button>
+          <button className="lien self-center py-2 text-sm" onClick={() => analyser(modif.compte)}>
+            Revenir à l&apos;analyse de mon Instagram
+          </button>
         </div>
       </Ecran>
     );
