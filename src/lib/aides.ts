@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Composition, Storyboard } from "../../supabase/functions/_shared/aides";
+import { corrigerAide } from "../../supabase/functions/_shared/francais";
 
 // Branche dev/refonte : on appelle la copie « -dev » de la fonction, pour ne pas toucher à celle en ligne.
 // À la fusion dans main : redéployer generer-aides avec ce code, puis remettre "generer-aides" ici.
@@ -17,7 +18,7 @@ export function lireAide(idee: { storyboard: string | null; composition_image: s
   if (!brut) return null;
   try {
     const a = JSON.parse(brut);
-    return a && (a.type === "video" || a.type === "photo") ? a : null;
+    return a && (a.type === "video" || a.type === "photo") ? corrigerAide(a as Aide) : null;
   } catch {
     return null;
   }

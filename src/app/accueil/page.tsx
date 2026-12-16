@@ -30,7 +30,7 @@ export default function PageAccueil() {
   return <Protege>{() => <Accueil />}</Protege>;
 }
 
-interface PostCourt { id: string; idee_id: string; date_publication: string; statut: string; idee: { titre: string } | null }
+interface PostCourt { id: string; idee_id: string; date_publication: string; statut: string; idee: { titre: string; storyboard: string | null; composition_image: string | null } | null }
 interface Action { surtitre: string; titre: string; texte: string; bouton: string; lien: string }
 interface PostSemaine { id: string; idee_id: string; date_publication: string; statut: string; idee: Idee | null }
 interface Ligne { cle: string; quand: Date; heure: boolean; idee: Idee; statut: "programme" | "a_filmer" | "a_photographier"; lien: string }
@@ -99,7 +99,7 @@ function Accueil() {
     const [{ count }, { data: g }, { data: p }, { data: tous }, { data: cr }, { data: ps }] = await Promise.all([
       sb.from("idee").select("id", { count: "exact", head: true }).eq("statut", "proposee"),
       sb.from("idee").select("*").eq("statut", "gardee"),
-      sb.from("post").select("id, idee_id, date_publication, statut, idee(titre)").neq("statut", "publie")
+      sb.from("post").select("id, idee_id, date_publication, statut, idee(titre, storyboard, composition_image)").neq("statut", "publie")
         .gte("date_publication", new Date(Date.now() - 86_400_000).toISOString()).order("date_publication"),
       sb.from("post").select("idee_id"),
       sb.from("creatrice").select("compte_instagram, posts_par_semaine").maybeSingle(),
@@ -151,7 +151,7 @@ function Accueil() {
         lien: `/idees/${aFilmer.id}`,
       }
     : brouillon
-      ? { surtitre: "Presque fini", titre: brouillon.idee?.titre ?? "Ton post", texte: "Tes clips sont là. Relis la légende et programme-le.", bouton: "Finir mon post", lien: `/posts/${brouillon.id}` }
+      ? { surtitre: "Presque fini", titre: brouillon.idee ? titreIdee(brouillon.idee) : "Ton post", texte: "Tes clips sont là. Relis la légende et programme-le.", bouton: "Finir mon post", lien: `/posts/${brouillon.id}` }
       : gardees.some((i) => !i.jour_prevu && !ideesAvecPost.has(i.id))
         ? { surtitre: "À planifier", titre: `${gardees.filter((i) => !i.jour_prevu && !ideesAvecPost.has(i.id)).length} idée(s) sans jour`, texte: "Choisis quand tu les postes : ta semaine se remplit toute seule.", bouton: "Planifier ma semaine", lien: "/calendrier" }
         : aSwiper > 0

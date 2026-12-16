@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/montage": ["./.remotion/**/*"],
   },
+  // Turbopack recopiait mediabunny (la librairie vidéo de Remotion) dans plusieurs fichiers : il se chargeait en double
+  // sur la page du storyboard (« Mediabunny was loaded twice »). Sans cette fusion, chaque module n'existe qu'une fois.
+  experimental: { turbopackScopeHoisting: false },
   turbopack: {
     rules: {
       "*.css": {

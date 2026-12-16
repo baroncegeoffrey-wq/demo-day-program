@@ -1,6 +1,8 @@
 // Program : logique des aides de création (storyboard vidéo, composition photo).
 // Code pur (pas d'appel réseau) : testable seul, utilisé par la fonction generer-aides.
 
+import { corrigerFrancais, REGLE_FRANCAIS } from "./francais.ts";
+
 // ---------- Les formats ----------
 
 export type Position = "gauche" | "centre" | "droite";
@@ -422,16 +424,15 @@ export function construirePrompt(c: Contexte, prises: Prise[] | null = null): st
     "- « legende_suggeree » : une légende prête à publier, dans le ton de la marque, 2 phrases max.",
     "- « hashtags » : 5 hashtags pertinents, en minuscules, avec le #.",
     "- Écris tout en français simple. N'invente pas de chiffres.",
+    REGLE_FRANCAIS,
   );
   return lignes.join("\n");
 }
 
 // ---------- Validation et nettoyage de la réponse ----------
 
-// Gemini oublie parfois les apostrophes : « l humour » devient « l'humour » (mais « 30 s et » ne change pas)
-export const apostrophes = (t: string) => t.replace(/(^|[\s«(])(?<!\d\s)([ldjmtsnc]|qu) (?=[aeiouyhàâéèêëîïôùûœ])/giu, "$1$2'");
 function texte(x: unknown, defaut = ""): string {
-  return typeof x === "string" ? apostrophes(x.trim()) : defaut;
+  return typeof x === "string" ? corrigerFrancais(x.trim()) : defaut;
 }
 function texteOuNull(x: unknown): string | null {
   const t = texte(x);
@@ -633,6 +634,7 @@ export function construirePromptLegende(
     `- Consigne : ${CONSIGNES_LEGENDE[consigne]}`,
     "Règles : en français, au tutoiement ou au vouvoiement selon la légende actuelle, 2 phrases maximum, 1 ou 2 emojis maximum, pas de hashtag dans la légende.",
     "« hashtags » : 5 hashtags pertinents pour ce post et cette marque, en minuscules, avec le #.",
+    REGLE_FRANCAIS,
   ].join("\n");
 }
 

@@ -1,10 +1,11 @@
 // Tests de la logique des aides : node --experimental-strip-types supabase/functions/_shared/aides.test.ts
 import assert from "node:assert/strict";
 import {
-  normaliserLegende, construirePromptLegende, normaliserDecoupage, appliquerDecoupage, apostrophes,
+  normaliserLegende, construirePromptLegende, normaliserDecoupage, appliquerDecoupage,
   codeCourt, construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, trouverMedia, type Contexte,
 } from "./aides.ts";
+import { accents, apostrophes, corrigerAide, corrigerFrancais } from "./francais.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -159,6 +160,18 @@ test("découpage : deux caméras = deux plans, et une réponse vide ne bloque ri
   const prises = normaliserDecoupage({ morceaux: [bout(0, 3, { texte: "Avant" }), bout(3, 7, { camera: 2 })] })!;
   assert.deepEqual(prises.map((p) => [p.debut_s, p.duree_s, p.effets.length]), [[0, 3, 0], [3, 4, 0]]);
   assert.equal(normaliserDecoupage({}), null);
+});
+
+test("accents oubliés : remis quand il n'y a aucun doute", () => {
+  assert.equal(corrigerFrancais("Un bijou charge d emotions"), "Un bijou chargé d'émotions");
+  assert.equal(accents("Decouvre ma creation, en lumiere naturelle. Idee cadeau pour ta mere"), "Découvre ma création, en lumière naturelle. Idée cadeau pour ta mère");
+  // On ne touche pas : Reel, hashtags, comptes, liens, noms propres, sigles, mots ambigus, texte déjà correct
+  for (const t of ["Ton Reel en 3 plans", "#creation #idee", "@creation.paris", "www.creation.fr", "Chez Maison Creation", "Le CA du mois", "Il a une cote, ou presque", "Une charge d'émotion", "Créé à la main, déjà prêt"]) assert.equal(accents(t), t);
+});
+
+test("aide enregistrée : les textes sont corrigés, pas les réglages ni les hashtags", () => {
+  const a = corrigerAide({ type: "video", titre: "Une idee", hashtags: ["#creation"], plans: [{ cadrage: "detail", texte_ecran: "Ma creation", effets: [{ type: "arret" }] }] });
+  assert.deepEqual(a, { type: "video", titre: "Une idée", hashtags: ["#creation"], plans: [{ cadrage: "detail", texte_ecran: "Ma création", effets: [{ type: "arret" }] }] });
 });
 
 test("apostrophes oubliées : remises, sans toucher au reste", () => {

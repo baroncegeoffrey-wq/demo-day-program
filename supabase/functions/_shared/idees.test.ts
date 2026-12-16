@@ -95,6 +95,7 @@ test("tri Gemini : on écarte le non reproductible, on réécrit titre et raison
   assert.ok(!r.some((x) => x.url_post === "u3")); // pas de verdict : pas proposée
   assert.ok(!("legende" in r[0]));
   assert.ok(construirePromptTri(candidats, { nom_marque: "Magwear", activite: null, cible: null, ton: null, niche: "Sport en couple" }).includes("Magwear"));
+  assert.ok(construirePromptTri(candidats, { nom_marque: "Magwear", activite: null, cible: null, ton: null, niche: "Sport en couple" }).includes("AVEC tous les accents"));
 });
 
 test("par défaut : que des Reels, et pas de concours ni de promo", () => {
