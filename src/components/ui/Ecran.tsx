@@ -66,9 +66,10 @@ const ONGLETS: { href: string; label: string; icone: NomIcone }[] = [
 export function BarreDuBas() {
   const chemin = usePathname();
   return (
+    // Une pilule flottante (maquette V1) : crème translucide, flou, fin bord blanc, ombre douce
     <nav aria-label="Navigation principale"
-      className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md px-3 pb-[max(10px,env(safe-area-inset-bottom))]">
-      <div className="grid grid-cols-5 rounded-[22px] border border-line bg-paper/95 p-1.5 shadow-[0_14px_30px_-18px_rgba(43,27,61,.55)] backdrop-blur">
+      className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md px-[14px] pb-[max(14px,env(safe-area-inset-bottom))]">
+      <div className="grid grid-cols-5 gap-0.5 rounded-full border border-white/80 bg-[rgba(255,253,248,.8)] p-1.5 shadow-[0_12px_32px_-12px_rgba(43,27,61,.35)] [-webkit-backdrop-filter:blur(16px)_saturate(1.5)] [backdrop-filter:blur(16px)_saturate(1.5)]">
         {ONGLETS.map((o) => {
           // Le storyboard d'une idée (/idees/[id]) fait partie de « Créer »
           const dansCreer = chemin.startsWith("/idees/");
@@ -77,16 +78,16 @@ export function BarreDuBas() {
           if (o.icone === "plus") {
             return (
               <Link key={o.href} href={o.href} aria-current={actif ? "page" : undefined}
-                className="flex min-h-12 flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold text-lagoon">
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-lagoon text-white"><Icone nom="plus" taille={20} /></span>
+                className="flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-extrabold text-lagoon">
+                <span className="-mt-1.5 grid h-[34px] w-[34px] place-items-center rounded-xl bg-lagoon text-white shadow-[0_6px_14px_-6px_rgba(15,125,116,.7)]"><Icone nom="plus" taille={22} /></span>
                 {o.label}
               </Link>
             );
           }
           return (
             <Link key={o.href} href={o.href} aria-current={actif ? "page" : undefined}
-              className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-bold ${actif ? "bg-soft text-lagoon" : "text-muted"}`}>
-              <Icone nom={o.icone} />
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-bold text-plum ${actif ? "bg-[rgba(43,27,61,.1)]" : ""}`}>
+              <Icone nom={o.icone} taille={22} />
               {o.label}
             </Link>
           );

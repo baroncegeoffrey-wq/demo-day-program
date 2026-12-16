@@ -52,6 +52,7 @@ C'est pour ça que tous les champs du profil sont **facultatifs** : au moment de
 | `ton` | texte | non | Le ton de ses publications | `Chaleureux` |
 | `posts_par_semaine` | entier | non | Son rythme voulu, de 1 à 7 | `3` |
 | `compte_instagram` | texte | non, unique | Son @ Instagram | `@atelier.lea` |
+| `site_web` | texte | non | Son site internet, s'il existe (ajouté par `20261215170000_creatrice_site_web.sql`) | `atelierlea.fr` |
 | `created_at` | date et heure | auto | Création du profil | `2026-12-14 10:40` |
 | `updated_at` | date et heure | auto | Dernière modification (mise à jour toute seule) | `2026-12-14 10:45` |
 

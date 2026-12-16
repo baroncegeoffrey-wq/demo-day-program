@@ -49,7 +49,7 @@ function repondre(statut: number, corps: unknown) {
 // Lit les derniers posts d'un compte pro. Si Meta refuse view_count, on réessaie sans.
 async function lireCompte(nom: string): Promise<CompteBD> {
   const essayer = async (champs: string) => {
-    const bd = `business_discovery.username(${nom}){username,media.limit(40){permalink,caption,media_type,media_product_type,like_count,comments_count,${champs}timestamp}}`;
+    const bd = `business_discovery.username(${nom}){username,media.limit(40){permalink,caption,media_type,media_product_type,media_url,like_count,comments_count,${champs}timestamp}}`;
     const url = `https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}?fields=${encodeURIComponent(bd)}`;
     return await fetch(url, { headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(20_000) });
   };
