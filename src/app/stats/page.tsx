@@ -13,7 +13,7 @@ import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { nombre } from "@/lib/format";
 import { titreIdee } from "@/lib/aides";
-import { barres, bilan, dateCourte, lireStats, meilleurFormat, pourcent, top3, type Chiffre, type Periode, type StatsInsta } from "@/lib/stats";
+import { barres, bilan, dateCourte, lireStats, meilleurFormat, top3, type Chiffre, type Periode, type StatsInsta } from "@/lib/stats";
 
 export default function PageStats() {
   return <Protege>{() => <Ecran><StatsInstagram /><PubliesProgram /></Ecran>}</Protege>;
@@ -78,7 +78,7 @@ function StatsInstagram() {
   const cartes: { t: string; c: Chiffre; v: string }[] = [
     b.vues ? { t: "Vues", c: b.vues, v: nombre(b.vues.valeur) } : null,
     b.interactions ? { t: "J'aime + commentaires", c: b.interactions, v: nombre(b.interactions.valeur) } : null,
-    b.engagement ? { t: "Engagement", c: b.engagement, v: pourcent(b.engagement.valeur) } : null,
+    b.engagement ? { t: "Engagement", c: b.engagement, v: pourcentFin(b.engagement.valeur) } : null,
   ].filter((x): x is { t: string; c: Chiffre; v: string } => !!x);
   const graph = barres(stats, periode);
   const aDesVues = graph.some((x) => x.vues !== null);
@@ -117,7 +117,9 @@ function StatsInstagram() {
               </div>
             ))}
           </div>
-          <p className="m-0 text-[12px] text-muted">Tes {b.posts} post{b.posts > 1 ? "s" : ""} publié{b.posts > 1 ? "s" : ""} {p.texte}, comparés à la période d&apos;avant quand on l&apos;a.</p>
+          <p className="m-0 text-[12px] text-muted">
+            {b.posts > 1 ? `Tes ${b.posts} posts publiés ${p.texte}, comparés` : `Ton post publié ${p.texte}, comparé`} à la période d&apos;avant quand on l&apos;a.
+          </p>
         </div>
       )}
 
@@ -158,9 +160,9 @@ function StatsInstagram() {
           <div className="grid grid-cols-2 gap-2">
             {top.map((x, i) => (
               <a key={x.id} href={x.lien ?? undefined} target="_blank" rel="noreferrer"
-                className={`relative block overflow-hidden rounded-2xl bg-plum ${i === 0 ? "col-span-2 aspect-[4/5]" : "aspect-[3/4]"}`}>
+                className={`relative block overflow-hidden rounded-2xl bg-plum ${i === 0 ? "col-span-2 aspect-[4/3]" : "aspect-[4/5]"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {x.image && <img src={x.image} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                {x.image && <img src={x.image} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />}
                 <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-cream font-serif text-lg italic text-plum">{i + 1}</span>
                 <span className="absolute inset-x-0 bottom-0 flex flex-col bg-gradient-to-t from-plum/90 to-transparent px-3 pb-3 pt-10 text-cream">
                   <b className={`font-titre leading-tight ${i === 0 ? "text-2xl" : "text-base"}`}>
@@ -179,6 +181,15 @@ function StatsInstagram() {
       )}
     </>
   );
+}
+
+// L'engagement en % : 2 décimales sous 0,1 % (0,04 %), jamais « 0,0 % » quand il y a des j'aime ou des commentaires
+function pourcentFin(x: number): string {
+  const p = x * 100;
+  if (p === 0) return "0 %";
+  const t = p < 0.1 ? p.toFixed(2) : p < 10 ? p.toFixed(1) : p.toFixed(0);
+  if (Number(t) === 0) return "< 0,01 %";
+  return `${t.replace(".", ",")} %`;
 }
 
 // « +12 % », « −8 % » ou « Stable », seulement quand on a la période d'avant

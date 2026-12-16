@@ -25,6 +25,17 @@ test("choix : comptes actifs, sans soi-même, 8 au plus", () => {
   assert.ok(!c.some((x) => x.compte === "moi" || x.compte === "c0"));
 });
 
+test("choix : mélange des tailles, 2 gros au plus quand il y a mieux", () => {
+  const g = (n: string, a: number) => ({ compte: n, abonnes: a, nb_posts: 50, raison: "" });
+  const v = [g("gymshark", 8_900_000), g("lulu", 5_000_000), g("alo", 4_000_000), g("nike", 9_000_000), g("gros5", 1_000_000),
+    g("m1", 80_000), g("m2", 50_000), g("m3", 120_000), g("p1", 4_000), g("p2", 12_000), g("p3", 900), g("p4", 2_000)];
+  const c = choisirComptes(v, null).map((x) => x.compte);
+  assert.equal(c.length, 8);
+  assert.deepEqual(c, ["p1", "p2", "p3", "m1", "m2", "m3", "gymshark", "lulu"]);
+  const seulsGros = choisirComptes([g("a", 1e6), g("b", 2e6), g("c", 3e6)], null);
+  assert.equal(seulsGros.length, 3);
+});
+
 test("prompt : compte illisible géré", () => {
   assert.ok(construirePromptNiche(null, "Je fais des bougies").includes("Compte non lisible"));
 });
