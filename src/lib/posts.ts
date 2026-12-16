@@ -91,6 +91,10 @@ export function estPostPhoto(format: string, medias: Media[]): boolean {
   return format !== "reel" || (medias.length > 0 && medias.every(estPhotoAPublier));
 }
 
+// Combien de temps chaque photo reste à l'écran dans un diaporama en musique : 8 s au moins en tout, 3 s par photo.
+// Exemple : 1 photo = 8 s, 2 photos = 4 s chacune, 5 photos = 3 s chacune.
+export const dureePhoto = (nb: number): number => Math.max(3, 8 / Math.max(1, nb));
+
 // Les photos d'un post, dans l'ordre choisi. Elles remplacent tout ce qu'il y avait avant.
 export async function envoyerPhotos(sb: SupabaseClient, post: Post, photos: File[]): Promise<void> {
   for (const [i, f] of photos.entries()) await envoyerMedia(sb, post, i + 1, f, "photo");

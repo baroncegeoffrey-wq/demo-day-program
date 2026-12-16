@@ -9,12 +9,13 @@ import { chercherSons, type Audio, type Son } from "@/lib/montage";
 
 type Onglet = "tendance" | "original" | "recherche";
 
-export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOriginal = null, cache = false }: {
+export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOriginal = null, cache = false, photos = false }: {
   audio: Audio | null;
   compteSource: string;             // pour retrouver le son de la vidéo d'origine
   surChoix: (son: Son | null) => void;
   ouvrirAvec?: string | null;       // une recherche demandée à la voix : on ouvre la liste dessus
   sonOriginal?: Son | null;         // le son exact de la vidéo d'origine (lu depuis la vidéo)
+  photos?: boolean;                 // un post photo : la musique est facultative, et le transforme en Reel
   cache?: boolean;                  // le choix rapide est affiché : on garde seulement la liste complète
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -72,17 +73,19 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOri
 
   return (
     <>
-      {!cache && <button onClick={ouvrir} className={`card flex items-center gap-3 !p-3 text-left ${audio ? "" : "!border-2 !border-lagoon"}`}>
+      {!cache && <button onClick={ouvrir} className={`card flex items-center gap-3 !p-3 text-left ${audio || photos ? "" : "!border-2 !border-lagoon"}`}>
         <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-plum text-[20px] text-cream">♪</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-xs font-extrabold text-muted">Musique</span>
-          <b className="truncate font-titre text-[15px]">{audio ? audio.titre ?? "Son choisi" : "Ajoute une musique à ton Reel"}</b>
+          <b className="truncate font-titre text-[15px]">{audio ? audio.titre ?? "Son choisi" : photos ? "Facultative" : "Ajoute une musique à ton Reel"}</b>
+          {photos && !audio && <span className="text-[13px] text-muted">Tes photos défileront en Reel</span>}
           {audio?.artiste && <span className="truncate text-[13px] text-muted">{audio.artiste}</span>}
         </span>
         <span className="text-sm font-extrabold text-lagoon">{audio ? "Changer" : "+ Ajouter"}</span>
       </button>}
 
-      <Feuille ouverte={ouvert} onFermer={fermer} titre="La musique de ton Reel">
+      <Feuille ouverte={ouvert} onFermer={fermer} titre={photos ? "Tes photos en musique" : "La musique de ton Reel"}>
+        {photos && <p className="m-0 text-[14px]">Instagram n&apos;accepte pas de musique sur un carrousel envoyé par une appli. Avec une musique, tes photos défilent toutes seules, en Reel.</p>}
         <div className="flex rounded-full bg-line p-0.5 text-[13px] font-extrabold">
           {([["tendance", "Tendance"], ["original", "Son de l'original"], ["recherche", "Chercher"]] as const).map(([o, l]) => (
             <button key={o} onClick={() => changer(o)} className={`flex-1 rounded-full px-2 py-2 ${onglet === o ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>{l}</button>
@@ -114,8 +117,8 @@ export function ChoixMusique({ audio, compteSource, surChoix, ouvrirAvec, sonOri
             </li>
           ))}
         </ul>
-        <button onClick={() => { surChoix(null); fermer(); }} className="lien self-center text-sm">Sans musique (garder le son de mes vidéos)</button>
-        <p className="m-0 text-xs text-muted">Le son choisi est mixé dans ton Reel, et les coupes tombent sur ses temps.</p>
+        <button onClick={() => { surChoix(null); fermer(); }} className="lien self-center text-sm">{photos ? "Sans musique (garder mes photos)" : "Sans musique (garder le son de mes vidéos)"}</button>
+        <p className="m-0 text-xs text-muted">Le son choisi est mixé dans ton Reel, et {photos ? "les photos changent" : "les coupes tombent"} sur ses temps.</p>
       </Feuille>
     </>
   );

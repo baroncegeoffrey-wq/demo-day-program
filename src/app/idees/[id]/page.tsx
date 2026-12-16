@@ -109,6 +109,8 @@ function AideIdee() {
     for (const f of fichiers) pretes.push(await preparerPhoto(f));
     const p = postRef.current ?? (await creerPost(sb, idee));
     postRef.current = p;
+    // La musique choisie pour filmer ne vaut pas pour les photos : elle la choisit (ou non) sur la page du post
+    if (!estPostPhoto(idee.format, Object.values(medias))) await enregistrerAudio(sb, p.id, null);
     await envoyerPhotos(sb, p, pretes);
     router.push(`/posts/${p.id}`);
   }

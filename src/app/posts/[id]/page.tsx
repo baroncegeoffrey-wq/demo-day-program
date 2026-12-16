@@ -1,7 +1,8 @@
 "use client";
 // E5-E6 Post (étape 2 sur 2) : le Reel monté tout seul à partir des clips de Léa (Remotion), la légende et les 5 hashtags
 // (proposés par Gemini, modifiables), la date et l'heure, puis « Programmer ».
-// Pour une photo ou un carrousel : pas de montage ni de musique, juste les photos comme sur Instagram.
+// Pour une photo ou un carrousel : pas de montage, juste les photos comme sur Instagram.
+// Si elle ajoute une musique, les photos deviennent un diaporama : un Reel (Instagram refuse la musique sur un carrousel).
 //
 // Les hashtags sont rangés à la fin de post.description, comme sur Instagram :
 //   « Le duel de l'échauffement, vous votez pour qui ?\n\n#sportencouple #tenuesassorties ... »
@@ -24,7 +25,7 @@ import type { Effet } from "../../../../supabase/functions/_shared/aides";
 import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, lireSource, reecrireLegende } from "@/lib/aides";
-import { estPostPhoto, lireMedias, type Media, type Post } from "@/lib/posts";
+import { dureePhoto, estPostPhoto, lireMedias, type Media, type Post } from "@/lib/posts";
 import { ApercuPhotos } from "@/components/post/ApercuPhotos";
 
 export default function PagePost() {
@@ -108,11 +109,16 @@ function PostEcran() {
   }, [id]);
 
   const aide = idee ? lireAide(idee) : null;
-  const photo = !!idee && estPostPhoto(idee.format, medias);
+  const contenuPhoto = !!idee && estPostPhoto(idee.format, medias);
+  const diaporama = contenuPhoto && medias.length > 0 && !!audio && audio.id !== "aucun"; // des photos en musique : un Reel
+  const photo = contenuPhoto && !diaporama;
 
   // Le plan de montage : un plan du storyboard = un clip de Léa (ou une photo de 3 s)
   const plansBase: (PlanReel & { effets?: Effet[] })[] = useMemo(() => {
     if (photo) return []; // rien à monter
+    if (diaporama) return medias.map((m, i) => ({
+      src: m.url ?? null, type: "photo", duree_s: dureePhoto(medias.length), texte_ecran: null, role: i === 0 ? "accroche" : "coeur", photo_entiere: true,
+    }));
     if (aide?.type === "video") {
       const n = aide.plans.length;
       return aide.plans.map((p, i) => {
@@ -124,7 +130,7 @@ function PostEcran() {
       });
     }
     return medias.map((m, i) => ({ src: m.url ?? null, type: m.type, duree_s: 3, texte_ecran: null, role: i === 0 ? "accroche" : "coeur" }));
-  }, [aide, medias, photo]);
+  }, [aide, medias, photo, diaporama]);
   // Le son de la vidéo d'origine : les plans reprennent déjà son découpage, donc le montage tombe juste dessus
   const debutOriginal = useMemo(() => {
     const m = aide?.type === "video" ? aide.plans[0]?.debut_source?.match(/^(\d+):(\d{1,2})/) : null;
@@ -188,7 +194,7 @@ function PostEcran() {
     if (!post || !idee) return;
     setRetouche(true); setErreur(null); setReponse(null);
     try {
-      const etapes = aide?.type === "video" ? aide.plans : [];
+      const etapes = aide?.type === "video" && !contenuPhoto ? aide.plans : [];
       const plansPourGemini = plansBase.map((p, i) => {
         const q = reglages.plans.find((x) => x.numero === i + 1);
         return {
@@ -209,6 +215,8 @@ function PostEcran() {
     const a: Audio = audioChoisi(son, debutOriginal);
     try {
       await enregistrerAudio(supabase(), post.id, a);
+      // Musique enlevée d'un diaporama : le Reel part, les photos redeviennent une photo ou un carrousel
+      if (contenuPhoto && !son) await supabase().storage.from("medias").remove([cheminReel(post)]);
       const maj = await enregistrerReglages(supabase(), post.id, reglages); // le Reel se remonte avec le nouveau son
       setAudio(a); setMajMontage(maj); setRechercheSon(null);
     }
@@ -296,12 +304,12 @@ function PostEcran() {
       titre={aConfirmer === "annuler" ? "Annuler la programmation ?" : "Supprimer ce post ?"}>
       {aConfirmer === "annuler" ? (
         <>
-          <p className="m-0 text-[15px]">Ton post ne partira pas {dateTexte}. Il redevient un brouillon, {photo ? "tes photos" : "tes vidéos"} sont gardées.</p>
+          <p className="m-0 text-[15px]">Ton post ne partira pas {dateTexte}. Il redevient un brouillon, {contenuPhoto ? "tes photos" : "tes vidéos"} sont gardées.</p>
           <button className="btn" disabled={enCours} onClick={annulerProgrammation}>{enCours ? "Un instant…" : "Oui, annuler la programmation"}</button>
         </>
       ) : (
         <>
-          <p className="m-0 text-[15px]">Supprimer ce post et ses {photo ? "photos" : "vidéos"} ? C&apos;est définitif.</p>
+          <p className="m-0 text-[15px]">Supprimer ce post et ses {contenuPhoto ? "photos" : "vidéos"} ? C&apos;est définitif.</p>
           <p className="m-0 text-[13px] text-muted">Ton idée reste dans ta semaine : tu pourras la refaire, ou la retirer depuis l&apos;écran Idées.</p>
           <button className="btn !bg-[#B3261E]" disabled={enCours} onClick={supprimerPost}>{enCours ? "Un instant…" : "Oui, supprimer"}</button>
         </>
@@ -353,7 +361,7 @@ function PostEcran() {
       <p className="m-0 -mt-1 text-[13px] font-bold text-muted"><b className="text-lagoon">Étape 2 sur 2</b> · Vérifie et programme</p>
 
       <div>
-        <p className="eyebrow">{photo ? (medias.length > 1 ? "Ton carrousel" : "Ta photo") : reelPret ? "Ton Reel est prêt" : "Ton Reel"}</p>
+        <p className="eyebrow">{photo ? (medias.length > 1 ? "Ton carrousel" : "Ta photo") : diaporama ? "Tes photos en musique" : reelPret ? "Ton Reel est prêt" : "Ton Reel"}</p>
         <h1 className="mt-1 text-[26px] leading-tight">{aide?.titre ?? idee.titre}</h1>
       </div>
 
@@ -361,6 +369,7 @@ function PostEcran() {
         <>
           <ApercuPhotos medias={medias} compte={compte} legende={legende} />
           <Link href={`/idees/${idee.id}`} className="btn btn-ghost"><Icone nom="camera" taille={18} /> {medias.length ? (medias.length > 1 ? "Changer mes photos" : "Changer ma photo") : "Prendre ma photo"}</Link>
+          {medias.length > 0 && <ChoixMusique photos audio={null} compteSource={idee.compte_source} surChoix={choisirSon} sonOriginal={sonOriginal} />}
         </>
       ) : (<>
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
@@ -372,7 +381,11 @@ function PostEcran() {
         <ChoixSonRapide sonOriginal={sonOriginal} verificationEnCours={sourceAudible === null && !!videoSource}
           surChoix={choisirSon} autresSons={() => setRechercheSon(`${idee.titre} `.slice(0, 40))} />
       )}
-      <ChoixMusique audio={audio?.id === "aucun" ? null : audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={sonAChoisir} />
+      <ChoixMusique photos={diaporama} audio={audio?.id === "aucun" ? null : audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={sonAChoisir} />
+      {diaporama && (
+        <p className="insight m-0 text-[14px]">Avec une musique, tes photos partent en Reel et défilent toutes seules.{" "}
+          <button type="button" className="lien" onClick={() => choisirSon(null)}>Enlever la musique</button> pour garder {medias.length > 1 ? "le carrousel" : "la photo"}.</p>
+      )}
       <RetoucheVoix surDemande={demanderRetouche} occupe={retouche} reponse={reponse} />
       {manquants > 0 && (
         <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
@@ -427,8 +440,8 @@ function PostEcran() {
       {/* Tant que la musique n'est pas choisie, le Reel n'est pas monté : on ne programme pas encore,
           et le bouton du bas ne cache plus la carte des sons */}
       <div className={`${sonAChoisir ? "hidden" : "sticky"} bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5`}>
-        <button className="btn" disabled={envoi || !legende.trim() || !quand || (photo && !medias.length)} onClick={programmer}>
-          {envoi ? "Un instant…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
+        <button className="btn" disabled={envoi || !legende.trim() || !quand || (photo && !medias.length) || (diaporama && !reelPret)} onClick={programmer}>
+          {envoi ? "Un instant…" : diaporama && !reelPret ? "On monte tes photos…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
         </button>
         {post.statut !== "brouillon" && (
           <button onClick={() => setModifier(false)} className="lien self-center py-2 text-sm">Annuler les modifications</button>

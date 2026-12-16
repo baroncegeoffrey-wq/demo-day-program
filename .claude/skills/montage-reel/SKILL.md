@@ -39,6 +39,8 @@ Un **plan** = ce que la créatrice filme. Un **effet** = ce que l'app ajoute au 
 
 Exemple : le couple qui rate le champagne. Un plan fixe de 31 s, un zoom sur elle à 9 s, un autre à 17 s, une image figée en noir et blanc à 22 s avec le titre. Donc 1 plan et 4 effets, pas 3 plans.
 
+Cas à part, le **diaporama** : des photos à publier avec une musique (`photo_entiere`). Chaque photo reste entière, en 4:5 sur fond flouté, 3 s au moins, sans recorriger sa lumière (déjà faite à la prise).
+
 ## 4. Les textes
 
 - 6 mots maximum par plan, un seul mot fort en couleur.
