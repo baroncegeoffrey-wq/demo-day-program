@@ -1,7 +1,7 @@
 // Tests des réglages du montage : node --experimental-strip-types supabase/functions/_shared/montage.test.ts
 import assert from "node:assert/strict";
 import { appliquerReglages, normaliserReglages, normaliserRetouche, REGLAGES_DEFAUT } from "./montage.ts";
-import { estimerTempo, calerSurTemps, styleDeNiche, transitionsDuStyle, mesurerLumiere, courbesImage, CORRECTION_NEUTRE, STYLES } from "./montage.ts";
+import { estimerTempo, calerSurTemps, styleDeNiche, transitionsDuStyle, mesurerLumiere, courbesImage, decouperPrise, CORRECTION_NEUTRE, STYLES } from "./montage.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -83,6 +83,36 @@ test("courbes : toujours croissantes, sans changement si rien à corriger", () =
   for (const s of Object.values(STYLES)) for (const c of courbesImage(CORRECTION_NEUTRE, s.image)) {
     for (let i = 1; i < c.length; i++) assert.ok(c[i] >= c[i - 1] - 0.002);
   }
+});
+
+const effet = (type: "zoom" | "arret" | "texte", debut_s: number, fin_s: number, plus = {}) =>
+  ({ type, debut_s, fin_s, sur: null, x: 0.5, y: 0.5, force: 1.6, noir_et_blanc: false, texte: null, ...plus });
+const champagne = {
+  src: "prise.mp4", texte_ecran: null, duree_s: 30,
+  effets: [effet("zoom", 9, 11, { x: 0.7 }), effet("zoom", 17, 19, { x: 0.3 }), effet("arret", 22, 25, { noir_et_blanc: true }), effet("texte", 22, 30, { texte: "La boutique ouvre" })],
+};
+
+test("une prise, des effets : le champagne devient des morceaux qui se suivent", () => {
+  const m = decouperPrise(champagne) as Extract<ReturnType<typeof decouperPrise>[number], { prise: true }>[];
+  assert.deepEqual(m.map((x) => x.duree_s), [9, 2, 6, 2, 3, 3, 5]);
+  assert.deepEqual(m.map((x) => x.debut_s), [0, 9, 11, 17, 19, 22, 22]); // après l'arrêt, le clip reprend où il s'est figé
+  assert.deepEqual(m.map((x) => x.recadrage?.x ?? null), [null, 0.7, null, 0.3, null, null, null]);
+  assert.deepEqual(m.map((x) => x.fige), [false, false, false, false, false, true, false]);
+  assert.deepEqual(m.map((x) => x.texte_pose), [false, false, false, false, false, false, true]); // le texte ne se ré-anime pas
+});
+
+test("une prise plus courte que l'original : tout se resserre, on ne dépasse jamais le clip", () => {
+  const m = decouperPrise(champagne, 13.55) as Extract<ReturnType<typeof decouperPrise>[number], { prise: true }>[];
+  assert.ok(Math.abs(m.reduce((s, x) => s + x.duree_s, 0) - 15) < 0.05);
+  for (const x of m) assert.ok(x.debut_s + (x.fige ? 0 : x.duree_s) <= 13.56);
+});
+
+test("sans effet : le plan ne change pas ; retouche du texte : il reste à sa place", () => {
+  const simple = { texte_ecran: "a", duree_s: 3 };
+  assert.deepEqual(decouperPrise(simple), [simple]);
+  const [r] = appliquerReglages([champagne], normaliserReglages({ plans: [{ numero: 1, texte_ecran: "Ouverture jeudi" }] }));
+  assert.equal(r.texte_ecran, null);
+  assert.equal(r.effets.find((e) => e.type === "texte")?.texte, "Ouverture jeudi");
 });
 
 console.log(`\n${ok} tests de montage OK`);

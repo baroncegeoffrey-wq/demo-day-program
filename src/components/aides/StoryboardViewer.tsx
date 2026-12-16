@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icone } from "@/components/ui/Icone";
-import type { Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
+import type { Effet, Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
 import type { Media } from "@/lib/posts";
 
 const CADRAGE: Record<string, string> = {
@@ -75,6 +75,28 @@ function Original({ src, image, debut, fin, entier, surTemps }: {
   // eslint-disable-next-line @next/next/no-img-element
   if (image) return <img src={image} alt="Le Reel d'origine" className="absolute inset-0 h-full w-full object-cover" />;
   return <span className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-cream/70">Aperçu indisponible pour ce compte</span>;
+}
+
+// Ce que l'app ajoute toute seule au montage : la créatrice voit que ce n'est pas à filmer
+const DIRE: Record<Effet["type"], (e: Effet) => string> = {
+  zoom: (e) => `zoom sur ${e.sur ? e.sur.charAt(0).toLowerCase() + e.sur.slice(1) : "le sujet"}`,
+  arret: (e) => `image figée${e.noir_et_blanc ? " en noir et blanc" : ""}`,
+  texte: (e) => `texte « ${e.texte} »`,
+};
+// Une image figée dure dans le Reel, mais pas au tournage
+const aFilmer = (p: Plan) => Math.max(1, Math.round(p.duree_s - (p.effets ?? []).filter((e) => e.type === "arret").reduce((s, e) => s + e.fin_s - e.debut_s, 0)));
+
+function AuMontage({ effets }: { effets: Effet[] }) {
+  return (
+    <div className="card flex flex-col gap-1.5 !p-3 text-[13px]">
+      <p className="m-0 font-extrabold text-plum">✦ L&apos;app l&apos;ajoute au montage, rien à filmer en plus</p>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {effets.map((e, k) => (
+          <li key={k} className="flex gap-2"><b className="w-9 flex-none text-lagoon">{mmss(e.debut_s)}</b><span className="text-muted">{DIRE[e.type](e)}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 // La grille des tiers, comme celle de l'appareil photo
@@ -168,6 +190,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
               );
             })}
           </div>
+          {n === 1 && !!plans[0].effets?.length && <AuMontage effets={plans[0].effets} />}
           <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pourquoi ça marche :</b> {storyboard.pourquoi_ca_marche}</p>
           {storyboard.adaptation && <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pour ta marque :</b> {storyboard.adaptation}</p>}
           <a href={urlPost} target="_blank" rel="noreferrer" className="lien self-start text-sm">Ouvrir sur Instagram ↗</a>
@@ -175,7 +198,8 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
       )}
 
       {etapeAffichee >= 0 && etapeAffichee < n && (() => {
-        const i = etapeAffichee, p = plans[i], m = medias[p.numero], role = ROLE[roleDe(i, n)];
+        const i = etapeAffichee, p = plans[i], m = medias[p.numero];
+        const role = n === 1 ? { nom: "D'une traite", aide: "Une seule prise, du début à la fin. Laisse tourner, on coupe au montage." } : ROLE[roleDe(i, n)];
         const montrerToi = vue === "toi" && m?.url;
         return (
           <section key={i} className="apparait flex flex-col gap-3">
@@ -215,7 +239,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                   POSE[p.mouvement] ?? "Pose ton téléphone",
                   `Place-le ${ANGLE[p.angle] ?? "en face"}`,
                   `Cadre ${CADRAGE[p.cadrage] ?? "à la taille"}`,
-                  `Lance, fais l'action, et filme ${p.duree_s + 2} s (2 s de marge, on coupe au montage)`,
+                  `Lance, fais l'action, et filme ${aFilmer(p) + 2} s (2 s de marge, on coupe au montage)`,
                 ].map((g, k) => (
                   <li key={k} className="flex gap-2">
                     <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-soft text-[11px] font-extrabold text-lagoon">{k + 1}</span>
@@ -232,6 +256,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
               {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
               {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
             </div>
+            {!!p.effets?.length && <AuMontage effets={p.effets} />}
           </section>
         );
       })()}
@@ -264,7 +289,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
       <input ref={galerie} type="file" accept="video/*,image/*" className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
       <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
-        {etapeAffichee === -1 && <button className="btn" onClick={() => aller(0)}>J&apos;ai compris, je filme le plan 1 <Icone nom="fleche" taille={18} /></button>}
+        {etapeAffichee === -1 && <button className="btn" onClick={() => aller(0)}>J&apos;ai compris, je filme {n === 1 ? "ma prise" : "le plan 1"} <Icone nom="fleche" taille={18} /></button>}
         {etapeAffichee >= 0 && etapeAffichee < n && (() => {
           const m = medias[plans[etapeAffichee].numero];
           return (

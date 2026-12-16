@@ -17,6 +17,21 @@ export interface Figure {
   position: Position;   // où dans le cadre (sert au schéma dessiné par l'app)
 }
 
+// Ce qui est ajouté AU MONTAGE sur une prise (rien à filmer en plus).
+// Exemple : une seule prise fixe de Léa et Tom, puis zoom sur Léa à 9 s, zoom sur Tom à 17 s, image figée en noir et blanc à 22 s.
+export const EFFETS = ["zoom", "arret", "texte"] as const;
+export interface Effet {
+  type: typeof EFFETS[number];
+  debut_s: number;         // en secondes depuis le début du plan, dans le Reel fini
+  fin_s: number;
+  sur: string | null;      // zoom : sur qui ou quoi (« Elle », « la bouteille »)
+  x: number;               // zoom : centre visé, de 0 (gauche) à 1 (droite)
+  y: number;               // zoom : de 0 (haut) à 1 (bas)
+  force: number;           // zoom : 1,2 à 2,2
+  noir_et_blanc: boolean;  // arret : l'image figée passe en noir et blanc
+  texte: string | null;    // texte : ce qui s'affiche
+}
+
 export interface Plan {
   numero: number;
   debut_source: string | null;  // moment du plan dans le Reel source, « m:ss » (null si vidéo non analysée)
@@ -30,6 +45,7 @@ export interface Plan {
   action: string;               // quoi filmer, en une phrase
   texte_ecran: string | null;   // texte incrusté, ou null
   astuce: string | null;        // conseil pratique, ou null
+  effets?: Effet[];             // ajoutés au montage (facultatif : absent des anciens storyboards)
 }
 
 export interface Storyboard {
@@ -144,8 +160,20 @@ export const SCHEMA_STORYBOARD = {
           action: str,
           texte_ecran: strOuNull,
           astuce: strOuNull,
+          effets: {
+            type: "array",
+            maxItems: 8,
+            items: {
+              type: "object",
+              properties: {
+                type: enumDe(EFFETS), debut_s: { type: "number" }, fin_s: { type: "number" }, sur: strOuNull,
+                x: { type: "number" }, y: { type: "number" }, force: { type: "number" }, noir_et_blanc: { type: "boolean" }, texte: strOuNull,
+              },
+              required: ["type", "debut_s", "fin_s", "sur", "x", "y", "force", "noir_et_blanc", "texte"],
+            },
+          },
         },
-        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "role", "titre_court", "figures", "action", "texte_ecran", "astuce"],
+        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "role", "titre_court", "figures", "action", "texte_ecran", "astuce", "effets"],
       },
     },
     montage: {
@@ -224,6 +252,15 @@ export function construirePrompt(c: Contexte): string {
   ];
   if (c.source.a_la_video) {
     lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ». Reprends le MÊME découpage : un plan du storyboard = un plan de la vidéo, et « duree_s » = sa durée réelle dans la vidéo (même rythme de coupes). « texte_ecran » reprend l'idée du texte affiché à ce moment-là dans la vidéo, réécrit pour la marque. Si la vidéo n'a AUCUNE coupe (un seul plan fixe ou un plan-séquence du début à la fin), rends UN SEUL plan, de la durée totale de la vidéo : la créatrice filmera une seule prise d'une traite. Ne découpe jamais une prise continue en plusieurs plans.");
+    lignes.push(
+      "",
+      "## Très important : ce qu'on FILME n'est pas ce qu'on ajoute AU MONTAGE",
+      "Un nouveau plan, c'est quand il a fallu déplacer la caméra ou refilmer : autre décor, autre angle, autre moment. Pose-toi la question à chaque changement : « la caméra a-t-elle bougé, ou a-t-on seulement agrandi la même image ? »",
+      "- Même décor, même angle, l'action continue, mais l'image est soudain plus serrée sur une personne puis revient : c'est un ZOOM AU MONTAGE, pas un nouveau plan.",
+      "- L'image se fige, passe en noir et blanc, ou un texte apparaît : c'est un EFFET, pas un nouveau plan.",
+      "- Un petit saut dans le temps avec exactement le même cadre : c'est la même prise.",
+      "Dans ces cas, garde UN SEUL plan et décris chaque ajout dans « effets », dans l'ordre. Exemple : un couple filmé téléphone posé pendant 30 s, avec un gros plan sur elle à 9 s, un sur lui à 17 s, puis une image figée en noir et blanc à 22 s avec le titre = 1 plan de 30 s et 4 effets. Surtout pas 3 plans.",
+    );
   } else if (c.source.a_l_image) {
     lignes.push("Seule la miniature du post source est jointe (pas la vidéo). Mets « debut_source » à null. Appuie-toi sur la miniature, la légende et les infos ci-dessus.");
   } else {
@@ -244,7 +281,9 @@ export function construirePrompt(c: Contexte): string {
       "- Chaque plan doit être filmable par une personne seule avec un téléphone (et un trépied si besoin).",
       "- « figures » : ce qui est dans le cadre, 3 maximum, avec leur place (gauche, centre, droite). UNE figure PAR PERSONNE : pour un couple, deux figures « Lui » et « Elle », jamais une seule figure « Couple ». Un produit seul : une figure « Le produit » au centre.",
       "- « action » : une phrase courte qui commence par un verbe, au tutoiement, qui dit exactement quoi faire devant l'objectif. Pas de jargon de tournage.",
-      "- « texte_ecran » : le texte incrusté (6 mots max) ou null.",
+      "- « texte_ecran » : le texte incrusté (6 mots max) ou null. S'il n'apparaît qu'en cours de plan, mets null ici et un effet « texte ».",
+      "- « effets » : liste vide si rien n'est ajouté au montage. « debut_s » et « fin_s » : en secondes depuis le début du plan. Pour « zoom » : « sur » dit qui ou quoi, « x » et « y » sont le centre visé dans l'image NON zoomée (0 = gauche ou haut, 1 = droite ou bas), « force » entre 1.2 et 2.2. Pour « arret » (image figée) : « noir_et_blanc ». Pour « texte » : « texte », 6 mots max, réécrit pour la marque. Les champs inutiles : null, 0.5, 1.5 ou false.",
+      "- « action » ne parle jamais des zooms ni des effets : la créatrice n'a pas à les faire, l'app s'en charge.",
       "- « montage » : comment assembler les plans (rythme, transitions, type de musique sans citer de titre protégé, sous-titres, outil gratuit comme CapCut ou l'éditeur Instagram).",
     );
   } else {
@@ -305,6 +344,27 @@ export function lireJson(brut: string): unknown {
   }
 }
 
+// Garde les effets utilisables : dans le plan, assez longs pour se voir, dans l'ordre
+export function normaliserEffets(brut: unknown, duree: number): Effet[] {
+  const nombre = (x: unknown, min: number, max: number, defaut: number) => {
+    const n = typeof x === "number" ? x : parseFloat(String(x));
+    return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 100) / 100 : defaut;
+  };
+  return (Array.isArray(brut) ? brut : []).slice(0, 8).flatMap((e): Effet[] => {
+    const q = (e ?? {}) as Record<string, unknown>;
+    if (!(EFFETS as readonly string[]).includes(q.type as string)) return [];
+    const type = q.type as Effet["type"];
+    const debut_s = nombre(q.debut_s, 0, duree, -1), fin_s = nombre(q.fin_s, 0, duree, -1);
+    const texteEffet = type === "texte" ? texteOuNull(q.texte)?.slice(0, 60) ?? null : null;
+    if (debut_s < 0 || fin_s - debut_s < 0.4 || (type === "texte" && !texteEffet)) return [];
+    return [{
+      type, debut_s, fin_s, sur: type === "zoom" ? texteOuNull(q.sur) : null,
+      x: nombre(q.x, 0, 1, 0.5), y: nombre(q.y, 0, 1, 0.5), force: nombre(q.force, 1.2, 2.2, 1.6),
+      noir_et_blanc: type === "arret" && q.noir_et_blanc === true, texte: texteEffet,
+    }];
+  }).sort((x, y) => x.debut_s - y.debut_s);
+}
+
 export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Storyboard {
   const o = (brut ?? {}) as Record<string, unknown>;
   const plansBruts = Array.isArray(o.plans) ? o.plans : [];
@@ -319,7 +379,8 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
     return {
       numero: i + 1,
       debut_source: videoAnalysee ? timecode(q.debut_source) : null,
-      duree_s: entier(q.duree_s, 1, 15, 3),
+      // Une prise unique peut durer tout le Reel
+      duree_s: entier(q.duree_s, 1, plansBruts.length === 1 ? 40 : 15, 3),
       cadrage: dans(q.cadrage, CADRAGES, "moyen"),
       angle: dans(q.angle, ANGLES, "face"),
       mouvement: dans(q.mouvement, MOUVEMENTS, "fixe"),
@@ -329,6 +390,7 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
       action: texte(q.action),
       texte_ecran: texteOuNull(q.texte_ecran),
       astuce: texteOuNull(q.astuce),
+      effets: normaliserEffets(q.effets, entier(q.duree_s, 1, plansBruts.length === 1 ? 40 : 15, 3)),
     };
   }).filter((p) => p.action).map((p, i, tous) => ({
     ...p,

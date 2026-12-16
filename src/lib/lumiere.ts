@@ -55,7 +55,8 @@ async function mesurer(plan: PlanReel): Promise<Correction> {
 export function corrigerPlans(plans: PlanReel[]): Promise<PlanReel[]> {
   return Promise.all(plans.map(async (p) => {
     if (!p.src) return p;
-    const cle = `${p.src}|${p.debut_s ?? 0}|${p.duree_s}|${p.vitesse ?? 1}`;
+    // Les morceaux d'une même prise partagent une seule mesure, sinon la lumière saute à chaque zoom
+    const cle = p.prise ? `${p.src}|prise` : `${p.src}|${p.debut_s ?? 0}|${p.duree_s}|${p.vitesse ?? 1}`;
     if (!cache.has(cle)) {
       const limite = new Promise<null>((ok) => setTimeout(() => ok(null), ATTENTE));
       cache.set(cle, Promise.race([mesurer(p).catch(() => null), limite]));

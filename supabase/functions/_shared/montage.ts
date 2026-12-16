@@ -5,6 +5,8 @@
 // Gemini reçoit ses réglages actuels et la phrase, et renvoie :
 //   { reglages: { texte: "grand", ..., plans: [{ numero: 3, vitesse: 1 }] }, reponse: "Texte agrandi, ralenti retiré." }
 
+import type { Effet } from "./aides.ts";
+
 export const TAILLES = ["petit", "moyen", "grand"] as const;
 export const STYLES_TEXTE = ["capcut", "bulle", "minimal"] as const;
 export const TRANSITIONS = ["douces", "rapides", "aucune"] as const;
@@ -55,7 +57,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     if (!Number.isFinite(numero) || numero < 1) return null;
     const r: ReglagePlan = { numero };
     if ("texte_ecran" in q) r.texte_ecran = typeof q.texte_ecran === "string" && q.texte_ecran.trim() ? q.texte_ecran.trim().slice(0, 60) : null;
-    const d = borne(q.duree_s, 0.5, 15); if (d !== undefined) r.duree_s = d;
+    const d = borne(q.duree_s, 0.5, 40); if (d !== undefined) r.duree_s = d;
     const v = borne(q.vitesse, 0.25, 2); if (v !== undefined) r.vitesse = v;
     if (q.retire === true) r.retire = true;
     return r;
@@ -76,16 +78,20 @@ export function normaliserReglages(brut: unknown): Reglages {
 }
 
 // Applique les réglages par plan à la liste des plans du montage
-export function appliquerReglages<P extends { texte_ecran: string | null; duree_s: number; vitesse?: number }>(
+export function appliquerReglages<P extends { texte_ecran: string | null; duree_s: number; vitesse?: number; effets?: Effet[] }>(
   plans: P[], r: Reglages,
 ): P[] {
   return plans.flatMap((p, i) => {
     const q = r.plans.find((x) => x.numero === i + 1);
     if (!q) return [p];
     if (q.retire) return [];
+    // Un texte posé en cours de prise (effet) : on le change là où il est, on ne l'affiche pas en plus au début
+    const texteEnCours = q.texte_ecran !== undefined && p.effets?.some((e) => e.type === "texte");
     return [{
       ...p,
-      ...(q.texte_ecran !== undefined ? { texte_ecran: q.texte_ecran } : {}),
+      ...(texteEnCours
+        ? { effets: p.effets!.flatMap((e) => (e.type !== "texte" ? [e] : q.texte_ecran ? [{ ...e, texte: q.texte_ecran }] : [])) }
+        : q.texte_ecran !== undefined ? { texte_ecran: q.texte_ecran } : {}),
       ...(q.duree_s !== undefined ? { duree_s: q.duree_s } : {}),
       ...(q.vitesse !== undefined ? { vitesse: q.vitesse } : {}),
     }];
@@ -160,7 +166,7 @@ export function construirePromptRetouche(consigne: string, reglages: Reglages, p
     "- etalonnage : naturel, chaud (tons dorés), froid, punchy (par défaut : les couleurs du style de la niche), noir_et_blanc.",
     "- lumiere : effets de lumière (halo, reflets, vignette). aucune (image brute), douce (par défaut), forte (plus visible, ambiance cinéma).",
     "- fin : afficher ou non une image de fin aux couleurs de la marque (false par défaut, à mettre à true seulement si on la demande). son_video : volume du son des clips, 0 à 100 (0 = muet, pour ne garder que la musique).",
-    "- plans : un élément par plan modifié, avec seulement les champs changés. texte_ecran (6 mots max, null pour l'enlever), duree_s (0.5 à 15), vitesse (0.5 = ralenti, 1 = normal, 1.5 = accéléré), retire: true pour enlever le plan. Garde les éléments déjà présents dans les réglages actuels, sauf si elle demande de les annuler.",
+    "- plans : un élément par plan modifié, avec seulement les champs changés. texte_ecran (6 mots max, null pour l'enlever), duree_s (0.5 à 40), vitesse (0.5 = ralenti, 1 = normal, 1.5 = accéléré), retire: true pour enlever le plan. Garde les éléments déjà présents dans les réglages actuels, sauf si elle demande de les annuler.",
     "- musique : si elle veut une autre musique ou un autre son, écris 2 à 4 mots-clés pour la chercher dans les sons Instagram (ex. « rap motivation », « son tendance gym »). Sinon null.",
     "- reponse : une phrase courte au tutoiement qui dit ce que tu as changé (ex. « Texte agrandi et ralenti enlevé sur le dernier plan. »). Si la demande n'est pas faisable, dis-le simplement.",
   ].join("\n");
@@ -356,4 +362,60 @@ export function courbesImage(c: Correction, d: Pick<ImageDetail, "contraste" | "
     }
     return Math.round(entre(x, 0, 1) * 1000) / 1000;
   })) as [number[], number[], number[]];
+}
+
+// ---------- Une prise, des effets ----------
+// La créatrice filme une seule fois. Ici, on coupe la prise en morceaux qui se suivent : normal, zoomé sur elle,
+// normal, zoomé sur lui, figé en noir et blanc... À l'écran, ça donne un Reel monté ; au tournage, un seul plan fixe.
+
+export interface Morceau {
+  prise: true;                // morceau d'une même prise : coupe nette, sans zoom lent ni changement de lumière
+  debut_s: number;            // où le morceau commence dans le clip
+  duree_s: number;
+  texte_ecran: string | null;
+  texte_pose: boolean;        // le texte était déjà là dans le morceau d'avant : il ne se ré-anime pas
+  recadrage: { x: number; y: number; force: number } | null;
+  fige: boolean;
+  noir_et_blanc: boolean;
+}
+
+export function decouperPrise<P extends { texte_ecran: string | null; duree_s: number; vitesse?: number; debut_s?: number; effets?: Effet[] }>(
+  plan: P, dureeClip?: number | null, rythme?: Rythme | null,
+): (P | (Omit<P, keyof Morceau> & Morceau))[] {
+  const effets = plan.effets ?? [];
+  if (!effets.length) return [plan];
+  const vitesse = plan.vitesse ?? 1, depart = plan.debut_s ?? 0;
+  const gele = effets.filter((e) => e.type === "arret").reduce((s, e) => s + e.fin_s - e.debut_s, 0);
+  // Sa prise est plus courte que l'original : tout se resserre dans la même proportion
+  const filme = Math.max(0.5, plan.duree_s - gele) * vitesse;
+  const ratio = dureeClip && dureeClip - depart > 0.5 ? Math.min(1, (dureeClip - depart - 0.05) / filme) : 1;
+  // Avec une musique : les effets tombent sur un temps
+  const caler = (t: number) => {
+    const u = t * ratio;
+    return rythme && rythme.periode > 0.2 && u > 0.1 ? Math.max(0, rythme.phase + Math.round((u - rythme.phase) / rythme.periode) * rythme.periode) : u;
+  };
+  const fin = plan.duree_s * ratio;
+  const cales = effets.map((e) => ({ ...e, debut_s: Math.min(fin, caler(e.debut_s)), fin_s: e.fin_s >= plan.duree_s - 0.2 ? fin : Math.min(fin, caler(e.fin_s)) }))
+    .filter((e) => e.fin_s - e.debut_s >= 0.2);
+  const bornes = [0, ...cales.flatMap((e) => [e.debut_s, e.fin_s]), fin].sort((a, b) => a - b)
+    .filter((t, i, l) => i === 0 || t - l[i - 1] > 0.001);
+  // Deux bornes presque au même endroit : une seule coupe (sinon une image clignote)
+  const nettes = bornes.reduce<number[]>((l, t) => (l.length && t - l[l.length - 1] < 0.2 ? l : [...l, t]), []);
+  nettes[nettes.length - 1] = fin;
+  const avecTextes = cales.some((e) => e.type === "texte");
+  let clip = depart, texteAvant: string | null = null;
+  return nettes.slice(0, -1).map((a, i) => {
+    const b = nettes[i + 1], milieu = (a + b) / 2;
+    const actif = (type: Effet["type"]) => cales.filter((e) => e.type === type && e.debut_s <= milieu && e.fin_s > milieu).pop();
+    const zoom = actif("zoom"), arret = actif("arret");
+    const texte: string | null = avecTextes ? actif("texte")?.texte ?? null : plan.texte_ecran;
+    const morceau = {
+      ...plan, prise: true as const, effets: undefined, debut_s: Math.round(clip * 1000) / 1000, duree_s: Math.round((b - a) * 1000) / 1000,
+      texte_ecran: texte, texte_pose: texte !== null && texte === texteAvant,
+      recadrage: zoom ? { x: zoom.x, y: zoom.y, force: zoom.force } : null, fige: !!arret, noir_et_blanc: !!arret?.noir_et_blanc,
+    };
+    if (!arret) clip += (b - a) * vitesse;
+    texteAvant = texte;
+    return morceau;
+  });
 }

@@ -65,3 +65,16 @@ export function aDuSon(url: string): Promise<boolean> {
   })().catch(() => false));
   return sons.get(url)!;
 }
+
+// La durée réelle d'un clip, en secondes (null si le téléphone n'arrive pas à la lire)
+export function dureeClip(url: string): Promise<number | null> {
+  return new Promise((ok) => {
+    const v = document.createElement("video");
+    const finir = (d: number | null) => { clearTimeout(limite); v.removeAttribute("src"); v.load(); ok(d); };
+    const limite = setTimeout(() => finir(null), 8000);
+    v.preload = "metadata"; v.muted = true;
+    v.addEventListener("loadedmetadata", () => finir(Number.isFinite(v.duration) ? v.duration : null), { once: true });
+    v.addEventListener("error", () => finir(null), { once: true });
+    v.src = url;
+  });
+}

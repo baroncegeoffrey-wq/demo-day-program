@@ -28,29 +28,39 @@ Un seul style par Reel. Son motif de transitions se répète : c'est ce qui donn
 - Chaque coupe tombe sur un temps de la musique (`calerSurTemps`). Jamais moins de 0,6 s par plan.
 - On ne monte pas tant que le son n'est pas choisi.
 
-## 3. Les textes
+## 3. Filmer n'est pas monter
+
+Un **plan** = ce que la créatrice filme. Un **effet** = ce que l'app ajoute au montage (`plans[].effets` : `zoom`, `arret`, `texte`).
+
+- Même décor, même angle, l'action continue : c'est **une seule prise**, même si l'image zoome, se fige ou passe en noir et blanc.
+- On ne demande jamais à la créatrice de filmer un zoom qu'on peut faire nous-mêmes.
+- `decouperPrise()` (`_shared/montage.ts`) coupe la prise en morceaux. Coupe nette entre eux, même lumière partout.
+
+Exemple : le couple qui rate le champagne. Un plan fixe de 31 s, un zoom sur elle à 9 s, un autre à 17 s, une image figée en noir et blanc à 22 s avec le titre. Donc 1 plan et 4 effets, pas 3 plans.
+
+## 4. Les textes
 
 - 6 mots maximum par plan, un seul mot fort en couleur.
 - Le texte disparaît avant la transition : deux textes ne se croisent jamais.
 - Vérifier les accents et les apostrophes sur une image rendue.
 - Garder le haut et le bas libres : Instagram y pose ses boutons.
 
-## 4. La lumière
+## 5. La lumière
 
 - D'abord corriger chaque clip, ensuite donner le style. Dans cet ordre.
 - Rester léger : l'or reste doré, l'argent reste gris, la peau reste naturelle, les blancs ne brûlent pas.
 - L'effet doit se sentir, pas se voir. Si on remarque le filtre, il est trop fort.
 - Un filtre ne rattrape pas un plan flou ou filmé dans le noir : il vaut mieux demander de le refilmer.
 
-## 5. Interdits (déjà essayés, ça casse)
+## 6. Interdits (déjà essayés, ça casse)
 
 - **Flou ou filtre CSS/SVG sur une grande image** au rendu serveur : l'image sort en carreaux. Flouter en petit puis agrandir, ou passer par WebGL.
-- **Rendre plusieurs images à la fois** (`concurrency` au-dessus de 1) avec des effets lourds : Chrome répète des bandes de l'image.
+- **Rendre plusieurs images à la fois** (`concurrency` au-dessus de 1) avec des effets lourds : Chrome répète des bandes de l'image. Pour aller plus vite, on ajoute des machines (`partager` dans `src/lib/assembler.ts`), pas des images en parallèle.
 - **Des fondus partout** : ça fait diaporama.
 - **Une image de fin de marque par défaut** : seulement si la créatrice la demande.
 - **Une musique copiée dans le code ou le dépôt** : elle vient du choix de la créatrice.
 
-## 6. Tester avant de pousser
+## 7. Tester avant de pousser
 
 1. `npm test`, `npm run lint`, `npm run build`.
 2. Rendre un vrai fichier : `node scripts/rendu-reel.mjs plan.json <dossier public> reel.mp4`.
@@ -61,6 +71,6 @@ Un seul style par Reel. Son motif de transitions se répète : c'est ce qui donn
 
 Exemple avec Léa : on change le halo du style `emotion`. On rend son Reel de bougies avant et après, on regarde la flamme et le blanc de la cire. Si la cire est brûlée, on baisse.
 
-## 7. Après un changement
+## 8. Après un changement
 
 Mettre à jour ce fichier si une règle change, et `docs/montage-publication.md`. Si `_shared/montage.ts` a changé, la fonction `generer-aides` est à redéployer.

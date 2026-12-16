@@ -148,5 +148,5 @@ Exemple avec Léa : son plan de bougies filmé le soir est sombre et jaune. Il r
 - L'étalonnage complet tourne sur le serveur. L'aperçu et le montage de secours dans le téléphone ont une version simple (luminosité, contraste, reflet), donc le Reel final est plus beau que l'aperçu.
 - Pas de grand filtre CSS ou SVG sur l'image, et **une seule image rendue à la fois** (`concurrency: 1`) : à plusieurs, Chrome répète des bandes de l'image (effet mosaïque).
 - Remotion compressait chaque image en JPEG 80 avant la vidéo. On est à 96.
-- Le rendu est environ 45 % plus long qu'avant (mesuré sur 5,5 s de vidéo).
+- Un Reel de 11 s prenait 4 min sur une seule machine (mesuré sur Vercel le 16/12), pour une limite de 5 min. Le rendu est maintenant **partagé entre 2 à 5 machines**, plus une pour le son, puis recollé sans perte (`src/lib/assembler.ts`). Chaque Reel consomme donc plusieurs machines Vercel : on évite de « Remonter » pour rien.
 - Aucun effet ne rattrape une vidéo floue ou filmée dans le noir.

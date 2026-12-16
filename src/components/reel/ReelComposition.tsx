@@ -9,7 +9,7 @@
 // Le même composant sert à l'aperçu (Player), au rendu MP4 dans le téléphone (renderMediaOnWeb)
 // et au rendu sur ordinateur (scripts/rendu-reel.mjs).
 
-import { AbsoluteFill, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, Easing } from "remotion";
+import { AbsoluteFill, Freeze, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, Easing } from "remotion";
 import { Audio, Video } from "@remotion/media";
 import { REGLAGES_DEFAUT, STYLES, transitionsDuStyle, CORRECTION_NEUTRE, type Correction, type ImageDetail, type Reglages, type StyleMontage, type TypeTransition } from "../../../supabase/functions/_shared/montage";
 import { ImageEtalonnee, type ReglageImage } from "./ImageEtalonnee";
@@ -73,7 +73,9 @@ const transition = (type: TypeTransition): TransitionPresentation<{ type: TypeTr
 
 // Le style de ce Reel et ses transitions (« aucune » dans les réglages : coupes nettes partout)
 function plansDuMontage(plans: PlanReel[], reglages: Reglages, style: StyleMontage) {
-  const liste = transitionsDuStyle(style, plans.length);
+  // Deux morceaux d'une même prise s'enchaînent toujours en coupe nette : on zoome, on ne change pas de scène
+  const liste = transitionsDuStyle(style, plans.length)
+    .map((t, i) => (plans[i].prise && plans[i + 1]?.prise && plans[i].src === plans[i + 1].src ? { type: "coupe" as TypeTransition, images: 0 } : t));
   return reglages.transitions === "aucune" ? liste.map(() => ({ type: "coupe" as TypeTransition, images: 0 })) : liste;
 }
 const FILTRE: Record<Reglages["etalonnage"], string> = {
@@ -93,6 +95,12 @@ export interface PlanReel {
   debut_s?: number;              // où commence le passage dans le clip (rush long)
   vitesse?: number;              // 0.5 = ralenti
   correction?: Correction;       // exposition et blancs du clip, mesurés avant le montage (src/lib/lumiere.ts)
+  // Une prise coupée en morceaux (voir decouperPrise) :
+  prise?: boolean;
+  texte_pose?: boolean;          // le texte est déjà à l'écran : pas d'animation d'entrée
+  recadrage?: { x: number; y: number; force: number } | null; // zoom sur une personne
+  fige?: boolean;                // image arrêtée
+  noir_et_blanc?: boolean;
   paysage?: boolean;             // clip filmé à l'horizontale : cadré au carré sur fond flouté
 }
 
@@ -106,7 +114,7 @@ export interface ReelProps extends Record<string, unknown> {
   style?: StyleMontage;     // le style de montage (d'après la niche) ; reglages.style passe devant
 }
 
-const imagesDuPlan = (p: PlanReel) => Math.max(1, Math.round(Math.min(Math.max(p.duree_s, 0.5), 15) * FPS));
+const imagesDuPlan = (p: PlanReel) => Math.max(1, Math.round(Math.min(Math.max(p.duree_s, 0.5), 40) * FPS));
 const source = (src: string) => (/^(https?:|blob:|data:)/.test(src) ? src : staticFile(src));
 
 // Durée totale : les plans + la fin, moins le chevauchement des transitions
@@ -164,6 +172,7 @@ function Media({ plan, style, muet, serveur, volume = 1, etalonnage, hauteur = H
   if (!plan.src) return null;
   if (etalonnage) {
     return <ImageEtalonnee reglage={etalonnage} largeur={LARGEUR} hauteur={hauteur} filtre={style.filter} type={plan.type} src={source(plan.src)}
+      recadrage={plan.paysage ? null : plan.recadrage}
       debut={plan.debut_s ? Math.round(plan.debut_s * FPS) : undefined} vitesse={plan.vitesse ?? 1} volume={muet ? 0 : volume} />;
   }
   if (plan.type === "photo") return <Img src={source(plan.src)} style={{ ...style, objectFit: "cover" }} />;
@@ -186,6 +195,12 @@ function Media({ plan, style, muet, serveur, volume = 1, etalonnage, hauteur = H
   );
 }
 
+// Agrandit l'image autour d'un point, sans jamais montrer de bord noir
+function transformRecadrage({ x, y, force }: { x: number; y: number; force: number }): React.CSSProperties {
+  const decale = (c: number) => Math.min(0, Math.max(1 - force, 0.5 - c * force)) * 100;
+  return { transform: `translate(${decale(x)}%, ${decale(y)}%) scale(${force})`, transformOrigin: "0 0" };
+}
+
 function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: zoomLent, punch: avecPunch, image }: {
   plan: PlanReel; numero: number; serveur?: boolean; reglages: Reglages; sousMusique?: boolean;
   image: ImageDetail;
@@ -194,9 +209,9 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   // Le « punch » d'entrée (zoom qui se pose en 0,2 s), puis une poussée lente : l'image ne reste jamais figée
-  const punch = avecPunch || plan.role === "accroche" ? interpolate(f, [0, 7], [1.1, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 1;
+  const punch = !plan.prise && (avecPunch || plan.role === "accroche") ? interpolate(f, [0, 7], [1.1, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 1;
   const pousse = interpolate(f, [0, durationInFrames], [1, zoomLent], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const zoom = punch * pousse;
+  const zoom = plan.prise ? 1 : punch * pousse;
   // Les couleurs : « punchy » (le réglage par défaut) prend celles du style, les autres gardent leur filtre.
   // Sur le serveur, un vrai étalonnage (ImageEtalonnee) ; dans le téléphone (aperçu, secours), un filtre simple équivalent.
   const correction = plan.correction ?? CORRECTION_NEUTRE;
@@ -204,10 +219,10 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
   const simple = duStyle
     ? `brightness(${(1 + (1 - correction.gamma) * 0.7).toFixed(3)}) contrast(${(1 + image.contraste * 0.18).toFixed(3)}) saturate(${image.saturation})`
     : FILTRE[reglages.etalonnage];
-  const filtre = serveur && duStyle ? "none" : simple;
+  const filtre = [serveur && duStyle ? "none" : simple, plan.noir_et_blanc && !serveur ? "grayscale(1)" : "none"].filter((x) => x !== "none").join(" ") || "none";
   const force = reglages.lumiere === "aucune" ? 0 : reglages.lumiere === "forte" ? 1.7 : 1;
   const etalonnage: ReglageImage | undefined = serveur
-    ? { correction, image: duStyle ? image : null, halo: Math.min(0.8, image.halo * force), grain: image.grain * force } : undefined;
+    ? { correction, image: duStyle ? image : null, halo: Math.min(0.8, image.halo * force), grain: image.grain * force, gris: plan.noir_et_blanc } : undefined;
   const plein: React.CSSProperties = { width: "100%", height: "100%", ...(filtre !== "none" ? { filter: filtre } : {}) };
   // Avec une musique, le son des clips passe en fond (sinon le bruit du tournage couvre la musique)
   const volume = (reglages.son_video / 100) * (sousMusique ? 0.25 : 1);
@@ -237,7 +252,12 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
         </>
       ) : (
         <AbsoluteFill style={{ transform: `scale(${zoom})` }}>
-          <Media plan={plan} style={plein} serveur={serveur} volume={volume} etalonnage={etalonnage} />
+          {/* Le zoom sur une personne : sur le serveur, dans l'étalonnage (il garde le détail d'un clip 4K) ; ici, pour l'aperçu */}
+          <AbsoluteFill style={plan.recadrage && !serveur ? transformRecadrage(plan.recadrage) : undefined}>
+            <Freeze frame={0} active={!!plan.fige}>
+              <Media plan={plan} style={plein} serveur={serveur} volume={plan.fige ? 0 : volume} etalonnage={etalonnage} />
+            </Freeze>
+          </AbsoluteFill>
         </AbsoluteFill>
       )}
       {/* Dégradés haut et bas pour que le texte reste lisible sur n'importe quelle image */}
@@ -245,7 +265,7 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
       {plan.texte_ecran ? (
         // Le texte s'efface juste avant le fondu : il ne se mélange pas avec celui du plan suivant
         <AbsoluteFill style={{ opacity: interpolate(f, [durationInFrames - sortie - 5, durationInFrames - sortie], [1, sortie ? 0 : 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
-          <TexteEcran texte={plan.texte_ecran} role={plan.role} reglages={reglages} />
+          <TexteEcran texte={plan.texte_ecran} role={plan.role} reglages={reglages} pose={plan.texte_pose} />
         </AbsoluteFill>
       ) : null}
     </AbsoluteFill>
@@ -279,8 +299,9 @@ export function decouperMots(texte: string): string[] {
   }, []);
 }
 
-function TexteEcran({ texte, role, reglages }: { texte: string; role: PlanReel["role"]; reglages: Reglages }) {
-  const f = useCurrentFrame();
+function TexteEcran({ texte, role, reglages, pose }: { texte: string; role: PlanReel["role"]; reglages: Reglages; pose?: boolean }) {
+  const image = useCurrentFrame();
+  const f = pose ? image + 300 : image;
   const { fps } = useVideoConfig();
   const mots = decouperMots(texte);
   const avecChiffre = mots.some((m) => /\d/.test(m));

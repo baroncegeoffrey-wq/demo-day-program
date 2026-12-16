@@ -17,7 +17,7 @@ const COMMUN = `#version 300 es
 precision highp float;
 in vec2 uv; out vec4 sortie;
 uniform sampler2D clip, courbes;
-uniform vec2 cadre, pixel;      // part du clip gardée (recadrage), taille d'un pixel de sortie
+uniform vec2 centre, cadre, pixel;      // part du clip gardée (recadrage), taille d'un pixel de sortie
 vec3 courbe(vec3 c) {
   vec3 x = (clamp(c, 0., 1.) * 32. + .5) / 33.;
   return vec3(texture(courbes, vec2(x.r, .5)).r, texture(courbes, vec2(x.g, .5)).g, texture(courbes, vec2(x.b, .5)).b);
@@ -46,7 +46,7 @@ uniform sampler2D lueur;
 uniform float saturation, halo, grain, graine;
 float hasard(vec2 q) { vec3 a = fract(vec3(q.xyx) * .1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 void main() {
-  vec2 q = .5 + (uv - .5) * cadre;
+  vec2 q = centre + (uv - .5) * cadre;
   vec2 d = pixel * cadre * 1.5;
   vec3 c = texture(clip, q).rgb;
   // Netteté : on accentue la différence avec les pixels voisins, sans dépasser (pas de liseré blanc)
@@ -116,20 +116,20 @@ function ouvrir(toile: HTMLCanvasElement): Atelier | null {
   }
 }
 
-export interface ReglageImage { correction: Correction; image: ImageDetail | null; halo: number; grain: number }
+export interface ReglageImage { correction: Correction; image: ImageDetail | null; halo: number; grain: number; gris?: boolean }
 
 const plein: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover" };
 
 // Affiche le clip et dessine chacune de ses images, étalonnée, sur la toile
-export function ImageEtalonnee({ reglage, largeur, hauteur, filtre, type, src, debut, vitesse, volume }: {
-  reglage: ReglageImage; largeur: number; hauteur: number; filtre?: string;
+export function ImageEtalonnee({ reglage, largeur, hauteur, filtre, recadrage, type, src, debut, vitesse, volume }: {
+  reglage: ReglageImage; largeur: number; hauteur: number; filtre?: string; recadrage?: { x: number; y: number; force: number } | null;
   type: "video" | "photo"; src: string; debut?: number; vitesse: number; volume: number; // debut : en images
 }) {
   const toile = useRef<HTMLCanvasElement>(null);
   const atelier = useRef<Atelier | null>(null);
   const f = useCurrentFrame();
-  const courant = useRef({ f, reglage });
-  useEffect(() => { courant.current = { f, reglage }; });
+  const courant = useRef({ f, reglage, recadrage });
+  useEffect(() => { courant.current = { f, reglage, recadrage }; });
   useEffect(() => () => { atelier.current?.gl.getExtension("WEBGL_lose_context")?.loseContext(); atelier.current = null; }, []);
 
   // Toujours la même fonction : Remotion rechargerait l'image si elle changeait
@@ -142,7 +142,7 @@ export function ImageEtalonnee({ reglage, largeur, hauteur, filtre, type, src, d
     const s = source as HTMLImageElement & HTMLVideoElement;
     const l = s.naturalWidth || s.videoWidth || s.width, h = s.naturalHeight || s.videoHeight || s.height;
     if (!l || !h) return;
-    const { reglage: r, f: image } = courant.current;
+    const { reglage: r, f: image, recadrage: z } = courant.current;
     gl.activeTexture(gl.TEXTURE0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source as TexImageSource);
     const [cr, cv, cb] = courbesImage(r.correction, r.image);
@@ -150,9 +150,13 @@ export function ImageEtalonnee({ reglage, largeur, hauteur, filtre, type, src, d
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 33, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
       new Uint8Array(cr.flatMap((x, i) => [x, cv[i], cb[i], 1].map((y) => Math.round(y * 255)))));
     const rapport = (l / h) / (largeur / hauteur); // comme objectFit: cover
+    // La part du clip qu'on garde (cw × ch) et son centre ; un zoom en garde moins, sans sortir de l'image
+    const force = z?.force ?? 1, pw = rapport > 1 ? 1 / rapport : 1, ph = rapport > 1 ? 1 : rapport;
+    const cw = pw / force, ch = ph / force;
+    const tenir = (c: number, p: number, w: number) => Math.min(0.5 + p / 2 - w / 2, Math.max(0.5 - p / 2 + w / 2, 0.5 + (c - 0.5) * p));
+    const cx = z ? tenir(z.x, pw, cw) : 0.5, cy = z ? tenir(z.y, ph, ch) : 0.5;
     if (r.halo > 0) {
-      const lg = rapport > 1 ? l / rapport : l, ht = rapport > 1 ? h : h * rapport;
-      petit.drawImage(source, (l - lg) / 2, (h - ht) / 2, lg, ht, 0, 0, LH, HH);
+      petit.drawImage(source, (cx - cw / 2) * l, (cy - ch / 2) * h, cw * l, ch * h, 0, 0, LH, HH);
       gl.activeTexture(gl.TEXTURE3);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, petit.canvas);
     }
@@ -161,10 +165,11 @@ export function ImageEtalonnee({ reglage, largeur, hauteur, filtre, type, src, d
       gl.bindFramebuffer(gl.FRAMEBUFFER, final ? null : cadreHalo);
       gl.viewport(0, 0, final ? largeur : LH, final ? hauteur : HH);
       gl.useProgram(prog);
-      gl.uniform2f(u("cadre"), rapport > 1 ? 1 / rapport : 1, rapport > 1 ? 1 : rapport);
+      gl.uniform2f(u("centre"), cx, cy);
+      gl.uniform2f(u("cadre"), cw, ch);
       gl.uniform2f(u("pixel"), 1 / largeur, 1 / hauteur);
       if (final) {
-        gl.uniform1f(u("saturation"), r.image?.saturation ?? 1);
+        gl.uniform1f(u("saturation"), r.gris ? 0 : r.image?.saturation ?? 1);
         gl.uniform1f(u("halo"), r.halo); gl.uniform1f(u("grain"), r.grain); gl.uniform1f(u("graine"), image % 97);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -67,7 +67,7 @@ export async function monterReel(props: ReelProps, surProgres: (p: number) => vo
 
 // Monte le Reel sur le serveur (Vercel Sandbox) : rendu fluide, même sur un vieux téléphone.
 // Le serveur range lui-même reel.mp4 dans les fichiers de la créatrice. En cas de souci, l.app monte dans le téléphone (voir MonteurReel).
-export async function monterSurServeur(sb: SupabaseClient, postId: string, props: ReelProps,
+export async function monterSurServeur(sb: SupabaseClient, postId: string, props: ReelProps, images: number, // images : durée du Reel, pour le partager entre les machines
   surEtape: (texte: string, progres: number) => void): Promise<void> {
   const { data } = await sb.auth.getSession();
   const jeton = data.session?.access_token;
@@ -75,7 +75,7 @@ export async function monterSurServeur(sb: SupabaseClient, postId: string, props
   const r = await fetch("/api/montage", {
     method: "POST",
     headers: { Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ post_id: postId, props }),
+    body: JSON.stringify({ post_id: postId, props, images }),
   });
   if (!r.ok || !r.body) {
     const corps = await r.json().catch(() => null);

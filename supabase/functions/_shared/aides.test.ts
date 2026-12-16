@@ -135,6 +135,18 @@ test("nom du compte source", () => {
   console.log("ok  légende réécrite");
 }
 
+test("effets de montage : gardés s'ils sont dans le plan, sinon retirés ; une prise unique peut durer 31 s", () => {
+  const s = normaliserStoryboard({
+    titre: "Champagne", plans: [{ duree_s: 31, action: "Ouvrez la bouteille", effets: [
+      { type: "arret", debut_s: 22, fin_s: 25, noir_et_blanc: true }, { type: "zoom", debut_s: 9, fin_s: 11, sur: "Elle", x: 0.7, y: 1.4, force: 9 },
+      { type: "zoom", debut_s: 50, fin_s: 60 }, { type: "texte", debut_s: 22, fin_s: 31, texte: "" }, { type: "explosion", debut_s: 1, fin_s: 3 },
+    ] }],
+  }, true);
+  assert.equal(s.plans[0].duree_s, 31);
+  assert.deepEqual(s.plans[0].effets?.map((e) => e.type), ["zoom", "arret"]);
+  assert.deepEqual([s.plans[0].effets![0].y, s.plans[0].effets![0].force], [1, 2.2]);
+});
+
 test("plan fixe : un storyboard d'un seul plan est accepté", () => {
   const s = normaliserStoryboard({
     titre: "Une seule prise", concept: "Plan fixe face caméra", pourquoi_ca_marche: "Identification", duree_totale_s: 12,
