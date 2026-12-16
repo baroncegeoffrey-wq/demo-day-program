@@ -10,7 +10,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Protege } from "@/components/Protege";
-import { Ecran } from "@/components/ui/Ecran";
+import { Barre, Ecran } from "@/components/ui/Ecran";
+import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { chercherIdees } from "@/lib/aides";
 import { FaireConnaissance } from "./FaireConnaissance";
@@ -37,6 +38,21 @@ function Niche() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [stats, setStats] = useState<StatsInsta | null>(null); // ses chiffres Instagram, lus pendant l'analyse
   const [idees, setIdees] = useState<Idee[]>([]);             // les idées déjà trouvées (« Ce qui cartonne chez les autres »)
+  // « Modifier ma niche » (/niche?modifier=1, depuis Ma niche) : sa niche actuelle et une phrase pour guider la nouvelle analyse
+  const [modif, setModif] = useState<{ compte: string; niche: string | null } | null>(null);
+  const [phrase, setPhrase] = useState("");
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("modifier") !== "1") return;
+    const sb = supabase();
+    Promise.all([
+      sb.from("creatrice").select("compte_instagram").maybeSingle(),
+      sb.from("univers_marque").select("niche").maybeSingle(),
+    ]).then(([{ data: c }, { data: u }]) => {
+      const compte = ((c?.compte_instagram as string | null) ?? "").replace(/^@/, "").trim();
+      if (compte) setModif({ compte, niche: (u?.niche as string | null) ?? null });
+    });
+  }, []);
 
   // Les étapes défilent pendant que le serveur travaille
   useEffect(() => {
@@ -47,7 +63,7 @@ function Niche() {
     return () => clearInterval(t);
   }, [phase]);
 
-  async function analyser(compte: string) {
+  async function analyser(compte: string, description?: string) {
     setErreur(null); setEtape(0); setPhase("analyse");
     const sb = supabase();
     // En même temps que l'analyse : ses chiffres, et les idées qu'elle a peut-être déjà
@@ -63,7 +79,7 @@ function Niche() {
     };
     let data;
     try {
-      const a = await appeler({ etape: "analyse", instagram: compte });
+      const a = await appeler({ etape: "analyse", instagram: compte, ...(description ? { description } : {}) });
       setEtape(2);
       data = await appeler({ etape: "verifier", instagram: compte, analyse: a.analyse, profil: a.profil });
     } catch (e) {
@@ -122,6 +138,30 @@ function Niche() {
       <Ecran barre={false}>
         <NicheDecryptee res={res} stats={stats} idees={idees} erreur={erreur}
           onRetirer={retirer} onIdees={lancerIdees} />
+      </Ecran>
+    );
+  }
+
+  if (modif) {
+    return (
+      <Ecran barre={false} entete={false}>
+        <Barre retour="/ma-niche" titre="Modifier ma niche" />
+        <div>
+          <p className="eyebrow !text-lagoon">✦ Ta niche actuelle</p>
+          <h1 className="mt-1 font-serif text-[30px] italic leading-tight">{modif.niche ?? "Pas encore trouvée"}</h1>
+          <p className="mt-2 text-[15px] text-plum/80">Pas tout à fait ça ? Dis-nous en une phrase ce que tu fais et pour qui. On relance l&apos;analyse de @{modif.compte} en partant de ta phrase : ta niche et les comptes suivis seront recalculés.</p>
+        </div>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-extrabold">Ta niche, avec tes mots</span>
+          <textarea className="champ min-h-28 py-3" maxLength={400} value={phrase} onChange={(e) => setPhrase(e.target.value)}
+            placeholder="Ex. : des tenues de sport assorties pour les couples qui s'entraînent ensemble, surtout Hyrox et CrossFit" />
+        </label>
+        {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
+        <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-4 pt-5">
+          <button className="btn" disabled={phrase.trim().length < 10} onClick={() => analyser(modif.compte, phrase.trim())}>
+            Relancer l&apos;analyse <Icone nom="fleche" taille={18} />
+          </button>
+        </div>
       </Ecran>
     );
   }
