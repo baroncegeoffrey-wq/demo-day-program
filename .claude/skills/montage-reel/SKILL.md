@@ -26,7 +26,7 @@ Un seul style par Reel. Son motif de transitions se répète : c'est ce qui donn
 
 - L'accroche tient dans les 3 premières secondes, avec l'image la plus forte.
 - Chaque coupe tombe sur un temps de la musique (`calerSurTemps`). Jamais moins de 0,6 s par plan.
-- On ne monte pas tant que le son n'est pas choisi.
+- La musique se choisit **avant de filmer**. On ne monte pas tant qu'elle n'est pas choisie.
 - Si la musique de l'original s'arrête et repart (comique, raté), la scène se **joue sur le son**, lancé sur un 2e téléphone. On ne décale jamais le son pour le coller à la prise.
 
 ## 3. Filmer n'est pas monter

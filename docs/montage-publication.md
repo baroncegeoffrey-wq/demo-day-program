@@ -162,3 +162,14 @@ Exemple avec Léa : son plan de bougies filmé le soir est sombre et jaune. Il r
 3. Le montage commence à ce moment-là. Les zooms, l'arrêt sur image et le texte restent aux mêmes secondes que dans l'original (`decouperPrise` avec `synchro`).
 
 Si la musique ne s'entend pas dans la prise, l'app le dit. Cela ne sert que pour une prise unique avec « Le son de la vidéo d'origine ».
+
+## Le parcours : la musique avant le tournage (16/12)
+
+```mermaid
+flowchart LR
+    A["Aperçu<br/>de ton Reel"] --> B["Choisis<br/>ta musique"] --> C["À filmer"] --> D["Montage<br/>calé dessus"] --> E["Programmer"]
+```
+
+Le choix est rangé dans `post.audio` dès ce moment (le post brouillon est créé). Le montage ne redemande rien. On peut changer de musique pendant le tournage ou après : le Reel se remonte.
+
+Exemple avec Léa : pour le champagne, elle prend « Le son de la vidéo d'origine » et le guide lui explique comment jouer dessus. Avec un son tendance, elle filme à son rythme.

@@ -143,12 +143,15 @@ export interface StoryboardViewerProps {
   onAjouter: (numeroPlan: number, fichier: File) => void;
   onPost: () => void;
   quand?: string;
+  sonChoisi?: string | null; // post.audio.id : « original », un son Instagram, « aucun », ou null (pas encore choisi)
 }
 
-export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand }: StoryboardViewerProps) {
+export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand, sonChoisi = null }: StoryboardViewerProps) {
   const plans = storyboard.plans;
   const n = plans.length;
   const temps = bornes(plans);
+  // Une seule prise sur le son de l'original : elle joue la scène sur la musique
+  const surOriginal = n === 1 && !!source && !!plans[0].effets?.length && (sonChoisi === "original" || sonChoisi === null);
   const dejaCommence = plans.some((q) => medias[q.numero]);
   // -1 = regarder l'original ; 0..n-1 = les plans ; n = c'est fini
   const [etape, setEtape] = useState(() => (dejaCommence ? Math.max(0, plans.findIndex((q) => !medias[q.numero])) : -1));
@@ -268,7 +271,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                   POSE[p.mouvement] ?? "Pose ton téléphone",
                   `Place-le ${ANGLE[p.angle] ?? "en face"}`,
                   `Cadre ${CADRAGE[p.cadrage] ?? "à la taille"}`,
-                  `Lance, fais l'action, et filme ${n === 1 && source ? p.duree_s + 6 : p.duree_s + 2} s (avec de la marge, on coupe au montage)`,
+                  `Lance, fais l'action, et filme ${surOriginal ? p.duree_s + 6 : p.duree_s + 2} s (avec de la marge, on coupe au montage)`,
                 ].map((g, k) => (
                   <li key={k} className="flex gap-2">
                     <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-soft text-[11px] font-extrabold text-lagoon">{k + 1}</span>
@@ -285,7 +288,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
               {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
               {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
             </div>
-            {n === 1 && source && !!p.effets?.length && <JouerSurLeSon source={source} arrets={arrets} />}
+            {surOriginal && source && <JouerSurLeSon source={source} arrets={arrets} />}
             {!!p.effets?.length && <AuMontage effets={p.effets} />}
           </section>
         );

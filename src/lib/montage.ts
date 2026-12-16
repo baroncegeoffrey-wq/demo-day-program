@@ -115,6 +115,14 @@ export type { Son };
 // id « original » = le son de la vidéo d'origine ; id « aucun » = sans musique (choix fait)
 export interface Audio extends Partial<Son> { id: string; volume_son?: number; volume_video?: number; integre?: boolean; debut_s?: number }
 
+// Le choix de la créatrice, prêt à ranger dans post.audio (null = sans musique).
+// integre : la musique est mixée dans la vidéo montée (Instagram ne la rajoute pas une 2e fois)
+export function audioChoisi(son: Son | null, debutOriginal = 0): Audio {
+  return son
+    ? { ...son, volume_son: 80, volume_video: 40, integre: true, ...(son.id === "original" ? { apercu: null, debut_s: debutOriginal } : {}) }
+    : { id: "aucun", titre: "Sans musique", integre: true };
+}
+
 async function erreurDe(error: unknown): Promise<Error> {
   const reponse = (error as { context?: unknown }).context;
   if (reponse instanceof Response) {

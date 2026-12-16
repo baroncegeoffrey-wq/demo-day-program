@@ -1,19 +1,22 @@
 "use client";
-// Le son avant le montage, en un geste : la liste est là, dans la carte, sans panneau à ouvrir.
+// Le son en un geste, AVANT DE TOURNER (ou avant le montage, si elle ne l'a pas encore choisi) : la liste est là, dans la carte, sans panneau à ouvrir.
 //
-// Exemple avec Léa : ses 3 plans sont filmés. La carte lui montre le son de la vidéo d'origine (s'il est audible)
-// et les 6 sons tendance du moment. Elle touche ▶ pour écouter, puis « Monter sur ce son » :
-// le Reel se monte sur le serveur, coupes calées sur les temps de la musique.
+// Exemple avec Léa : elle a vu l'aperçu de son Reel. Avant de filmer, la carte lui montre le son de la vidéo d'origine (s'il est audible)
+// et les 6 sons tendance du moment. Elle touche ▶ pour écouter, puis « Choisir ». Elle sait sur quoi elle tourne,
+// et le montage se cale ensuite sur cette musique.
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { chercherSons, type Son } from "@/lib/montage";
 
-export function ChoixSonRapide({ sonOriginal, verificationEnCours, surChoix, autresSons }: {
+export function ChoixSonRapide({ sonOriginal, verificationEnCours, surChoix, autresSons, avantTournage = false, unePrise = false, occupe = false }: {
   sonOriginal: Son | null;        // le son de la vidéo d'origine, seulement s'il est audible
   verificationEnCours: boolean;   // on écoute encore la vidéo d'origine
   surChoix: (son: Son | null) => void;
   autresSons: () => void;         // ouvre la recherche complète
+  avantTournage?: boolean;        // elle n'a pas encore filmé
+  unePrise?: boolean;             // une seule prise : elle jouera la scène sur le son de l'original
+  occupe?: boolean;               // le choix s'enregistre
 }) {
   const [sons, setSons] = useState<Son[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -51,9 +54,9 @@ export function ChoixSonRapide({ sonOriginal, verificationEnCours, surChoix, aut
   return (
     <div className="card flex flex-col gap-3 !border-2 !border-lagoon">
       <div>
-        <p className="m-0 text-[13px] font-extrabold text-lagoon">Dernière étape</p>
-        <b className="font-titre text-[20px] leading-snug">Choisis ta musique, on monte dessus</b>
-        <p className="m-0 mt-1 text-[13px] text-muted">Les coupes tombent sur les temps de la musique. Tu pourras en changer après.</p>
+        <p className="m-0 text-[13px] font-extrabold text-lagoon">{avantTournage ? "Avant de filmer" : "Dernière étape"}</p>
+        <b className="font-titre text-[20px] leading-snug">{avantTournage ? "Choisis ta musique" : "Choisis ta musique, on monte dessus"}</b>
+        <p className="m-0 mt-1 text-[13px] text-muted">{avantTournage ? "Tu sauras sur quoi tu tournes, et le montage se calera dessus. Tu pourras en changer après." : "Les coupes tombent sur les temps de la musique. Tu pourras en changer après."}</p>
       </div>
 
       {verificationEnCours && <p className="m-0 animate-pulse text-[13px] text-muted">On écoute la vidéo d&apos;origine…</p>}
@@ -73,10 +76,10 @@ export function ChoixSonRapide({ sonOriginal, verificationEnCours, surChoix, aut
             </button>
             <span className="min-w-0 flex-1">
               <b className="block truncate text-[14px]">{s.id === "original" ? "Le son de la vidéo d'origine" : s.titre ?? "Son tendance"}</b>
-              <span className="block truncate text-[12px] text-muted">{s.id === "original" ? "Recommandé : tes plans suivent déjà son rythme" : s.artiste ?? ""}</span>
+              <span className="block truncate text-[12px] text-muted">{s.id === "original" ? unePrise ? "Recommandé : tu joues la scène dessus" : "Recommandé : tes plans suivent déjà son rythme" : s.artiste ?? ""}</span>
             </span>
-            <button onClick={() => choisir(s)} className="flex-none rounded-full bg-lagoon px-3 py-2 text-[13px] font-extrabold text-white">
-              Monter dessus
+            <button onClick={() => choisir(s)} disabled={occupe} className="min-h-11 flex-none disabled:opacity-50 rounded-full bg-lagoon px-3 py-2 text-[13px] font-extrabold text-white">
+              {avantTournage ? "Choisir" : "Monter dessus"}
             </button>
           </li>
         ))}
@@ -84,7 +87,7 @@ export function ChoixSonRapide({ sonOriginal, verificationEnCours, surChoix, aut
 
       <div className="flex items-center justify-between text-sm">
         <button className="lien" onClick={autresSons}>Chercher un autre son</button>
-        <button className="lien" onClick={() => choisir(null)}>Sans musique</button>
+        <button className="lien" disabled={occupe} onClick={() => choisir(null)}>Sans musique</button>
       </div>
     </div>
   );

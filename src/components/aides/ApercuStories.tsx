@@ -8,7 +8,7 @@
 //   ▬▬▬|▬▬|▬▬▬▬|▬|▬▬                    la frise : un segment par plan, à la taille de sa durée ; toucher = sauter au plan
 //   [carte][carte][carte]…              une carte par plan : miniature, « Plan 1 · 2 s · L'accroche », ce qu'on filme
 //   Au montage, l'app coupe tes plans…
-//   [ C'est parti, je filme → ]         ouvre le storyboard
+//   [ Suivant : ma musique → ]          choisir le son, puis le storyboard (« C'est parti, je filme » si c'est déjà fait)
 //
 // Sans la vidéo (Meta ne la donne pas, souvent à cause d'une musique sous licence) : la couverture à la place
 // du lecteur, et sur chaque carte son minutage avec « Revoir sur Instagram ».
@@ -67,10 +67,11 @@ export interface ApercuStoriesProps {
   source: string | null;   // vidéo d'origine (lien temporaire)
   apercu?: string | null;  // couverture de l'original
   quand?: string;
-  onFilmer: () => void;    // « C'est parti, je filme » : ouvre le storyboard
+  onFilmer: () => void;    // ouvre le choix de la musique, ou le storyboard si elle est déjà choisie
+  musiqueChoisie?: boolean;
 }
 
-export function ApercuStories({ storyboard, urlPost, source, apercu = null, quand, onFilmer }: ApercuStoriesProps) {
+export function ApercuStories({ storyboard, urlPost, source, apercu = null, quand, onFilmer, musiqueChoisie = false }: ApercuStoriesProps) {
   const plans = storyboard.plans;
   const n = plans.length;
   const temps = useMemo(() => bornes(plans), [plans]); // stable : le montage simulé ne doit pas repartir à chaque image
@@ -224,7 +225,7 @@ export function ApercuStories({ storyboard, urlPost, source, apercu = null, quan
 
       {/* Toujours visible, collé en bas de l'écran */}
       <div className="sticky bottom-0 z-20 -mx-5 mt-auto bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-4 pt-5">
-        <button className="btn" onClick={onFilmer}>C&apos;est parti, je filme <Icone nom="fleche" taille={18} /></button>
+        <button className="btn" onClick={onFilmer}>{musiqueChoisie ? "C'est parti, je filme" : "Suivant : ma musique"} <Icone nom="fleche" taille={18} /></button>
       </div>
 
       {/* « i » : pourquoi ça marche, et ce qu'on adapte pour ta marque */}

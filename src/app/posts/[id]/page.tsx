@@ -16,7 +16,7 @@ import { MonteurReel } from "@/components/reel/MonteurReel";
 import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
-import { enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
+import { audioChoisi, enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
 import { appliquerReglages, calerSurTemps, decouperPrise, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
 import { analyserRythme, aDuSon, calerSurOriginal, dureeClip } from "@/lib/rythme";
 import type { Effet } from "../../../../supabase/functions/_shared/aides";
@@ -202,10 +202,7 @@ function PostEcran() {
 
   async function choisirSon(son: Son | null) {
     if (!post) return;
-    // integre : la musique est mixée dans la vidéo montée (Instagram ne la rajoute pas une 2e fois)
-    const a: Audio = son
-      ? { ...son, volume_son: 80, volume_video: 40, integre: true, ...(son.id === "original" ? { apercu: null, debut_s: debutOriginal } : {}) }
-      : { id: "aucun", titre: "Sans musique", integre: true };
+    const a: Audio = audioChoisi(son, debutOriginal);
     try {
       await enregistrerAudio(supabase(), post.id, a);
       const maj = await enregistrerReglages(supabase(), post.id, reglages); // le Reel se remonte avec le nouveau son
