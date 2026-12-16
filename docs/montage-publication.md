@@ -126,3 +126,27 @@ Le motif revient au fil des coupes : le monteur garde un fil, il ne change pas d
 Exemple avec Léa (bijoux gravés, cadeaux) : style `emotion`, ses plans se fondent avec un halo chaud et la caméra avance doucement, comme dans les Reels de bijouterie qui font pleurer les mamans.
 
 **Le son de l'original** n'est proposé que s'il est vraiment audible (`aDuSon` dans `src/lib/rythme.ts`) : Instagram retire parfois la musique sous licence de la vidéo qu'il donne aux applis. Dans ce cas, l'app le dit et propose les sons tendance.
+
+## Mise à jour du 16/12 : la lumière et les couleurs
+
+**Pourquoi.** Les plans filmés à des moments différents n'allaient pas ensemble, et l'image restait « téléphone ».
+
+**Ce qui se passe, dans l'ordre.**
+
+| Étape | Où | Ce que ça fait |
+|---|---|---|
+| Mesurer | `src/lib/lumiere.ts`, dans le téléphone, juste avant le montage | Regarde 3 images par clip : trop sombre ? trop jaune ? |
+| Corriger | `mesurerLumiere` et `courbesImage` (`_shared/montage.ts`) | Éclaircit et rééquilibre chaque clip, sans forcer (une scène de nuit reste une scène de nuit) |
+| Donner le style | `STYLES[...].image` | Couleurs de la niche, halo sur les zones claires, netteté, grain (`ImageEtalonnee.tsx`) |
+| Lier les plans | `Lumiere` dans `ReelComposition.tsx` | Un reflet lent et des bords assombris sur tout le Reel |
+
+`reglages.lumiere` : `aucune`, `douce` (par défaut), `forte`. Léa peut le dire à la voix (« plus de lumière ») une fois la fonction `generer-aides` redéployée.
+
+Exemple avec Léa : son plan de bougies filmé le soir est sombre et jaune. Il ressort plus clair, et il va avec son plan d'atelier filmé le matin.
+
+**À savoir**
+- L'étalonnage complet tourne sur le serveur. L'aperçu et le montage de secours dans le téléphone ont une version simple (luminosité, contraste, reflet), donc le Reel final est plus beau que l'aperçu.
+- Pas de grand filtre CSS ou SVG sur l'image, et **une seule image rendue à la fois** (`concurrency: 1`) : à plusieurs, Chrome répète des bandes de l'image (effet mosaïque).
+- Remotion compressait chaque image en JPEG 80 avant la vidéo. On est à 96.
+- Le rendu est environ 45 % plus long qu'avant (mesuré sur 5,5 s de vidéo).
+- Aucun effet ne rattrape une vidéo floue ou filmée dans le noir.

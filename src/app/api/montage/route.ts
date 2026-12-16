@@ -146,7 +146,13 @@ export async function POST(req: Request) {
         inputProps: { ...corps.props, serveur: true },
         codec: "h264",
         audioCodec: "aac",
-        crf: 18,
+        crf: 20,
+        // Par défaut, Remotion compresse chaque image en JPEG 80 avant la vidéo : on perdait du détail pour rien
+        jpegQuality: 96,
+        // Une image à la fois : à plusieurs, Chrome répète parfois des bandes de l'image (effet mosaïque)
+        concurrency: 1,
+        chromiumOptions: { gl: "swangle" }, // pour l'étalonnage (WebGL) sans carte graphique
+        colorSpace: "bt709", // les couleurs attendues par les téléphones et Instagram
         timeoutInMilliseconds: 60_000,
         onProgress: async (p) => {
           if (p.stage === "render-progress") await dire({ type: "etape", texte: "On monte ton Reel", progres: 0.3 + p.overallProgress * 0.6 });
