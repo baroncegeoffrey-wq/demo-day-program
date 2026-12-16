@@ -1,8 +1,9 @@
 "use client";
 // E4 « À photographier » : refaire une photo (ou un carrousel), image par image, guidée par la photo d'origine.
 //
-//   Pour chaque image : la photo d'origine en grand, en entier (4:5, jamais rognée) ;
-//                       dessous, en petit : « Image 1 sur 3 », ce qu'on photographie, cadrage et angle ;
+//   Pour chaque image : ce qu'on photographie, en titre ;
+//                       la photo d'origine en grand, en entier (4:5, jamais rognée), avec la grille des tiers ;
+//                       les 4 gestes dans l'ordre (décor, lumière, pose, cadre) et ce qu'il faut éviter ;
 //                       « Prendre la photo » et « Galerie » pour cette image ;
 //                       une fois ta photo ajoutée : la bascule « L'original / Ta photo », puis l'image suivante.
 //   À la fin : « C'est dans la boîte », les images en miniatures, puis « Préparer mon post ».
@@ -16,15 +17,30 @@ import { Icone } from "@/components/ui/Icone";
 import { Feuille } from "@/components/ui/Feuille";
 import { ReelSource } from "./ReelSource";
 import { tailleMedia } from "./Stories";
-import type { Composition } from "../../../supabase/functions/_shared/aides";
+import { Grille } from "./Grille";
+import type { Composition, ImageConseil } from "../../../supabase/functions/_shared/aides";
 import type { Media } from "@/lib/posts";
 
 const CADRAGE: Record<string, string> = {
-  tres_large: "Très large", large: "En entier", moyen: "À la taille", serre: "Aux épaules", gros_plan: "Gros plan", detail: "Détail",
+  tres_large: "De loin, avec le décor", large: "Le sujet en entier", moyen: "À mi-distance", serre: "De près", gros_plan: "De très près", detail: "Juste un détail",
 };
 const ANGLE: Record<string, string> = {
   face: "De face", cote_gauche: "De côté", cote_droit: "De côté", dessus: "Du dessus", contre_plongee: "D'en bas", plongee: "D'un peu haut", dos: "De dos",
 };
+const PLACE: Record<string, string> = {
+  gauche: "ton sujet sur la ligne de gauche", centre: "ton sujet bien au milieu", droite: "ton sujet sur la ligne de droite",
+};
+
+// Les 4 gestes, dans l'ordre : on installe, on éclaire, on pose, on cadre
+function gestes(im: ImageConseil): { titre: string; texte: string }[] {
+  const decor = [im.decor, im.accessoires.length ? `Avec : ${im.accessoires.join(", ")}` : ""].filter(Boolean).map((t) => t.replace(/\.$/, "")).join(". ");
+  const cadre = [CADRAGE[im.cadrage], ANGLE[im.angle]?.toLowerCase(), PLACE[im.position_sujet]].filter(Boolean).join(", ");
+  return [
+    { titre: "Installe le décor", texte: decor }, { titre: "Place la lumière", texte: im.lumiere },
+    { titre: "Prends la pose", texte: im.pose }, { titre: "Cadre", texte: cadre },
+  ].filter((g) => g.texte);
+}
+
 const BOUTON_ROND = "grid h-11 w-11 place-items-center rounded-full bg-cream/95 text-plum shadow-md";
 
 export interface CompositionViewerProps {
@@ -49,7 +65,7 @@ export function CompositionViewer({ composition, urlPost, apercu = null, carrous
   });
   const [vue, setVue] = useState<"original" | "toi">("original");
   const [recette, setRecette] = useState(false);
-  const [conseils, setConseils] = useState(false);
+  const [grille, setGrille] = useState(true);
   const [instagram, setInstagram] = useState(false);
   const appareil = useRef<HTMLInputElement>(null);
   const galerie = useRef<HTMLInputElement>(null);
@@ -80,46 +96,70 @@ export function CompositionViewer({ composition, urlPost, apercu = null, carrous
 
   return (
     <>
-      {/* Les images, pour circuler (un carrousel en a plusieurs) */}
-      <div className="flex flex-wrap gap-1.5">
-        {images.map((x, j) => (
-          <button key={x.numero} type="button" onClick={() => aller(j)} className={`chip ${j === etape ? "" : "chip-o"}`}>
-            {medias[x.numero] ? "✓ " : ""}Image {j + 1}
-          </button>
-        ))}
-        <button type="button" onClick={() => aller(n)} className={`chip ${etape === n ? "" : "chip-o"}`}>Fin</button>
-      </div>
+      {/* Les images, pour circuler : seulement s'il y en a plusieurs */}
+      {n > 1 && (
+        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
+          {images.map((x, j) => {
+            const mx = medias[x.numero];
+            return (
+              <button key={x.numero} type="button" onClick={() => aller(j)} aria-label={`Image ${j + 1}${mx ? ", ajoutée" : ""}`} aria-current={j === etape}
+                className={`relative h-[60px] w-12 flex-none overflow-hidden rounded-xl border-2 bg-soft ${j === etape ? "border-plum" : "border-transparent"}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {mx?.url && <img src={mx.url} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                <span className={`absolute inset-0 grid place-items-center font-titre text-lg font-semibold ${mx ? "bg-plum/35 text-cream" : "text-lagoon"}`}>{mx ? "✓" : j + 1}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {im && (
-        <section key={etape} className="apparait flex flex-col gap-2">
-          <div className="relative mx-auto overflow-hidden rounded-[18px] bg-plum" style={tailleMedia("18rem", 4 / 5)}>
+        <section key={etape} className="apparait flex flex-col gap-3">
+          <div>
+            <p className="eyebrow">{n > 1 ? `Image ${etape + 1} sur ${n}` : "À photographier"}{m ? " · ajoutée ✓" : ""}</p>
+            <h1 className="mt-1 text-[22px] leading-tight">{im.sujet}</h1>
+          </div>
+
+          <div className="relative mx-auto overflow-hidden rounded-[20px] bg-plum" style={tailleMedia("17rem", 4 / 5)}>
             {affichee
               // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={affichee} alt={montrerToi ? "Ta photo" : "La photo d'origine"} draggable={false} className="h-full w-full object-contain" />
+              ? <img src={affichee} alt={montrerToi ? "Ta photo" : "La photo d'origine"} draggable={false} className={`h-full w-full ${montrerToi ? "object-cover" : "object-contain"}`} />
               : (
                 <button type="button" onClick={() => setInstagram(true)} className="grid h-full w-full place-items-center px-6 text-center text-sm text-cream/80">
                   Aperçu indisponible. Touche pour voir l&apos;original sur Instagram.
                 </button>
               )}
+            {grille && affichee && <Grille />}
             {/* La bascule, une fois ta photo ajoutée */}
-            {m?.url && (
+            {m?.url ? (
               <div className="absolute left-3 top-3 flex rounded-full bg-cream/95 p-0.5 text-[12px] font-extrabold shadow-md">
-                <button type="button" onClick={() => setVue("original")} className={`rounded-full px-3 py-1.5 ${!montrerToi ? "bg-plum text-cream" : "text-plum"}`}>L&apos;original</button>
-                <button type="button" onClick={() => setVue("toi")} className={`rounded-full px-3 py-1.5 ${montrerToi ? "bg-lagoon text-white" : "text-plum"}`}>Ta photo</button>
+                <button type="button" onClick={() => setVue("original")} className={`rounded-full px-3 py-2 ${!montrerToi ? "bg-plum text-cream" : "text-plum"}`}>L&apos;original</button>
+                <button type="button" onClick={() => setVue("toi")} className={`rounded-full px-3 py-2 ${montrerToi ? "bg-lagoon text-white" : "text-plum"}`}>Ta photo</button>
               </div>
+            ) : affichee && (
+              <span className="absolute left-3 top-3 rounded-full bg-plum/75 px-3 py-1.5 text-[12px] font-extrabold text-cream">
+                {carrousel && etape > 0 ? "L'ambiance (1re image)" : "Le modèle"}
+              </span>
             )}
             <button type="button" onClick={() => setRecette(true)} aria-label="Pourquoi ça marche" className={`absolute right-3 top-3 ${BOUTON_ROND} font-serif text-xl italic`}>i</button>
-            {envoi === im.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-sm font-extrabold text-cream">Envoi…</span>}
+            {affichee && (
+              <button type="button" onClick={() => setGrille(!grille)} aria-pressed={grille} className="absolute bottom-1 right-1 grid min-h-11 place-items-center px-2">
+                <span className={`rounded-full px-2.5 py-1 text-[12px] font-extrabold ${grille ? "bg-cream text-plum" : "bg-plum/80 text-cream"}`}>Grille</span>
+              </button>
+            )}
+            {envoi === im.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-sm font-extrabold text-cream">On prépare ta photo…</span>}
           </div>
 
-          {/* En petit, sous la photo */}
-          <p className="m-0 text-[12px] font-extrabold text-muted">Image {etape + 1} sur {n}{m ? " · ✓ photo ajoutée" : ""}</p>
-          <p className="m-0 line-clamp-2 text-[15px] font-bold leading-snug">{im.sujet}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {[CADRAGE[im.cadrage], ANGLE[im.angle]].filter(Boolean).map((e, k) => <span key={k} className="chip">{e}</span>)}
-            <button type="button" onClick={() => setConseils(true)} className="chip chip-o">+ de conseils</button>
-          </div>
-          {carrousel && n > 1 && <p className="m-0 text-[12px] text-muted">Seule la 1re photo du carrousel est disponible.</p>}
+          {/* Les gestes, dans l'ordre où on les fait */}
+          <ol className="m-0 flex list-none flex-col overflow-hidden rounded-[20px] border border-line bg-paper p-0">
+            {gestes(im).map((g, i) => (
+              <li key={g.titre} className={`flex gap-3 px-3.5 py-3 ${i ? "border-t border-line" : ""}`}>
+                <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-soft text-[13px] font-extrabold text-lagoon">{i + 1}</span>
+                <span className="min-w-0 text-[15px] leading-snug"><b className="block">{g.titre}</b><span className="text-muted">{g.texte}</span></span>
+              </li>
+            ))}
+          </ol>
+          {im.a_eviter && <p className="insight m-0 text-[14px]"><b>À éviter :</b> {im.a_eviter}</p>}
         </section>
       )}
 
@@ -157,7 +197,7 @@ export function CompositionViewer({ composition, urlPost, apercu = null, carrous
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; choisir(f); }} />
 
       {/* Les boutons, sous le pouce */}
-      <div className="sticky bottom-4 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
+      <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-4 pt-5">
         {im ? (
           <>
             <button className="btn btn-ghost !w-auto flex-none" disabled={envoi !== null} onClick={() => galerie.current?.click()}>Galerie</button>
@@ -175,18 +215,6 @@ export function CompositionViewer({ composition, urlPost, apercu = null, carrous
         {composition.retouche && <p className="m-0 text-[15px]"><b className="text-plum">Retouche :</b> {composition.retouche}</p>}
         <p className="m-0 text-xs text-muted">On s&apos;inspire de la composition, pas de l&apos;image : ta photo, ta marque.</p>
         <button type="button" className="lien self-start py-1 text-sm" onClick={() => { setRecette(false); setInstagram(true); }}>Voir l&apos;original sur Instagram</button>
-      </Feuille>
-
-      <Feuille ouverte={conseils && !!im} onFermer={() => setConseils(false)} titre={im ? `Image ${etape + 1} : les conseils` : "Les conseils"}>
-        {im && (
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[15px]">
-            <li className="flex gap-2"><span className="text-lagoon">▸</span> <span><b>Lumière :</b> {im.lumiere}</span></li>
-            <li className="flex gap-2"><span className="text-lagoon">▸</span> <span><b>Décor :</b> {im.decor}</span></li>
-            <li className="flex gap-2"><span className="text-lagoon">▸</span> <span><b>Pose :</b> {im.pose}</span></li>
-            {im.accessoires.length > 0 && <li className="flex gap-2"><span className="text-lagoon">▸</span> <span><b>Accessoires :</b> {im.accessoires.join(", ")}</span></li>}
-            <li className="insight m-0 mt-1"><b>À éviter :</b> {im.a_eviter}</li>
-          </ul>
-        )}
       </Feuille>
 
       <Feuille ouverte={instagram} onFermer={() => setInstagram(false)} titre="L'original">

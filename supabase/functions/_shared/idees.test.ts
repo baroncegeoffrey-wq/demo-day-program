@@ -142,3 +142,22 @@ test("un Reel sans fichier vidéo (musique sous licence) n'est pas proposé ; un
   assert.deepEqual(choisirIdees(comptes, { nb: 5, maintenant }).map((x) => x.url_post.split("/").pop()), ["AVEC"]);
   assert.ok(!choisirIdees(comptes, { nb: 5, maintenant, reelsSeulement: false }).some((x) => x.url_post.endsWith("SANS")));
 });
+
+test("quelques photos chaque semaine : un quart au plus quand il y a assez de Reels, réparties au milieu", () => {
+  const c = (u: string, format: "reel" | "photo" | "carrousel") => ({ url_post: u, compte_source: "@a", format, nb_jaime: 1, nb_vues: 1, titre: "t", pourquoi_proposee: "p", score: 1 });
+  const reels = Array.from({ length: 20 }, (_, i) => c("R" + i, "reel")), photos = Array.from({ length: 6 }, (_, i) => c("P" + i, i % 2 ? "photo" : "carrousel"));
+  const oui = (l: { url_post: string }[]) => ({ idees: l.map((x) => ({ url_post: x.url_post, reproductible: true, titre: "Ma bague au soleil", pourquoi: "Belle lumière" })) });
+  const r = appliquerTri([...reels, ...photos], oui([...reels, ...photos]), 12).map((x) => x.url_post);
+  assert.equal(r.length, 12);
+  assert.equal(r.filter((u) => u.startsWith("P")).length, 3);
+  assert.ok(r.findIndex((u) => u.startsWith("P")) < 6); // pas toutes à la fin
+  // Peu de Reels : les photos complètent. Aucune photo : que des Reels.
+  assert.equal(appliquerTri([...reels.slice(0, 2), ...photos], oui([...reels, ...photos]), 12).length, 8);
+  assert.equal(appliquerTri(reels, oui(reels), 12).length, 12);
+});
+
+test("photosSeulement : ni Reel, ni concours", () => {
+  const m = (id: string, type: string, j: number, caption = "Ma bague") => ({ permalink: `https://www.instagram.com/p/${id}/`, media_type: type, media_product_type: type === "VIDEO" ? "REELS" : "FEED", like_count: j, comments_count: 0, caption, media_url: "x" });
+  const r = choisirIdees([{ username: "a", media: [m("V", "VIDEO", 900), m("P", "IMAGE", 900), m("C", "CAROUSEL_ALBUM", 800), m("J", "IMAGE", 950, "CONCOURS : gagne ta bague"), m("X", "IMAGE", 1), m("Y", "IMAGE", 1), m("Z", "IMAGE", 2)] }], { nb: 5, photosSeulement: true });
+  assert.ok(r.length >= 2 && r.every((x) => x.format !== "reel" && !x.url_post.includes("/J/")));
+});
