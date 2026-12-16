@@ -20,9 +20,10 @@ export class GeminiSature extends Error {}
 // Gemini a répondu, mais sans texte (contenu bloqué ou réponse vide)
 export class GeminiVide extends Error {}
 
-export async function appelerGemini(parts: unknown[], schema: unknown): Promise<string> {
+// temperature : 0 pour observer (toujours la même réponse), 0,7 pour écrire. budgetMs : temps total accordé.
+export async function appelerGemini(parts: unknown[], schema: unknown, { temperature = 0.7, budgetMs = BUDGET_TOTAL_MS } = {}): Promise<string> {
   const debut = Date.now();
-  const resteMs = () => BUDGET_TOTAL_MS - (Date.now() - debut);
+  const resteMs = () => budgetMs - (Date.now() - debut);
   let derniere = "";
 
   for (const modele of GEMINI_MODELES) {
@@ -39,7 +40,7 @@ export async function appelerGemini(parts: unknown[], schema: unknown): Promise<
       if (resteMs() < 15_000) throw new GeminiSature(derniere || "plus de temps pour réessayer");
       try {
         // JSON imposé par le schéma
-        let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature: 0.7 }, parts);
+        let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature }, parts);
 
         // Si l'API refuse le schéma (format qui change selon les versions), on le met dans le texte
         if (r.status === 400) {
@@ -49,7 +50,7 @@ export async function appelerGemini(parts: unknown[], schema: unknown): Promise<
           const simples = /fps|video_?metadata/i.test(detail)
             ? parts.map((p) => { const q = { ...(p as Record<string, unknown>) }; delete q.video_metadata; return q; }) : parts;
           const avecSchema = [...simples, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
-          r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
+          r = await envoyer({ responseMimeType: "application/json", temperature }, avecSchema);
         }
 
         // Quota épuisé ou modèle inconnu : inutile d'insister sur ce modèle, on passe au suivant

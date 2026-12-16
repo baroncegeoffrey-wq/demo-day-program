@@ -96,6 +96,13 @@ Exemple : un couple rate sa bouteille de champagne, téléphone posé, 31 s sans
 | `noir_et_blanc` | `true` ou `false` | `arret` |
 | `texte` | 6 mots environ | `texte` |
 
+**Comment l'app trouve les effets, en deux temps :**
+
+1. **Observer** (température 0) : Gemini décrit la vidéo morceau par morceau et dit quelle caméra filme. Le code regroupe les morceaux d'une même caméra en **une seule prise** (`normaliserDecoupage`).
+2. **Écrire** : Gemini invente l'idée pour la marque, sur ce découpage imposé. Le découpage mesuré passe toujours devant (`appliquerDecoupage`).
+
+En une seule fois, Gemini donnait tantôt 1 plan, tantôt 3 pour la même vidéo. Si l'étape 1 échoue, l'app continue comme avant.
+
 Gemini regarde **5 images par seconde** (`IMAGES_PAR_SECONDE`). Avec son réglage d'origine, une par seconde, il ratait les zooms courts.
 
 Si la prise de Léa est plus courte que l'original, les effets se resserrent dans la même proportion. Limite : le zoom vise l'endroit où la personne se trouve **dans l'original**. Léa doit donc se placer pareil (la grille de « À filmer » aide).
