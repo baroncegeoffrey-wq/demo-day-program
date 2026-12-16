@@ -6,7 +6,10 @@
 // Modifiable : prénom, marque, activité, cible, ton, Instagram, rythme (colonnes ouvertes au front par le GRANT).
 // Le nom de famille est rangé dans le compte (auth, user_metadata.nom) : pas de colonne en base pour l'instant.
 // L'e-mail est celui du compte, affiché en lecture seule.
-// En lecture : univers_marque (territoire, niche, abonnés, comptes de référence), écrit par le serveur.
+// Aussi rangés dans le compte : ses produits (pastilles de « Ton activité ») et les 4 curseurs de « Ton ton ».
+// En lecture : univers_marque (territoire, niche, comptes de référence), écrit par le serveur,
+// les idées trouvées (table idee), et les vrais chiffres Instagram donnés par la fonction « lire-profil »
+// (abonnés, posts, engagement, derniers posts pour l'univers visuel, photos des comptes de référence).
 //
 // Exemple avec Léa : « Atelier Léa · Léa Martin · @atelier.lea », sa promesse « Artisanat sensible »,
 // 3 posts par semaine (lundi, mercredi, vendredi), niche « Bougies artisanales ».
@@ -18,14 +21,28 @@ import { Ecran, Barre } from "@/components/ui/Ecran";
 import { Icone, type NomIcone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { nombre } from "@/lib/format";
+import { paletteDe, type Couleur } from "@/lib/palette";
 
 interface Profil {
   prenom: string | null; nom_marque: string | null; activite: string | null; cible: string | null;
   ton: string | null; compte_instagram: string | null; posts_par_semaine: number | null;
 }
 interface Univers {
-  territoire_marque: string | null; niche: string | null; nb_abonnes: number | null; comptes_reference: string[] | null;
+  territoire_marque: string | null; niche: string | null; comptes_reference: string[] | null;
 }
+interface MediaIg { type: "photo" | "video" | "carrousel"; image: string | null; jaime: number | null; commentaires: number | null; legende: string | null; lien: string | null }
+interface Instagram {
+  compte: { username: string | null; abonnes: number | null; nb_posts: number | null; engagement: number | null; photo_profil: string | null; medias: MediaIg[] } | null;
+  references: { username: string; abonnes: number | null; photo_profil: string | null }[];
+}
+interface IdeeVue { titre: string; nb_vues: number | null; compte_source: string }
+
+// Les 4 curseurs du ton (0 = mot de gauche, 100 = mot de droite)
+const CURSEURS: { cle: string; gauche: string; droite: string }[] = [
+  { cle: "doux", gauche: "Doux", droite: "Punchy" }, { cle: "sincere", gauche: "Sincère", droite: "Corporate" },
+  { cle: "complice", gauche: "Complice", droite: "Distant" }, { cle: "poetique", gauche: "Poétique", droite: "Factuel" },
+];
+const CURSEURS_DEFAUT: Record<string, number> = { doux: 30, sincere: 20, complice: 25, poetique: 40 };
 
 // Les jours où tombent les posts selon le rythme (même répartition que le prototype)
 const JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -49,8 +66,16 @@ function ProfilEcran() {
   const [p, setP] = useState<Profil | null>(null);
   const [nom, setNom] = useState("");
   const [email, setEmail] = useState<string | null>(null);
+  const [produits, setProduits] = useState<string[]>([]);
+  const [curseurs, setCurseurs] = useState<Record<string, number>>(CURSEURS_DEFAUT);
   const [u, setU] = useState<Univers | null>(null);
-  const [nbPosts, setNbPosts] = useState<number | null>(null);
+  const [ig, setIg] = useState<Instagram | null | "erreur">(null);
+  const [idees, setIdees] = useState<IdeeVue[]>([]);
+  const [photosApp, setPhotosApp] = useState<string[]>([]);
+  const [derniereLegende, setDerniereLegende] = useState<string | null>(null);
+  const [palette, setPalette] = useState<Couleur[]>([]);
+  const [editActivite, setEditActivite] = useState(false);
+  const [nouveauProduit, setNouveauProduit] = useState("");
   const [etat, setEtat] = useState<"" | "envoi" | "ok" | string>("");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -60,14 +85,43 @@ function ProfilEcran() {
       .maybeSingle().then(({ data }) => setP((data as Profil | null) ?? {
         prenom: null, nom_marque: null, activite: null, cible: null, ton: null, compte_instagram: null, posts_par_semaine: null,
       }));
-    sb.from("univers_marque").select("territoire_marque, niche, nb_abonnes, comptes_reference").maybeSingle()
+    sb.from("univers_marque").select("territoire_marque, niche, comptes_reference").maybeSingle()
       .then(({ data }) => setU(data as Univers | null));
-    sb.from("post").select("id", { count: "exact", head: true }).then(({ count }) => setNbPosts(count ?? 0));
+    sb.from("idee").select("titre, nb_vues, compte_source").order("nb_vues", { ascending: false, nullsFirst: false }).limit(12)
+      .then(({ data }) => setIdees((data ?? []) as IdeeVue[]));
+    sb.from("post").select("description").neq("description", "").order("date_publication", { ascending: false }).limit(1)
+      .then(({ data }) => setDerniereLegende(data?.[0]?.description ?? null));
+    // Ses propres photos envoyées dans l'app : univers visuel de secours si Instagram ne répond pas
+    sb.from("media").select("fichier").eq("type", "photo").order("created_at", { ascending: false }).limit(3)
+      .then(async ({ data }) => {
+        if (!data?.length) return;
+        const { data: liens } = await sb.storage.from("medias").createSignedUrls(data.map((m) => m.fichier), 3600);
+        setPhotosApp((liens ?? []).map((l) => l.signedUrl).filter(Boolean) as string[]);
+      });
     sb.auth.getUser().then(({ data }) => {
+      const m = data.user?.user_metadata ?? {};
       setEmail(data.user?.email ?? null);
-      setNom((data.user?.user_metadata?.nom as string | undefined) ?? "");
+      setNom((m.nom as string | undefined) ?? "");
+      if (Array.isArray(m.produits)) setProduits(m.produits as string[]);
+      if (m.ton_curseurs && typeof m.ton_curseurs === "object") setCurseurs({ ...CURSEURS_DEFAUT, ...(m.ton_curseurs as Record<string, number>) });
     });
+    sb.functions.invoke("lire-profil", { body: {} })
+      .then(({ data, error }) => setIg(error || !data ? "erreur" : (data as Instagram)))
+      .catch(() => setIg("erreur"));
   }, []);
+
+  const compte = ig && ig !== "erreur" ? ig.compte : null;
+  const references = ig && ig !== "erreur" ? ig.references : [];
+  const photosIg = (compte?.medias ?? []).map((m) => m.image).filter(Boolean).slice(0, 3) as string[];
+  const photos = photosIg.length ? photosIg : photosApp;
+
+  // La palette : lue dans les photos (celles d'Instagram passent par notre relais /api/image)
+  useEffect(() => {
+    if (!photos.length) return;
+    const urls = photos.map((x) => (photosIg.length ? `/api/image?u=${encodeURIComponent(x)}` : x));
+    paletteDe(urls).then(setPalette).catch(() => setPalette([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photos.join("|")]);
 
   useEffect(() => {
     if (!toast) return;
@@ -83,9 +137,17 @@ function ProfilEcran() {
   const rythme = p.posts_par_semaine ?? 3;
   const jours = REPARTITION[rythme] ?? [];
   const insta = p.compte_instagram?.replace(/^@/, "");
-  const connecte = !!u;
   const comptes = u?.comptes_reference ?? [];
   const initiale = (p.nom_marque ?? p.prenom ?? "·").slice(0, 1).toUpperCase();
+  const legende = (compte?.medias.find((m) => m.legende)?.legende ?? derniereLegende ?? "").split(/[.!?\n]/)[0].trim();
+  const maxVues = Math.max(1, ...idees.map((i) => i.nb_vues ?? 0));
+  const chiffre = (v: number | null | undefined, suffixe = "") => (v == null ? "·" : nombre(v) + suffixe);
+
+  function ajouterProduit() {
+    const v = nouveauProduit.trim();
+    if (v && !produits.includes(v)) setProduits([...produits, v]);
+    setNouveauProduit(""); setEtat("");
+  }
 
   async function enregistrer() {
     setEtat("envoi");
@@ -95,11 +157,11 @@ function ProfilEcran() {
         prenom: p!.prenom, nom_marque: p!.nom_marque, activite: p!.activite, cible: p!.cible, ton: p!.ton,
         compte_instagram: p!.compte_instagram, posts_par_semaine: p!.posts_par_semaine,
       }).not("id", "is", null),
-      sb.auth.updateUser({ data: { nom: nom.trim() || null } }),
+      sb.auth.updateUser({ data: { nom: nom.trim() || null, produits, ton_curseurs: curseurs } }),
     ]);
     const err = error?.message ?? meta.error?.message;
     if (err) { setEtat("Impossible d'enregistrer : " + err); return; }
-    setEtat("ok");
+    setEtat("ok"); setEditActivite(false);
     setToast(pct >= 100 ? "Profil complet. Tes prochaines idées en tiennent compte." : `Profil enregistré · ${pct} %. Tes prochaines idées en tiennent compte.`);
   }
 
@@ -124,26 +186,37 @@ function ProfilEcran() {
         </p>
       </section>
 
-      {/* Identité */}
+      {/* Identité : chiffres Instagram en direct */}
       <section className="relative overflow-hidden rounded-[20px] border border-line bg-paper pb-3">
-        <div className="h-24 bg-[linear-gradient(135deg,var(--plum),var(--lagoon))]" />
-        <span aria-hidden className="absolute left-4 top-[58px] grid h-[72px] w-[72px] place-items-center rounded-full border-4 border-paper bg-plum font-serif text-4xl italic text-cream">{initiale}</span>
+        <div className="h-24 bg-[linear-gradient(135deg,var(--plum),var(--lagoon))]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {photos[0] && <img src={photos[0]} alt="" className="h-full w-full object-cover" />}
+        </div>
+        {compte?.photo_profil
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={compte.photo_profil} alt="" className="absolute left-4 top-[58px] h-[72px] w-[72px] rounded-full border-4 border-paper object-cover" />
+          : <span aria-hidden className="absolute left-4 top-[58px] grid h-[72px] w-[72px] place-items-center rounded-full border-4 border-paper bg-plum font-serif text-4xl italic text-cream">{initiale}</span>}
         <div className="flex min-h-14 flex-col items-start gap-0.5 pl-[100px] pr-4 pt-2">
           <b className="font-titre text-xl font-semibold leading-tight">{p.nom_marque || "Ta marque"}</b>
           <span className="text-[13px] font-bold text-muted">
             {[p.prenom, nom.trim()].filter(Boolean).join(" ") || "Toi"}{insta ? ` · @${insta}` : ""}
           </span>
-          <span className={`chip mt-1 ${connecte ? "" : "chip-o"}`}>{connecte ? "✓ Instagram connecté" : "Instagram pas encore analysé"}</span>
+          <span className={`chip mt-1 ${compte ? "" : "chip-o"}`}>
+            {ig === null ? "Lecture d'Instagram…" : compte ? "✓ Instagram connecté" : "Instagram pas lisible"}
+          </span>
         </div>
         <div className="mx-4 mt-3 grid grid-cols-3 border-t border-line pt-2.5 text-center">
           {[
-            [u?.nb_abonnes != null ? nombre(u.nb_abonnes) : "·", "abonnés"],
-            [nbPosts != null ? String(nbPosts) : "·", "posts dans l'app"],
-            [String(comptes.length), "comptes suivis"],
+            [chiffre(compte?.abonnes), "abonnés"],
+            [chiffre(compte?.nb_posts), "posts"],
+            [compte?.engagement == null ? "·" : String(compte.engagement).replace(".", ",") + " %", "engagement"],
           ].map(([v, l]) => (
             <span key={l} className="text-[11px] font-bold text-muted"><b className="block font-titre text-lg font-semibold text-plum">{v}</b>{l}</span>
           ))}
         </div>
+        {ig === "erreur" || (ig && !compte) ? (
+          <p className="m-0 mx-4 mt-2 text-center text-[12px] text-muted">On n&apos;arrive pas à lire ton compte Instagram pour l&apos;instant (il doit être pro ou créateur).</p>
+        ) : null}
       </section>
 
       {/* Promesse (territoire de marque, écrit par l'analyse) */}
@@ -167,20 +240,69 @@ function ProfilEcran() {
         </label>
       </Carte>
 
-      {/* Marque et activité */}
+      {/* Marque */}
       <Carte icone="idees" titre="Ta marque">
         <Champ label="Nom de la marque" valeur={p.nom_marque} exemple="Atelier Léa" onChange={(v) => maj({ nom_marque: v })} />
-        <Champ label="Ce que tu vends" aide="En une phrase" valeur={p.activite} exemple="Bougies coulées à la main" multi onChange={(v) => maj({ activite: v })} />
         <Champ label="Ton Instagram" valeur={p.compte_instagram} exemple="@atelierlea" onChange={(v) => maj({ compte_instagram: v })} />
+      </Carte>
+
+      {/* Activité */}
+      <Carte icone="marque" titre="Ton activité" droite={
+        <button className="lien text-[13px]" onClick={() => setEditActivite(!editActivite)}>{editActivite ? "OK" : "Modifier"}</button>}>
+        {editActivite
+          ? <Champ label="Ce que tu vends" aide="En une phrase" valeur={p.activite} exemple="Bougies coulées à la main, en petites séries" multi onChange={(v) => maj({ activite: v })} />
+          : <p className="m-0 text-[15px] leading-snug">{p.activite || <span className="text-muted">Dis en une phrase ce que tu vends.</span>}</p>}
+        <div className="flex flex-wrap gap-1.5">
+          {produits.map((x) => (
+            <span key={x} className="chip chip-o gap-1">{x}
+              {editActivite && <button aria-label={`Retirer ${x}`} className="grid h-5 w-5 place-items-center rounded-full" onClick={() => { setProduits(produits.filter((y) => y !== x)); setEtat(""); }}>×</button>}
+            </span>
+          ))}
+          {!produits.length && !editActivite && <span className="text-[13px] text-muted">Ajoute tes produits avec « Modifier ».</span>}
+        </div>
+        {editActivite && (
+          <div className="flex gap-1.5">
+            <input className="champ" placeholder="Ex. Bougies, Fondants…" value={nouveauProduit}
+              onChange={(e) => setNouveauProduit(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ajouterProduit(); } }} />
+            <button className="btn !w-auto" onClick={ajouterProduit}>Ajouter</button>
+          </div>
+        )}
       </Carte>
 
       <Carte icone="coeur" titre="Ta cible">
         <Champ label="Pour qui" aide="Ta cliente type" valeur={p.cible} exemple="Femmes 30-45 ans, déco naturelle" multi onChange={(v) => maj({ cible: v })} />
       </Carte>
 
-      <Carte icone="todo" titre="Ton ton">
-        <Champ label="Comment tu parles" valeur={p.ton} exemple="Doux, sincère, complice" onChange={(v) => maj({ ton: v })} />
-        <p className="m-0 text-[13px] text-muted">Tes textes de posts sont écrits dans ce ton.</p>
+      {/* Ton : 4 curseurs + les mots */}
+      <Carte icone="bulle" titre="Ton ton">
+        {CURSEURS.map((c) => (
+          <label key={c.cle} className="grid grid-cols-[74px_minmax(0,1fr)_74px] items-center gap-2 text-xs font-extrabold">
+            <span>{c.gauche}</span>
+            <input type="range" min={0} max={100} value={curseurs[c.cle] ?? 50} aria-label={`${c.gauche} ou ${c.droite}`}
+              className="h-6 w-full cursor-pointer accent-[var(--lagoon)]" onChange={(e) => { setCurseurs({ ...curseurs, [c.cle]: +e.target.value }); setEtat(""); }} />
+            <span className="text-right text-muted">{c.droite}</span>
+          </label>
+        ))}
+        <Champ label="En quelques mots" valeur={p.ton} exemple="Doux, sincère, complice" onChange={(v) => maj({ ton: v })} />
+        {legende && <p className="m-0 text-[13px] text-muted">Tes textes sont écrits dans ce ton : « {legende.length > 90 ? legende.slice(0, 90) + "…" : legende} »</p>}
+      </Carte>
+
+      {/* Univers visuel : ses derniers posts et leurs couleurs */}
+      <Carte icone="oeil" titre="Ton univers visuel">
+        {photos.length ? (
+          <div className="grid grid-cols-3 gap-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {photos.map((x) => <img key={x} src={x} alt="" className="aspect-[4/5] w-full rounded-xl object-cover" />)}
+          </div>
+        ) : <p className="m-0 text-[13px] text-muted">{ig === null ? "On regarde tes derniers posts…" : "Pas encore de posts à regarder."}</p>}
+        {palette.length > 0 && (
+          <div className="flex flex-wrap gap-2.5">
+            {palette.map((c) => (
+              <span key={c.hex} className="flex items-center gap-1.5 text-xs font-bold"><i className="h-5 w-5 rounded-full border border-line" style={{ background: c.hex }} />{c.nom}</span>
+            ))}
+          </div>
+        )}
+        {photos.length > 0 && <p className="m-0 text-[12px] text-muted">Tirées de tes {photosIg.length ? "derniers posts Instagram" : "photos envoyées dans l'app"}.</p>}
       </Carte>
 
       {/* Rythme */}
@@ -208,17 +330,44 @@ function ProfilEcran() {
         <p className="m-0 text-xs text-muted">On te proposera deux fois plus d&apos;idées que de posts, pour que tu choisisses.</p>
       </Carte>
 
-      {/* Niche */}
-      <button type="button" onClick={() => router.push("/niche")}
+      {/* Aperçu de la niche, cliquable */}
+      <button type="button" onClick={() => router.push("/niche")} aria-label="Voir l'analyse de ma niche"
         className="flex w-full flex-col gap-3 rounded-[22px] border border-line bg-soft p-4 text-left">
         <span className="flex items-center justify-between gap-2">
-          <span className="eyebrow">Ta niche · ta veille</span>
-          {comptes.length > 0 && <span className="chip chip-o">{comptes.length} comptes</span>}
+          <span className="eyebrow">Ta niche · aperçu</span>
+          {comptes.length > 0 && <span className="chip chip-o">{comptes.length} comptes suivis</span>}
         </span>
         <span className="font-serif text-2xl italic leading-[1.15]">{u?.niche || "Pas encore analysée"}</span>
-        <span className="text-sm text-muted">Les comptes qu&apos;on regarde chaque lundi pour trouver ce qui marche.</span>
-        {comptes.length > 0 && (
-          <span className="flex flex-wrap gap-1.5">{comptes.map((c) => <span key={c} className="chip !bg-paper">@{c.replace(/^@/, "")}</span>)}</span>
+        <span className="grid grid-cols-2 gap-2">
+          <span className="flex flex-col rounded-[14px] bg-paper px-3 py-2.5">
+            <b className="font-titre text-[22px] font-bold leading-tight">{idees.length}</b>
+            <small className="text-[13px] text-muted">idées trouvées dans ta niche</small>
+          </span>
+          <span className="flex flex-col rounded-[14px] bg-plum px-3 py-2.5 text-white">
+            <b className="font-titre text-[22px] font-bold leading-tight">{idees[0]?.nb_vues ? nombre(idees[0].nb_vues) : "·"}</b>
+            <small className="text-[13px] opacity-80">vues pour la meilleure</small>
+          </span>
+        </span>
+        {idees.some((i) => i.nb_vues) && (
+          <span className="flex h-11 items-end gap-1" aria-hidden>
+            {idees.map((i, k) => (
+              <i key={k} className={`flex-1 rounded-t ${k === 0 ? "bg-lagoon" : "bg-lagoon/25"}`} style={{ height: `${Math.max(6, ((i.nb_vues ?? 0) / maxVues) * 100)}%` }} />
+            ))}
+          </span>
+        )}
+        {references.length > 0 && (
+          <span className="grid grid-cols-4 gap-2">
+            {references.map((r) => (
+              <span key={r.username} className="flex min-w-0 flex-col items-center gap-1 text-center">
+                {r.photo_profil
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={r.photo_profil} alt="" className="aspect-square w-full rounded-xl object-cover" />
+                  : <span className="grid aspect-square w-full place-items-center rounded-xl bg-plum font-titre text-xl text-cream">{r.username[0]?.toUpperCase()}</span>}
+                <small className="w-full truncate text-[11px] font-bold">@{r.username}</small>
+                <small className="text-[10px] text-muted">{r.abonnes != null ? nombre(r.abonnes) : ""}</small>
+              </span>
+            ))}
+          </span>
         )}
         <span className="flex min-h-11 items-center justify-between font-extrabold text-lagoon-d">
           {u ? "Voir l'analyse de ma niche" : "Analyser ma niche"} <Icone nom="fleche" taille={18} />
@@ -244,12 +393,13 @@ function ProfilEcran() {
   );
 }
 
-function Carte({ icone, titre, children }: { icone: NomIcone; titre: string; children: ReactNode }) {
+function Carte({ icone, titre, droite, children }: { icone: NomIcone; titre: string; droite?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5 rounded-[18px] border border-line bg-paper p-3.5">
       <div className="flex items-center gap-2.5">
         <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-soft text-lagoon"><Icone nom={icone} taille={18} /></span>
         <b className="flex-1 font-titre text-[17px] font-semibold">{titre}</b>
+        {droite}
       </div>
       {children}
     </section>
