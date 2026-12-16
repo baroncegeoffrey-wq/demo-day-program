@@ -31,6 +31,12 @@ const ROLE: Record<string, { nom: string; aide: string }> = {
   chute: { nom: "La chute", aide: "La fin qui fait réagir, commenter ou partager." },
 };
 
+// Où placer le sujet, avec la grille (les yeux ou le produit sur une ligne, pas au hasard)
+const REPERE: Record<string, string> = {
+  tres_large: "L'horizon sur une ligne, toi sur une colonne", large: "Ton corps au milieu, tes yeux sur la ligne du haut", moyen: "Tes yeux sur la ligne du haut",
+  serre: "Tes yeux sur la ligne du haut", gros_plan: "Le sujet dans la case du milieu", detail: "Le détail dans la case du milieu",
+};
+
 const secondes = (mss: string | null) => {
   const m = mss?.match(/^(\d+):(\d{1,2})(?:\.(\d))?$/);
   return m ? Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 10 : 0) : null;
@@ -71,6 +77,17 @@ function Original({ src, image, debut, fin, entier, surTemps }: {
   return <span className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-cream/70">Aperçu indisponible pour ce compte</span>;
 }
 
+// La grille des tiers, comme celle de l'appareil photo
+function Grille() {
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {["left-1/3 inset-y-0 w-px", "left-2/3 inset-y-0 w-px", "top-1/3 inset-x-0 h-px", "top-2/3 inset-x-0 h-px"].map((c) => (
+        <span key={c} className={`absolute bg-white/70 shadow-[0_0_2px_rgba(0,0,0,.55)] ${c}`} />
+      ))}
+    </span>
+  );
+}
+
 export interface StoryboardViewerProps {
   storyboard: Storyboard;
   urlPost: string;
@@ -91,6 +108,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
   // -1 = regarder l'original ; 0..n-1 = les plans ; n = c'est fini
   const [etape, setEtape] = useState(() => (dejaCommence ? Math.max(0, plans.findIndex((q) => !medias[q.numero])) : -1));
   const [vue, setVue] = useState<"original" | "toi">("original");
+  const [grille, setGrille] = useState(true);
   const [t, setT] = useState(0);
   const camera = useRef<HTMLInputElement>(null);
   const galerie = useRef<HTMLInputElement>(null);
@@ -180,9 +198,14 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                     // eslint-disable-next-line @next/next/no-img-element
                     : <img src={m!.url} alt="Ton plan" className="absolute inset-0 h-full w-full object-cover" />)
                   : <Original src={source} image={apercu} debut={temps[i].debut} fin={temps[i].fin} />}
+                {grille && <Grille />}
                 <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${montrerToi ? "bg-lagoon text-white" : "bg-plum/80 text-cream"}`}>
                   {montrerToi ? "✓ Ton plan" : `Original ${mmss(temps[i].debut)}→${mmss(temps[i].fin)}`}
                 </span>
+                <button type="button" onClick={() => setGrille(!grille)} aria-pressed={grille}
+                  className="absolute bottom-0 right-0 p-2">
+                  <span className={`block rounded-full px-2.5 py-1 text-[11px] font-extrabold ${grille ? "bg-cream text-plum" : "bg-plum/80 text-cream"}`}>Grille</span>
+                </button>
                 {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-xs font-extrabold text-cream">Envoi…</span>}
               </div>
 
@@ -204,6 +227,8 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
 
             <div className="card flex flex-col gap-1 !p-3 text-[13px]">
               <p className="m-0"><b className="text-plum">{role.nom} :</b> <span className="text-muted">{role.aide}</span></p>
+              {grille && <p className="m-0"><b className="text-plum">Avec la grille :</b> <span className="text-muted">{REPERE[p.cadrage] ?? "Le sujet sur une ligne ou au milieu"}. Active-la aussi dans les réglages de ton appareil photo (« Grille » ou « Quadrillage »).</span></p>}
+              <p className="m-0"><b className="text-plum">Lumière :</b> <span className="text-muted">mets-toi face à une fenêtre, jamais dos à elle, et essuie l&apos;objectif.</span></p>
               {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
               {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
             </div>
