@@ -45,6 +45,8 @@
     "supabase/functions/publier-posts",
     "supabase/functions/relever-stats",
     "supabase/functions/analyser-compte",
+    "supabase/functions/lire-profil",
+    "supabase/functions/supprimer-compte",
     "supabase/functions/video-ia",
     "supabase/functions/_shared/gemini.ts"
   ]

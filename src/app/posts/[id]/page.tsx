@@ -7,10 +7,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Protege, Chargement } from "@/components/Protege";
 import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
+import { Feuille } from "@/components/ui/Feuille";
 import { MonteurReel } from "@/components/reel/MonteurReel";
 import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
@@ -58,6 +59,9 @@ function PostEcran() {
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [modifier, setModifier] = useState(false);
+  const router = useRouter();
+  const [aConfirmer, setAConfirmer] = useState<"annuler" | "supprimer" | null>(null); // la feuille de confirmation ouverte
+  const [enCours, setEnCours] = useState(false);
   const [reecriture, setReecriture] = useState<string | null>(null); // consigne en cours
   const [reglages, setReglages] = useState<Reglages>(REGLAGES_DEFAUT);
   const [majMontage, setMajMontage] = useState<string | null>(null);
@@ -230,10 +234,63 @@ function PostEcran() {
   }
 
   if (erreur && !post) return <Ecran entete={false}><Barre retour="/creer" titre="Ton post" /><p className="insight">{erreur}</p></Ecran>;
+  // « Annuler la programmation » : le post redevient un brouillon. Légende, date, montage et vidéos restent.
+  // publier-posts (passage automatique) ne prend que les posts « programme » : il ne partira pas.
+  async function annulerProgrammation() {
+    if (!post) return;
+    setEnCours(true); setErreur(null);
+    const { data, error } = await supabase().from("post").update({ statut: "brouillon" }).eq("id", post.id).eq("statut", "programme").select("*").maybeSingle();
+    setEnCours(false); setAConfirmer(null);
+    if (error || !data) { setErreur("Impossible d'annuler la programmation" + (error ? " : " + error.message : " : il est peut-être déjà parti.")); return; }
+    setPost(data as Post); setModifier(false);
+  }
+
+  // « Supprimer ce post » (jamais un post publié) : ses fichiers (plans filmés et Reel monté, tous dans
+  // creatrice/post/), puis le post. Ses lignes media, rappel et statistique partent avec lui (on delete cascade).
+  // L'idée reste gardée, avec son jour : elle redevient « À filmer ».
+  async function supprimerPost() {
+    if (!post || post.statut === "publie") return;
+    setEnCours(true); setErreur(null);
+    const sb = supabase();
+    const dossier = `${post.creatrice_id}/${post.id}`;
+    let fichiersRestes = false;
+    const { data: fichiers, error: eListe } = await sb.storage.from("medias").list(dossier, { limit: 1000 });
+    if (eListe) fichiersRestes = true;
+    else if (fichiers?.length) {
+      const { error: eSuppr } = await sb.storage.from("medias").remove(fichiers.map((f) => `${dossier}/${f.name}`));
+      if (eSuppr) fichiersRestes = true;
+    }
+    const { error } = await sb.from("post").delete().eq("id", post.id).neq("statut", "publie");
+    setEnCours(false); setAConfirmer(null);
+    if (error) { setErreur("Impossible de supprimer ce post : " + error.message); return; }
+    if (fichiersRestes) console.warn("Post supprimé, mais ses fichiers n'ont pas pu être effacés du stockage :", dossier);
+    router.replace("/creer");
+  }
+
   if (!post || !idee) return <Ecran entete={false}><Barre retour="/creer" titre="Ton post" /><Chargement /></Ecran>;
 
   const date = new Date(post.date_publication);
   const dateTexte = `${date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+
+  // La feuille de confirmation, partagée par les deux vues
+  const confirmation = (
+    <Feuille ouverte={aConfirmer !== null} onFermer={() => { if (!enCours) setAConfirmer(null); }}
+      titre={aConfirmer === "annuler" ? "Annuler la programmation ?" : "Supprimer ce post ?"}>
+      {aConfirmer === "annuler" ? (
+        <>
+          <p className="m-0 text-[15px]">Ton post ne partira pas {dateTexte}. Il redevient un brouillon, tes vidéos sont gardées.</p>
+          <button className="btn" disabled={enCours} onClick={annulerProgrammation}>{enCours ? "Un instant…" : "Oui, annuler la programmation"}</button>
+        </>
+      ) : (
+        <>
+          <p className="m-0 text-[15px]">Supprimer ce post et ses vidéos ? C&apos;est définitif.</p>
+          <p className="m-0 text-[13px] text-muted">Ton idée reste dans ta semaine : tu pourras la refaire, ou la retirer depuis l&apos;écran Idées.</p>
+          <button className="btn !bg-[#B3261E]" disabled={enCours} onClick={supprimerPost}>{enCours ? "Un instant…" : "Oui, supprimer"}</button>
+        </>
+      )}
+      <button className="btn btn-ghost" disabled={enCours} onClick={() => setAConfirmer(null)}>Garder mon post</button>
+    </Feuille>
+  );
 
   // Le post est programmé (ou publié) : on montre la confirmation
   if (post.statut !== "brouillon" && !modifier) {
@@ -247,10 +304,23 @@ function PostEcran() {
         </div>
         <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
         <p className="card m-0 whitespace-pre-line text-[15px]">{post.description}</p>
-        <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
-          {post.statut === "programme" && <button className="btn btn-ghost !w-auto flex-none" onClick={() => setModifier(true)}>Modifier</button>}
-          <Link href="/calendrier" className="btn">Voir ma semaine <Icone nom="fleche" taille={18} /></Link>
+        {post.statut === "publie" && (
+          <p className="insight m-0 text-[14px]">Ce post est déjà en ligne sur Instagram : pour le supprimer, fais-le depuis Instagram.</p>
+        )}
+        {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
+        {post.statut === "programme" && (
+          <button type="button" onClick={() => setAConfirmer("supprimer")} className="self-center py-2 text-[13px] font-bold text-[#B3261E]">Supprimer ce post</button>
+        )}
+        <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
+          <div className="flex gap-2">
+            {post.statut === "programme" && <button className="btn btn-ghost !w-auto flex-none" onClick={() => setModifier(true)}>Modifier</button>}
+            <Link href="/calendrier" className="btn">Voir ma semaine <Icone nom="fleche" taille={18} /></Link>
+          </div>
+          {post.statut === "programme" && (
+            <button type="button" onClick={() => setAConfirmer("annuler")} className="lien self-start py-2 text-sm">Annuler la programmation</button>
+          )}
         </div>
+        {confirmation}
       </Ecran>
     );
   }
@@ -322,6 +392,8 @@ function PostEcran() {
 
       {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
 
+      <button type="button" onClick={() => setAConfirmer("supprimer")} className="self-center py-2 text-[13px] font-bold text-[#B3261E]">Supprimer ce post</button>
+
       {/* Tant que la musique n'est pas choisie, le Reel n'est pas monté : on ne programme pas encore,
           et le bouton du bas ne cache plus la carte des sons */}
       <div className={`${sonAChoisir ? "hidden" : "sticky"} bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5`}>
@@ -332,6 +404,7 @@ function PostEcran() {
           <button onClick={() => setModifier(false)} className="lien self-center py-2 text-sm">Annuler les modifications</button>
         )}
       </div>
+      {confirmation}
     </Ecran>
   );
 }
