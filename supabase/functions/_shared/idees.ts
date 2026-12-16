@@ -232,6 +232,7 @@ export function construirePromptTri(candidats: CandidatTri[], m: Marque): string
     "- « reproductible » : false si le post est une annonce (nouveau produit, nouveauté, lancement, date, collaboration), un concours ou un jeu, une promo, des soldes ou un code de réduction, s'il repose sur une célébrité, un gros budget, un lieu ou un événement impossible à refaire, ou s'il ne marche que grâce à la notoriété du compte source. Sinon true. Si ta raison décrit un défaut, « reproductible » est false.",
     "- Préfère les formats qui font venir de nouvelles personnes : tendance ou son repris, humour, POV, avant/après, tuto rapide, coulisses, « 3 erreurs », réaction, défi.",
     "- « titre » : en français, 60 caractères maximum. Pour un Reel, il dit CE QU'ON FILME (ce qu'on voit à l'écran). Pour une photo ou un carrousel, il dit CE QU'ON PHOTOGRAPHIE. Il est adapté aux produits de la créatrice. Interdit : reprendre le titre ou la légende du compte source, son nom, un hashtag, « Présentation de », « notre », « nouveau ». Exemples : « Mes mains enfilent une bague, en gros plan, en 3 gestes » (Reel), « Ma bague portée au soleil, sur une main bronzée » (photo).",
+    "- Langue : écris « pourquoi » et « titre » dans un français correct, AVEC tous les accents (é, è, ê, à, â, ù, û, î, ï, ô), les cédilles (ç) et les apostrophes. Jamais de texte sans accents : écris « Compilation de ratés drôles », pas « Compilation de ratees droles ».",
     "- Renvoie une entrée par post, avec la même « url_post ».",
   ];
   return lignes.join("\n");
