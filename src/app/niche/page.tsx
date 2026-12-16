@@ -121,7 +121,7 @@ function Niche() {
     return (
       <Ecran barre={false}>
         <NicheDecryptee res={res} stats={stats} idees={idees} erreur={erreur}
-          onRetirer={retirer} onIdees={lancerIdees} onRefaire={() => setPhase("saisie")} />
+          onRetirer={retirer} onIdees={lancerIdees} />
       </Ecran>
     );
   }

@@ -69,7 +69,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
   surtitre?: string;
   libelleRefaire?: string;
   onIdees: () => void;
-  onRefaire: () => void;
+  onRefaire?: () => void; // absent juste après l'analyse : on ne la refait que pour modifier sa niche (depuis « Ma niche »)
 }) {
   const [detail, setDetail] = useState<string | null>(null);
   const a = res.analyse;
@@ -223,7 +223,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
 
       <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-4 pt-5">
         <button className="btn" disabled={!res.comptes.length} onClick={onIdees}>Voir mes idées de la semaine <Icone nom="fleche" taille={18} /></button>
-        <button className="lien self-center py-2 text-sm" onClick={onRefaire}>{libelleRefaire}</button>
+        {onRefaire && <button className="lien self-center py-2 text-sm" onClick={onRefaire}>{libelleRefaire}</button>}
       </div>
     </>
   );
