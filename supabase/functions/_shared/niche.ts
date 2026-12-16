@@ -85,8 +85,20 @@ export function normaliserNiche(brut: unknown): AnalyseNiche {
 }
 
 // Les comptes vérifiés : on garde ceux qui publient (au moins 9 posts), 8 au plus, sans la créatrice elle-même
+// Gemini liste d'abord les grosses marques : on mélange les tailles pour que la créatrice
+// voie surtout des comptes proches d'elle (plus faciles à imiter), et 2 gros au plus.
+// Ex. pour Léa : 3 petits ateliers, 3 comptes moyens, 2 grandes références.
+export const SEUIL_GROS = 300_000;
+export const SEUIL_PETIT = 30_000;
 export function choisirComptes(verifies: { compte: string; abonnes: number; nb_posts: number; raison: string }[], soi: string | null, max = 8) {
-  return verifies
-    .filter((v) => v.nb_posts >= 9 && v.compte !== soi)
-    .slice(0, max);
+  const actifs = verifies.filter((v) => v.nb_posts >= 9 && v.compte !== soi);
+  const petits = actifs.filter((v) => v.abonnes < SEUIL_PETIT);
+  const moyens = actifs.filter((v) => v.abonnes >= SEUIL_PETIT && v.abonnes < SEUIL_GROS);
+  const gros = actifs.filter((v) => v.abonnes >= SEUIL_GROS);
+  const choix: typeof actifs = [];
+  const prendre = (liste: typeof actifs, n: number) => { for (const v of liste) { if (n <= 0 || choix.length >= max) break; if (!choix.includes(v)) { choix.push(v); n--; } } };
+  prendre(petits, 3); prendre(moyens, 3); prendre(gros, 2);
+  // pas assez de petits ou de moyens : on complète avec les autres, les gros en dernier
+  prendre(moyens, max); prendre(petits, max); prendre(gros, max);
+  return choix;
 }
