@@ -2,9 +2,9 @@
 // « Ma niche » : la page de consultation de sa niche, ouverte depuis la carte « Ta niche · aperçu » du Profil.
 // Elle n'analyse rien : elle relit ce qui est déjà enregistré (univers_marque, ses idées) et ses chiffres
 // Instagram (lireStats), puis affiche le même écran que juste après l'analyse (« Ta niche, décryptée »).
-// Pour refaire l'analyse, « Refaire l'analyse » mène à /niche.
+// La niche reste fixe : elle ne change que si la créatrice touche « Modifier ma niche » (→ /niche, nouvelle analyse).
 //
-// Exemple : Léa ouvre son Profil, touche « Voir l'analyse de ma niche » → niche « céramique artisanale »,
+// Exemple : Léa ouvre son Profil, touche « Voir ma niche » → niche « céramique artisanale »,
 // analysée le 14 déc., ses 4 meilleurs posts, ce qui cartonne chez @atelier.terre, les 8 comptes suivis.
 
 import { useEffect, useState } from "react";
@@ -73,7 +73,7 @@ function MaNiche() {
           action={<button className="btn" onClick={() => router.push("/niche")}>Analyser ma niche</button>} />
       )}
       {res && (
-        <NicheDecryptee res={res} stats={stats} idees={idees} erreur={null} surtitre={surtitre}
+        <NicheDecryptee res={res} stats={stats} idees={idees} erreur={null} surtitre={surtitre} libelleRefaire="Modifier ma niche"
           onIdees={() => router.push("/idees")} onRefaire={() => router.push("/niche")} />
       )}
     </Ecran>

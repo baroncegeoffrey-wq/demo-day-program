@@ -60,13 +60,14 @@ function Tuile({ fond, titre, valeur, detail, sombre = false }: { fond: string; 
   );
 }
 
-export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, onRefaire, surtitre = "Analyse terminée" }: {
+export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, onRefaire, surtitre = "Analyse terminée", libelleRefaire = "Refaire l'analyse" }: {
   res: ResultatNiche;
   stats: StatsInsta | null;
   idees: Idee[];
   erreur: string | null;
   onRetirer?: (compte: string) => void; // absent en consultation : pas de bouton « retirer »
   surtitre?: string;
+  libelleRefaire?: string;
   onIdees: () => void;
   onRefaire: () => void;
 }) {
@@ -222,7 +223,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
 
       <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-4 pt-5">
         <button className="btn" disabled={!res.comptes.length} onClick={onIdees}>Voir mes idées de la semaine <Icone nom="fleche" taille={18} /></button>
-        <button className="lien self-center py-2 text-sm" onClick={onRefaire}>Refaire l&apos;analyse</button>
+        <button className="lien self-center py-2 text-sm" onClick={onRefaire}>{libelleRefaire}</button>
       </div>
     </>
   );
