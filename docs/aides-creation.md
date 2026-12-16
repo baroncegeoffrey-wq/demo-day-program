@@ -170,7 +170,9 @@ Enregistré en texte JSON dans `idee.composition_image`. Une image pour une phot
 | `supabase/functions/generer-aides/index.ts` | La fonction Supabase : lit, appelle Meta et Gemini, enregistre |
 | `src/lib/aides.ts` | Côté app : `lireAide(idee)` et `genererAide(supabase, ideeId)` |
 | `src/components/aides/StoryboardViewer.tsx` | L'écran « Comment filmer » |
-| `src/components/aides/CompositionViewer.tsx` | L'écran « Comment photographier » |
+| `src/components/aides/CompositionViewer.tsx` | L'écran « À photographier » : le modèle en grand avec la grille, puis 4 gestes (décor, lumière, pose, cadre) et ce qu'il faut éviter |
+| `src/components/aides/PlutotUnePhoto.tsx` | Sur une idée de Reel : « Publier plutôt une photo » (ou jusqu'à 10, en carrousel) |
+| `src/lib/photo.ts` | Prépare la photo : remise droite, recadrée en 4:5, 1440 × 1800 au plus, lumière corrigée, enregistrée en JPEG |
 | `src/components/aides/Cadre.tsx` | Le schéma de cadrage |
 | `src/components/aides/ReelSource.tsx` | Le post source intégré |
 

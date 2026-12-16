@@ -10,13 +10,15 @@ import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase, type Idee } from "@/lib/supabase";
 import { genererAide, lireAide, lireSource, type Aide } from "@/lib/aides";
-import { creerPost, envoyerMedia, lireMedias, lirePost, type Media, type Post } from "@/lib/posts";
+import { creerPost, envoyerMedia, envoyerPhotos, estPostPhoto, lireMedias, lirePost, type Media, type Post } from "@/lib/posts";
 import { StoryboardViewer } from "@/components/aides/StoryboardViewer";
 import { ApercuStories } from "@/components/aides/ApercuStories";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
 import { audioChoisi, enregistrerAudio, enregistrerReglages, lireReglages, type Audio, type Son } from "@/lib/montage";
 import { aDuSon } from "@/lib/rythme";
+import { PlutotUnePhoto } from "@/components/aides/PlutotUnePhoto";
+import { preparerPhoto } from "@/lib/photo";
 import { CompositionViewer } from "@/components/aides/CompositionViewer";
 
 export default function PageAide() {
@@ -62,7 +64,8 @@ function AideIdee() {
       setAudio((p.audio as Audio | null) ?? null);
       const liste = await lireMedias(sb, p.id);
       setMedias(Object.fromEntries(liste.map((m) => [m.ordre, m])));
-      if (liste.length) setVueReel("storyboard");
+      // Elle a déjà choisi de publier des photos : on reste sur l'aperçu, où elle peut les changer
+      if (liste.length && !estPostPhoto(i.format, liste)) setVueReel("storyboard");
     }
     setEtat("pret");
   }, [id]);
@@ -87,13 +90,27 @@ function AideIdee() {
       const sb = supabase();
       const p = postRef.current ?? (await creerPost(sb, idee));
       postRef.current = p;
-      const m = await envoyerMedia(sb, p, numero, fichier);
+      // Une photo à publier : remise au format d'Instagram (JPEG, 4:5) et lumière corrigée
+      const m = idee.format === "reel" ? await envoyerMedia(sb, p, numero, fichier)
+        : await envoyerMedia(sb, p, numero, await preparerPhoto(fichier), "photo");
       setMedias((avant) => ({ ...avant, [numero]: m }));
     } catch (e) {
       setErreur(e instanceof Error ? e.message : String(e));
     } finally {
       setEnvoi(null);
     }
+  }
+
+  // Une idée de Reel, mais elle préfère publier une photo (ou plusieurs, en carrousel)
+  async function publierPhotos(fichiers: File[]) {
+    if (!idee) return;
+    const sb = supabase();
+    const pretes: File[] = [];
+    for (const f of fichiers) pretes.push(await preparerPhoto(f));
+    const p = postRef.current ?? (await creerPost(sb, idee));
+    postRef.current = p;
+    await envoyerPhotos(sb, p, pretes);
+    router.push(`/posts/${p.id}`);
   }
 
   function versLeTournage() { setVueReel("storyboard"); window.scrollTo(0, 0); }
@@ -133,8 +150,8 @@ function AideIdee() {
     ? new Date(`${idee.jour_prevu}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" })
     : undefined;
   const regenerer = aide && etat === "pret" && (
-    <button onClick={() => { if (confirm("Refaire le plan de tournage avec Gemini ? Tes clips déjà ajoutés restent.")) generer(true); }}
-      aria-label="Refaire le plan de tournage" title="Refaire le plan de tournage"
+    <button onClick={() => { if (confirm(video ? "Refaire le plan de tournage avec Gemini ? Tes clips déjà ajoutés restent." : "Refaire les conseils photo avec Gemini ? Tes photos déjà ajoutées restent.")) generer(true); }}
+      aria-label={video ? "Refaire le plan de tournage" : "Refaire les conseils photo"} title={video ? "Refaire le plan de tournage" : "Refaire les conseils photo"}
       className="grid h-11 w-11 place-items-center rounded-full border border-line bg-paper text-lagoon">
       <Icone nom="recharger" taille={20} />
     </button>
@@ -143,7 +160,7 @@ function AideIdee() {
   return (
     // Le storyboard d'origine a ses boutons au-dessus de la barre du bas : on la garde pour lui
     <Ecran entete={false} barre={video && vueReel === "storyboard"}>
-      <Barre retour="/creer" titre={video ? "Ton storyboard" : "Ta composition"} droite={regenerer} />
+      <Barre retour="/creer" titre={video ? "Ton storyboard" : idee?.format === "carrousel" ? "Ton carrousel" : "Ta photo"} droite={regenerer} />
 
       {etat === "chargement" && <Chargement />}
       {etat === "generation" && (
@@ -152,7 +169,7 @@ function AideIdee() {
             <Icone nom="camera" taille={30} />
           </span>
           <h2 className="text-2xl">Gemini regarde <em>l&apos;original</em></h2>
-          <p className="m-0 max-w-72 text-muted">Il repère ce qui fait marcher ce post et l&apos;adapte à ta marque, plan par plan. Compte 10 à 40 secondes.</p>
+          <p className="m-0 max-w-72 text-muted">Il repère ce qui fait marcher ce post et l&apos;adapte à ta marque, {video ? "plan par plan" : "image par image"}. Compte 10 à 40 secondes.</p>
         </div>
       )}
 
@@ -161,13 +178,16 @@ function AideIdee() {
       {idee && !aide && etat !== "generation" && etat !== "chargement" && (
         <div className="flex flex-1 flex-col gap-4">
           <h1 className="text-[26px] leading-tight">{idee.titre}</h1>
-          <p className="m-0 text-muted">Ton plan de tournage n&apos;est pas encore prêt.</p>
+          <p className="m-0 text-muted">{video ? "Ton plan de tournage n'est pas encore prêt." : "Tes conseils photo ne sont pas encore prêts."}</p>
           <div className="sticky bottom-6 mt-auto">
-            <button onClick={() => generer()} className="btn">Préparer mon plan de tournage</button>
+            <button onClick={() => generer()} className="btn">{video ? "Préparer mon plan de tournage" : "Préparer mes conseils photo"}</button>
           </div>
         </div>
       )}
 
+      {idee && aide?.type === "video" && etat === "pret" && vueReel === "apercu" && (
+        <PlutotUnePhoto surPhotos={publierPhotos} />
+      )}
       {idee && aide?.type === "video" && etat === "pret" && vueReel === "apercu" && (
         <ApercuStories storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} quand={quand}
           onFilmer={() => { if (audio) versLeTournage(); else { setVueReel("musique"); window.scrollTo(0, 0); } }} musiqueChoisie={!!audio} />

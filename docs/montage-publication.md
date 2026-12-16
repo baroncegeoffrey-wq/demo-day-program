@@ -78,6 +78,16 @@ Testé le 14/12 : 20 sons tendance trouvés avec le jeton actuel.
 
 Testé le 14/12 en essai : le post Hyrox partirait en Reel avec sa légende et ses 5 hashtags.
 
+### Une photo ou un carrousel
+
+Pas de montage, pas de musique : la page du post montre les photos comme sur Instagram (`src/components/post/ApercuPhotos.tsx`) et le bouton « Programmer » est là tout de suite.
+
+- Une idée `photo` ou `carrousel` part toujours en photo.
+- Une idée de Reel part en photo si Léa a touché « Publier plutôt une photo ». On le reconnaît au nom des fichiers : `photo-1-….jpg` (à publier) au lieu de `plan-1-….mp4` (à monter). Voir `estPostPhoto` dans `src/lib/posts.ts`.
+- Si un `reel.mp4` existait déjà, il est retiré au moment de programmer : sinon c'est lui qui partirait.
+
+Exemple : Léa n'a pas le temps de filmer. Elle prend 2 photos de sa bague, l'app les recadre en 4:5, et son carrousel part jeudi à 18 h.
+
 ## Ce qu'il reste à faire pour publier pour de vrai
 
 1. **Le jeton Meta** : le régénérer avec la permission `instagram_content_publish` et le remettre dans les secrets Supabase (`META_ACCESS_TOKEN`). L'app Meta reste en mode développement : ça suffit pour le compte magwear, qui en est administrateur.

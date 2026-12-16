@@ -61,10 +61,11 @@ export async function lireMedias(sb: SupabaseClient, postId: string): Promise<Me
 }
 
 // Envoie un fichier dans la carte d'un plan. S'il y avait déjà un média pour ce plan, il est remplacé.
-export async function envoyerMedia(sb: SupabaseClient, post: Post, ordre: number, fichier: File): Promise<Media> {
+// nom « photo » : une photo à publier telle quelle (déjà en 4:5). nom « plan » : un plan du Reel.
+export async function envoyerMedia(sb: SupabaseClient, post: Post, ordre: number, fichier: File, nom: "plan" | "photo" = "plan"): Promise<Media> {
   const type: Media["type"] = fichier.type.startsWith("video") ? "video" : "photo";
   const ext = (fichier.name.split(".").pop() || (type === "video" ? "mp4" : "jpg")).toLowerCase();
-  const chemin = `${post.creatrice_id}/${post.id}/plan-${ordre}-${Date.now()}.${ext}`;
+  const chemin = `${post.creatrice_id}/${post.id}/${nom}-${ordre}-${Date.now()}.${ext}`;
 
   const { error: e1 } = await sb.storage.from("medias").upload(chemin, fichier, { contentType: fichier.type || undefined, upsert: false });
   if (e1) throw new Error("Envoi impossible : " + e1.message);
@@ -79,4 +80,23 @@ export async function envoyerMedia(sb: SupabaseClient, post: Post, ordre: number
   const { data, error } = await sb.from("media").insert({ post_id: post.id, type, fichier: chemin, ordre }).select("*").single();
   if (error) throw new Error("Média envoyé mais pas enregistré : " + error.message);
   return { ...(data as Media), url: URL.createObjectURL(fichier) };
+}
+
+const estPhotoAPublier = (m: Media) => m.type === "photo" && /\/photo-[^/]*$/.test(m.fichier);
+
+// Ce post part-il en photo (ou en carrousel), et pas en Reel ?
+// Exemple : une idée « photo », ou une idée de Reel pour laquelle Léa a préféré publier 2 photos.
+export function estPostPhoto(format: string, medias: Media[]): boolean {
+  if (medias.some((m) => m.type === "video")) return false;
+  return format !== "reel" || (medias.length > 0 && medias.every(estPhotoAPublier));
+}
+
+// Les photos d'un post, dans l'ordre choisi. Elles remplacent tout ce qu'il y avait avant.
+export async function envoyerPhotos(sb: SupabaseClient, post: Post, photos: File[]): Promise<void> {
+  for (const [i, f] of photos.entries()) await envoyerMedia(sb, post, i + 1, f, "photo");
+  const { data: enTrop } = await sb.from("media").select("id, fichier").eq("post_id", post.id).gt("ordre", photos.length);
+  if (!enTrop?.length) return;
+  const { error } = await sb.from("media").delete().in("id", enTrop.map((m) => m.id));
+  if (error) throw new Error("Les anciennes images n'ont pas pu être retirées : " + error.message);
+  await sb.storage.from("medias").remove(enTrop.map((m) => m.fichier));
 }
