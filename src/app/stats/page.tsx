@@ -1,7 +1,9 @@
 "use client";
-// E9-E10 Stats : ce qui a marché. Les posts publiés, leurs vues, j'aime et commentaires (table statistique,
-// relevée chaque jour par Make via la fonction relever-stats, ou tout de suite avec « Mettre à jour »).
-// Le meilleur post en premier, avec l'évolution de ses vues.
+// E9-E10 Stats. En haut : ses vrais chiffres Instagram (lus par analyser-compte-dev, action « stats », via lireStats),
+// par période (Jour, Semaine, Mois). En dessous : les posts publiés avec Program, leurs vues, j'aime et commentaires
+// (table statistique, relevée chaque jour par Make via relever-stats, ou tout de suite avec « Mettre à jour »).
+// On n'affiche que des chiffres réels : quand une donnée manque, le bloc n'apparaît pas.
+// Exemple : Léa, onglet Semaine : 5 200 vues (+33 %), 410 j'aime + commentaires, 4,2 % d'engagement.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -11,10 +13,183 @@ import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { nombre } from "@/lib/format";
 import { titreIdee } from "@/lib/aides";
+import { barres, bilan, dateCourte, lireStats, meilleurFormat, pourcent, top3, type Chiffre, type Periode, type StatsInsta } from "@/lib/stats";
 
 export default function PageStats() {
-  return <Protege>{() => <Stats />}</Protege>;
+  return <Protege>{() => <Ecran><StatsInstagram /><PubliesProgram /></Ecran>}</Protege>;
 }
+
+// ---------- Ses chiffres Instagram ----------
+
+const PERIODES: { id: Periode; nom: string; texte: string }[] = [
+  { id: "jour", nom: "Jour", texte: "ces dernières 24 h" },
+  { id: "semaine", nom: "Semaine", texte: "ces 7 derniers jours" },
+  { id: "mois", nom: "Mois", texte: "ces 4 dernières semaines" },
+];
+
+function StatsInstagram() {
+  const [compte, setCompte] = useState<string | null | undefined>(undefined); // undefined : on lit encore
+  const [stats, setStats] = useState<StatsInsta | null>(null);
+  const [erreur, setErreur] = useState(false);
+  const [periode, setPeriode] = useState<Periode>("semaine");
+
+  const charger = useCallback(async () => {
+    setErreur(false);
+    const sb = supabase();
+    const { data } = await sb.from("creatrice").select("compte_instagram").maybeSingle();
+    const c = (data?.compte_instagram as string | null) ?? null;
+    setCompte(c);
+    if (!c) return;
+    const s = await lireStats(sb, c); // gardé pour la session : Meta limite le nombre d'appels
+    if (s) setStats(s); else setErreur(true);
+  }, []);
+  useEffect(() => { const t = setTimeout(charger, 0); return () => clearTimeout(t); }, [charger]);
+
+  const titre = <h1 className="m-0 text-[28px] leading-tight">Tes <em>stats</em></h1>;
+
+  if (compte === undefined || (compte && !stats && !erreur)) {
+    return <>{titre}<p className="m-0 animate-pulse text-sm font-bold text-muted">On lit ton compte Instagram…</p></>;
+  }
+  if (!compte) {
+    return (
+      <>{titre}
+        <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-paper p-5">
+          <b className="font-titre text-lg leading-tight">Connecte ton compte Instagram pour voir tes vrais chiffres.</b>
+          <p className="m-0 text-sm text-muted">On lit seulement tes publications publiques.</p>
+          <Link href="/niche" className="btn">Connecter mon Instagram <Icone nom="fleche" taille={18} /></Link>
+        </section>
+      </>
+    );
+  }
+  if (erreur || !stats) {
+    return (
+      <>{titre}
+        <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-paper p-5" role="alert">
+          <b className="font-titre text-lg leading-tight">Instagram n&apos;a pas répondu.</b>
+          <p className="m-0 text-sm text-muted">Ça arrive quand Meta est saturé. Réessaie dans un instant.</p>
+          <button onClick={() => { setStats(null); setErreur(false); charger(); }} className="btn">Réessayer</button>
+        </section>
+      </>
+    );
+  }
+
+  const p = PERIODES.find((x) => x.id === periode)!;
+  const b = bilan(stats, periode);
+  const cartes: { t: string; c: Chiffre; v: string }[] = [
+    b.vues ? { t: "Vues", c: b.vues, v: nombre(b.vues.valeur) } : null,
+    b.interactions ? { t: "J'aime + commentaires", c: b.interactions, v: nombre(b.interactions.valeur) } : null,
+    b.engagement ? { t: "Engagement", c: b.engagement, v: pourcent(b.engagement.valeur) } : null,
+  ].filter((x): x is { t: string; c: Chiffre; v: string } => !!x);
+  const graph = barres(stats, periode);
+  const aDesVues = graph.some((x) => x.vues !== null);
+  const max = Math.max(0, ...graph.map((x) => x.vues ?? 0));
+  const format = meilleurFormat(stats.posts);
+  const top = top3(stats.posts);
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        {titre}
+        <p className="m-0 text-sm font-bold text-muted">
+          @{stats.username}{stats.abonnes !== null && <> · {nombre(stats.abonnes)} abonné{stats.abonnes > 1 ? "s" : ""}</>}
+        </p>
+      </div>
+
+      <div role="tablist" aria-label="Période" className="grid grid-cols-3 gap-1 rounded-full bg-paper p-1 border border-line">
+        {PERIODES.map((x) => (
+          <button key={x.id} role="tab" aria-selected={periode === x.id} onClick={() => setPeriode(x.id)}
+            className={`min-h-11 rounded-full text-sm font-extrabold transition ${periode === x.id ? "bg-plum text-cream" : "text-plum/70"}`}>
+            {x.nom}
+          </button>
+        ))}
+      </div>
+
+      {b.posts === 0 ? (
+        <p className="insight m-0">Aucun post publié {p.texte}. Les chiffres apparaissent dès ton prochain post.</p>
+      ) : cartes.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <div className={`grid gap-2 ${cartes.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+            {cartes.map((x) => (
+              <div key={x.t} className="flex min-w-0 flex-col gap-0.5 rounded-2xl bg-paper p-3 border border-line">
+                <span className="text-[11px] font-extrabold leading-tight text-muted">{x.t}</span>
+                <b className="font-titre text-[22px] leading-tight">{x.v}</b>
+                <Evolution e={x.c.evolution} />
+              </div>
+            ))}
+          </div>
+          <p className="m-0 text-[12px] text-muted">Tes {b.posts} post{b.posts > 1 ? "s" : ""} publié{b.posts > 1 ? "s" : ""} {p.texte}, comparés à la période d&apos;avant quand on l&apos;a.</p>
+        </div>
+      )}
+
+      {aDesVues && (
+        <section className="flex flex-col gap-2 rounded-[24px] border border-line bg-paper p-4">
+          <div className="flex h-32 items-end gap-1.5" role="img" aria-label={periode === "semaine" ? "Vues des posts publiés chaque jour" : "Vues des posts publiés chaque semaine"}>
+            {graph.map((x) => (
+              <div key={x.cle} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                {x.vues !== null ? (
+                  <>
+                    <span className="text-[10px] font-bold text-muted">{nombre(x.vues)}</span>
+                    <span className={`w-full rounded-md ${x.vues === max ? "bg-lagoon" : "bg-soft"}`} style={{ height: `${max ? Math.max(4, (x.vues / max) * 70) : 4}%` }} />
+                  </>
+                ) : (
+                  <span className="h-[4%] w-full rounded-md bg-[#eeeaf0]" title={x.posts ? "Pas de vues pour ces posts (photos)" : "Pas de post"} />
+                )}
+                <span className="truncate text-[10px] font-extrabold text-muted">{x.libelle}</span>
+              </div>
+            ))}
+          </div>
+          <p className="m-0 text-[12px] text-muted">
+            {periode === "semaine" ? "Vues des posts publiés ce jour-là." : "Vues des posts publiés cette semaine-là."} Les photos n&apos;ont pas de vues.
+          </p>
+        </section>
+      )}
+
+      {format && (
+        <section className="rounded-[24px] bg-plum p-5 text-cream">
+          <p className="eyebrow !text-cream/70">Ton meilleur format</p>
+          <p className="m-0 mt-1 font-titre text-xl leading-snug">{format.phrase}</p>
+          <p className="m-0 mt-2 text-[12px] text-cream/70">J&apos;aime + commentaires moyens par post, sur tes {stats.posts.length} derniers posts.</p>
+        </section>
+      )}
+
+      {top.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <p className="eyebrow">Ton top {top.length}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {top.map((x, i) => (
+              <a key={x.id} href={x.lien ?? undefined} target="_blank" rel="noreferrer"
+                className={`relative block overflow-hidden rounded-2xl bg-plum ${i === 0 ? "col-span-2 aspect-[4/5]" : "aspect-[3/4]"}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {x.image && <img src={x.image} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-cream font-serif text-lg italic text-plum">{i + 1}</span>
+                <span className="absolute inset-x-0 bottom-0 flex flex-col bg-gradient-to-t from-plum/90 to-transparent px-3 pb-3 pt-10 text-cream">
+                  <b className={`font-titre leading-tight ${i === 0 ? "text-2xl" : "text-base"}`}>
+                    {x.format === "reel" && x.vues !== null ? `${nombre(x.vues)} vues` : x.jaime !== null ? `${nombre(x.jaime)} j'aime` : `${nombre(x.inter)} commentaires`}
+                  </b>
+                  <span className="text-[12px] font-bold text-cream/80">
+                    {[x.format === "reel" ? "Reel" : x.format === "carrousel" ? "Carrousel" : "Photo", dateCourte(x.date)].filter(Boolean).join(" · ")}
+                  </span>
+                  {x.lien && <span className="mt-1 text-[12px] font-extrabold underline">Voir sur Instagram ↗</span>}
+                </span>
+              </a>
+            ))}
+          </div>
+          <p className="m-0 text-[12px] text-muted">Classés par j&apos;aime + commentaires, sur tes {stats.posts.length} derniers posts.</p>
+        </section>
+      )}
+    </>
+  );
+}
+
+// « +12 % », « −8 % » ou « Stable », seulement quand on a la période d'avant
+function Evolution({ e }: { e: number | null }) {
+  if (e === null || !Number.isFinite(e)) return null;
+  const r = Math.round(e * 100);
+  if (r === 0) return <span className="text-[11px] font-bold text-muted">Stable</span>;
+  return <span className={`text-[11px] font-extrabold ${r > 0 ? "text-lagoon" : "text-[#B3261E]"}`}>{r > 0 ? "+" : "−"}{Math.abs(r)} % vs avant</span>;
+}
+
+// ---------- Publiés avec Program ----------
 
 interface Releve { date_releve: string; vues: number; jaime: number; commentaires: number }
 interface PostPublie {
@@ -23,7 +198,7 @@ interface PostPublie {
   statistique: Releve[];
 }
 
-function Stats() {
+function PubliesProgram() {
   const [posts, setPosts] = useState<PostPublie[] | null>(null);
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [maj, setMaj] = useState<"" | "en_cours" | "ok" | string>("");
@@ -56,18 +231,18 @@ function Stats() {
     await charger();
   }
 
-  if (posts === null) return <Ecran><Chargement /></Ecran>;
+  if (posts === null) return <Chargement texte="On charge tes posts publiés…" />;
 
   const total = posts.reduce((s, p) => ({
     vues: s.vues + (dernier(p)?.vues ?? 0), jaime: s.jaime + (dernier(p)?.jaime ?? 0), commentaires: s.commentaires + (dernier(p)?.commentaires ?? 0),
   }), { vues: 0, jaime: 0, commentaires: 0 });
 
   return (
-    <Ecran>
-      <div className="flex items-end justify-between gap-3">
+    <>
+      <div className="mt-4 flex items-end justify-between gap-3 border-t border-line pt-5">
         <div>
-          <p className="eyebrow">Tes posts publiés</p>
-          <h1 className="mt-1 text-[28px] leading-tight">Ce qui <em>a marché</em></h1>
+          <p className="eyebrow">Publiés avec Program</p>
+          <h2 className="mt-1 text-[24px] leading-tight">Ce qui <em>a marché</em></h2>
         </div>
         {posts.length > 0 && (
           <button onClick={mettreAJour} disabled={maj === "en_cours"} className="btn btn-ghost !min-h-11 !w-auto flex-none !text-sm">
@@ -123,7 +298,7 @@ function Stats() {
           <p className="insight m-0">Ce qui marche nourrit tes prochaines idées : on cherche des formats proches de ton meilleur post.</p>
         </>
       )}
-    </Ecran>
+    </>
   );
 }
 

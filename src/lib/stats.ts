@@ -137,3 +137,94 @@ export function titreCourt(p: PostInsta): string {
 export const fois = (x: number) => `×${x >= 10 ? Math.round(x) : x.toFixed(1).replace(".0", "").replace(".", ",")}`;
 export const pourcent = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 1 : 0).replace(".", ",")} %`;
 export const dateCourte = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "");
+
+// ---------- La page Stats : une période (Jour, Semaine, Mois) ----------
+// Exemple : Léa, onglet Semaine. Ses posts des 7 derniers jours font 5 200 vues, contre 3 900 les 7 jours d'avant (+33 %).
+
+export type Periode = "jour" | "semaine" | "mois";
+// Mois = 4 semaines pleines (28 jours) : le graphique a une barre par semaine, 4 ou 5 selon le jour de la semaine
+export const JOURS_PERIODE: Record<Periode, number> = { jour: 1, semaine: 7, mois: 28 };
+
+const somme = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) : null);
+const interactions = (p: PostInsta) => (p.jaime === null && p.commentaires === null ? null : (p.jaime ?? 0) + (p.commentaires ?? 0));
+
+export interface Chiffre { valeur: number; evolution: number | null }
+export interface Bilan { posts: number; vues: Chiffre | null; interactions: Chiffre | null; engagement: Chiffre | null }
+
+// Les chiffres d'une liste de posts. null quand la donnée n'existe pas (aucun Reel avec des vues, abonnés inconnus ou à 0)
+function chiffres(s: StatsInsta, posts: PostInsta[]) {
+  const vues = somme(avecVues(posts).map((p) => p.vues));
+  const inter = somme(posts.map(interactions).filter((x): x is number => x !== null));
+  const eng = s.abonnes ? engagement(s, posts) : null;
+  return { vues, inter, eng };
+}
+
+// Pas d'évolution quand la période est à 0 : « −100 % » ferait peur pour rien
+const evol = (a: number | null, b: number | null | undefined) => (a && b ? (a - b) / b : null);
+
+// Le bilan de la période, comparé à la période d'avant seulement si on a bien tous ses posts :
+// les 24 posts lus couvrent la période d'avant si le compte en a moins de 24, ou si le plus ancien est plus vieux qu'elle.
+export function bilan(s: StatsInsta, periode: Periode): Bilan {
+  const n = JOURS_PERIODE[periode];
+  const maintenant = derniersJours(s.posts, n);
+  const avant = derniersJours(s.posts, n, n);
+  const couvre = s.posts.length < 24 || s.posts.some((p) => p.date && temps(p) < ilYa(2 * n));
+  const a = chiffres(s, maintenant);
+  const b = couvre && avant.length ? chiffres(s, avant) : null;
+  const c = (x: number | null, y: number | null | undefined): Chiffre | null => (x === null ? null : { valeur: x, evolution: evol(x, y) });
+  return { posts: maintenant.length, vues: c(a.vues, b?.vues), interactions: c(a.inter, b?.inter), engagement: c(a.eng, b?.eng) };
+}
+
+// Les barres du graphique : les vues des posts publiés ce jour-là (Semaine : 7 jours) ou cette semaine-là (Mois : du lundi au dimanche).
+// vues = null quand aucun post de la case n'a de vues (pas de post, ou seulement des photos).
+export interface Barre { cle: string; libelle: string; vues: number | null; posts: number }
+export function barres(s: StatsInsta, periode: Periode): Barre[] {
+  if (periode === "jour") return [];
+  const auJour = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const aujourdHui = auJour(new Date());
+  const debut = new Date(aujourdHui); debut.setDate(debut.getDate() - (JOURS_PERIODE[periode] - 1));
+  const cases: { cle: string; libelle: string; de: Date; a: Date }[] = [];
+  if (periode === "semaine") {
+    for (let i = 0; i < 7; i++) {
+      const de = new Date(debut); de.setDate(de.getDate() + i);
+      const a = new Date(de); a.setDate(a.getDate() + 1);
+      const libelle = `${de.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")} ${de.getDate()}`;
+      cases.push({ cle: de.toISOString(), libelle, de, a });
+    }
+  } else {
+    const lundi = new Date(debut); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+    for (let de = lundi; de <= aujourdHui; ) {
+      const a = new Date(de); a.setDate(a.getDate() + 7);
+      cases.push({ cle: de.toISOString(), libelle: `sem. ${de.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}`, de: de < debut ? debut : de, a });
+      de = a;
+    }
+  }
+  return cases.map(({ cle, libelle, de, a }) => {
+    const dedans = s.posts.filter((p) => p.date && temps(p) >= de.getTime() && temps(p) < a.getTime());
+    return { cle, libelle, posts: dedans.length, vues: somme(avecVues(dedans).map((p) => p.vues)) };
+  });
+}
+
+// « Tes Reels font 2× plus d'engagement que tes photos » : j'aime + commentaires moyens par post,
+// au moins 2 posts de chaque côté et un écart net (×1,3). Le nombre d'abonnés s'annule dans le rapport.
+export function meilleurFormat(posts: PostInsta[]): { phrase: string; fois: number } | null {
+  const moy = (xs: PostInsta[]) => {
+    const v = xs.map(interactions).filter((x): x is number => x !== null);
+    return v.length >= 2 ? moyenne(v) : null;
+  };
+  const r = moy(posts.filter((p) => p.format === "reel"));
+  const ph = moy(posts.filter((p) => p.format !== "reel"));
+  if (!r || !ph) return null;
+  const f = r >= ph ? r / ph : ph / r;
+  if (f < 1.3) return null;
+  const x = f.toFixed(1).replace(".0", "").replace(".", ",");
+  return r >= ph
+    ? { phrase: `Tes Reels font ${x}× plus d'engagement que tes photos et carrousels.`, fois: f }
+    : { phrase: `Tes photos et carrousels font ${x}× plus d'engagement que tes Reels.`, fois: f };
+}
+
+// Ses 3 meilleurs posts : classés par j'aime + commentaires (le seul chiffre commun aux Reels et aux photos)
+export function top3(posts: PostInsta[]): (PostInsta & { inter: number })[] {
+  return posts.map((p) => ({ ...p, inter: interactions(p) })).filter((p): p is PostInsta & { inter: number } => p.inter !== null)
+    .sort((a, b) => b.inter - a.inter).slice(0, 3);
+}
