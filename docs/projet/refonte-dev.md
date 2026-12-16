@@ -83,4 +83,4 @@ Les anciens storyboards restent lisibles : les nouveaux champs sont facultatifs.
 | Les comptes de la veille ne se modifient pas depuis l'app | Il faut passer par la base | Une fonction serveur pour les modifier |
 | Gemini gratuit peut être saturé | Réessais automatiques, modèles de secours, message clair | Facturation de l'API si besoin |
 
-- [ ] Redéployer `publier-posts` : la musique déjà mixée dans le Reel (`audio.integre`) ne doit pas être rajoutée par Instagram.
+- [x] (vérifié en ligne le 16/12) Redéployer `publier-posts` : la musique déjà mixée dans le Reel (`audio.integre`) ne doit pas être rajoutée par Instagram.
