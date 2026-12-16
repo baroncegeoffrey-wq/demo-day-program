@@ -342,7 +342,7 @@ function ProfilEcran() {
       </Carte>
 
       {/* Aperçu de la niche, cliquable */}
-      <button type="button" onClick={() => router.push("/niche")} aria-label="Voir l'analyse de ma niche"
+      <button type="button" onClick={() => router.push(u ? "/ma-niche" : "/niche")} aria-label={u ? "Voir ma niche" : "Analyser ma niche"}
         className="flex w-full flex-col gap-3 rounded-[22px] border border-line bg-soft p-4 text-left">
         <span className="flex items-center justify-between gap-2">
           <span className="eyebrow">Ta niche · aperçu</span>
@@ -381,7 +381,7 @@ function ProfilEcran() {
           </span>
         )}
         <span className="flex min-h-11 items-center justify-between font-extrabold text-lagoon-d">
-          {u ? "Voir l'analyse de ma niche" : "Analyser ma niche"} <Icone nom="fleche" taille={18} />
+          {u ? "Voir ma niche" : "Analyser ma niche"} <Icone nom="fleche" taille={18} />
         </span>
       </button>
 

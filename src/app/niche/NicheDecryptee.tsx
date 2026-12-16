@@ -11,6 +11,9 @@
 //   Les comptes qu'on suit pour toi                 avec « retirer »
 //   [ Voir mes idées de la semaine → ]
 //
+// Deux usages : juste après l'analyse (page /niche, on peut retirer des comptes), et en consultation
+// sur la page « Ma niche » (/ma-niche) : même écran, sans « retirer », avec la date de l'analyse en surtitre.
+//
 // Exemple : Léa, 2,4 k abonnés, ses Reels font 3,1 k vues en moyenne, record le 3 déc. (18 k vues).
 
 import { useState } from "react";
@@ -27,7 +30,7 @@ export interface ResultatNiche {
   compte_lu: boolean;
   profil: { username: string; abonnes: number | null; bio: string | null } | null;
   analyse: { nom_marque: string; activite: string; cible: string; ton: string; niche: string; territoire_marque: string };
-  comptes: { compte: string; abonnes: number; nb_posts: number; raison: string }[];
+  comptes: { compte: string; abonnes: number | null; nb_posts: number | null; raison: string }[];
   proposes: number;
 }
 
@@ -57,14 +60,17 @@ function Tuile({ fond, titre, valeur, detail, sombre = false }: { fond: string; 
   );
 }
 
-export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, onRefaire }: {
+export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, onRefaire, surtitre = "Analyse terminée", avertissement, libelleRefaire = "Refaire l'analyse" }: {
   res: ResultatNiche;
   stats: StatsInsta | null;
   idees: Idee[];
   erreur: string | null;
-  onRetirer: (compte: string) => void;
+  onRetirer?: (compte: string) => void; // absent en consultation : pas de bouton « retirer »
+  surtitre?: string;
+  libelleRefaire?: string;
+  avertissement?: string; // ex. après une rectification : pourquoi la niche a changé
   onIdees: () => void;
-  onRefaire: () => void;
+  onRefaire?: () => void; // absent juste après l'analyse : on ne la refait que pour modifier sa niche (depuis « Ma niche »)
 }) {
   const [detail, setDetail] = useState<string | null>(null);
   const a = res.analyse;
@@ -92,10 +98,11 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
   return (
     <>
       <div>
-        <p className="eyebrow !text-lagoon">✦ Analyse terminée</p>
+        <p className="eyebrow !text-lagoon">✦ {surtitre}</p>
         <h1 className="mt-1 text-[32px] leading-[1.05]">Ta niche, <em className="text-lagoon">décryptée.</em></h1>
         <p className="mt-2 text-[15px] text-plum/80">{resume}</p>
       </div>
+      {avertissement && <p className="insight m-0">{avertissement}</p>}
 
       {/* 4 tuiles */}
       {(abonnes !== null || moyReels !== null || eng !== null || record) && (
@@ -197,7 +204,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
       <section className="flex flex-col gap-2">
         <div>
           <h2 className="text-[20px]">Les comptes qu&apos;on <em>suit pour toi</em></h2>
-          <p className="m-0 text-[13px] text-muted">{res.comptes.length} vérifiés sur {res.proposes} proposés. Chaque lundi, on regarde ce qui marche chez eux.</p>
+          <p className="m-0 text-[13px] text-muted">{res.proposes ? `${res.comptes.length} vérifiés sur ${res.proposes} proposés. ` : ""}Chaque lundi, on regarde ce qui marche chez eux.</p>
         </div>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {res.comptes.map((c) => (
@@ -205,9 +212,9 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
               <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-plum font-titre text-cream">{c.compte[0]?.toUpperCase()}</span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <a href={`https://www.instagram.com/${c.compte}/`} target="_blank" rel="noreferrer" className="truncate font-extrabold">@{c.compte}</a>
-                <span className="truncate text-[12px] text-muted">{nombre(c.abonnes)} abonnés{c.raison ? ` · ${c.raison}` : ""}</span>
+                <span className="truncate text-[12px] text-muted">{[c.abonnes !== null ? `${nombre(c.abonnes)} abonnés` : "Compte de ta niche", c.raison].filter(Boolean).join(" · ")}</span>
               </span>
-              <button onClick={() => onRetirer(c.compte)} aria-label={`Retirer @${c.compte}`} className="grid h-11 w-11 place-items-center rounded-full text-muted">×</button>
+              {onRetirer && <button onClick={() => onRetirer(c.compte)} aria-label={`Retirer @${c.compte}`} className="grid h-11 w-11 place-items-center rounded-full text-muted">×</button>}
             </li>
           ))}
         </ul>
@@ -218,7 +225,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
 
       <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-4 pt-5">
         <button className="btn" disabled={!res.comptes.length} onClick={onIdees}>Voir mes idées de la semaine <Icone nom="fleche" taille={18} /></button>
-        <button className="lien self-center py-2 text-sm" onClick={onRefaire}>Refaire l&apos;analyse</button>
+        {onRefaire && <button className="lien self-center py-2 text-sm" onClick={onRefaire}>{libelleRefaire}</button>}
       </div>
     </>
   );
