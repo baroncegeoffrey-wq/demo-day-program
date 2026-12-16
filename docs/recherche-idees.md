@@ -26,6 +26,7 @@ Parce qu'un gros compte fait toujours beaucoup de vues. Ce qui compte, c'est le 
 |---|---|
 | Mesure d'un Reel | les vues (si Meta les donne), sinon j'aime + commentaires |
 | Mesure d'une photo ou d'un carrousel | j'aime + commentaires |
+| Reels et photos | surtout des Reels, et un quart de photos ou carrousels (12 idées = 9 Reels et 3 photos) ; s'il manque de Reels, les photos complètent |
 | Posts ignorés | plus vieux que 120 jours, ou en dessous de la moyenne du compte |
 | Maximum par compte | 3 idées |
 | Nombre d'idées | 2 fois `posts_par_semaine`, entre 6 et 10 (8 si pas renseigné) |

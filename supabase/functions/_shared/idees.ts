@@ -41,6 +41,7 @@ export interface Options {
   maxParCompte?: number;    // pour ne pas avoir 8 idées du même compte
   maxAgeJours?: number;     // on ignore les posts trop vieux
   maintenant?: Date;
+  photosSeulement?: boolean; // que des photos et carrousels (pour en garder quelques-uns chaque semaine)
   reelsSeulement?: boolean; // par défaut : que des Reels ; false en repli, pour ajouter photos et carrousels
   minRatio?: number;        // par défaut 1 : au moins aussi bien que la moyenne du compte
 }
@@ -120,7 +121,7 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
       if (med <= 0) continue;
       for (const { m, x } of groupe) {
         if (m.timestamp && maintenant - Date.parse(m.timestamp) > maxAge) continue;
-        if ((o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
+        if (o.photosSeulement ? formatDuMedia(m) === "reel" : (o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
         // Un Reel sans fichier vidéo ne se regarde pas dans le guide pour filmer : on ne le propose pas
         if (formatDuMedia(m) === "reel" && !m.media_url) continue;
         if (estNonReproductible(m.caption)) continue;
@@ -225,7 +226,7 @@ export function construirePromptTri(candidats: CandidatTri[], m: Marque): string
     ...candidats.map((c, i) => `${i + 1}. ${c.url_post} · ${c.format} de ${c.compte_source} · ${c.pourquoi_proposee}\n   Légende : ${(c.legende ?? c.titre).replace(/\s+/g, " ").slice(0, 300)}`),
     "",
     "## Règles",
-    "- L'objectif de la créatrice : la VISIBILITÉ (toucher des gens qui ne la suivent pas encore). Les Reels passent en priorité ; une photo ou un carrousel n'est gardé que s'il est facile à refaire et peut toucher de nouvelles personnes.",
+    "- L'objectif de la créatrice : la VISIBILITÉ (toucher des gens qui ne la suivent pas encore). Les Reels sont les plus nombreux, mais elle veut aussi quelques photos : garde une photo ou un carrousel dès qu'il est facile à refaire avec un téléphone et ses produits.",
     "- Remplis les champs dans l'ordre : d'abord « pourquoi », puis « reproductible », puis « titre ».",
     "- « pourquoi » : une phrase simple. Si tu gardes le post : ce qui accroche (humour, avant/après, curiosité, identification...). Si tu l'écartes : la raison.",
     "- « reproductible » : false si le post est une annonce (nouveau produit, nouveauté, lancement, date, collaboration), un concours ou un jeu, une promo, des soldes ou un code de réduction, s'il repose sur une célébrité, un gros budget, un lieu ou un événement impossible à refaire, ou s'il ne marche que grâce à la notoriété du compte source. Sinon true. Si ta raison décrit un défaut, « reproductible » est false.",
@@ -247,7 +248,9 @@ function estOui(x: unknown): boolean {
 
 // Applique les verdicts. Règle : on ne propose QUE ce que Gemini a clairement validé.
 // Rejet, réponse floue, pas de verdict, pas de titre : l'idée part. Mieux vaut moins d'idées que des mauvaises.
-// Les Reels passent devant ; à l'intérieur de chaque groupe, on garde l'ordre du score.
+// Surtout des Reels, et quelques photos ou carrousels (PART_PHOTOS au plus), dans l'ordre du score.
+// Exemple avec Léa : 12 idées = 9 Reels et 3 photos. S'il manque de Reels, les photos complètent.
+export const PART_PHOTOS = 0.25;
 export function appliquerTri(candidats: CandidatTri[], brut: unknown, nb: number): IdeeCandidate[] {
   const liste = Array.isArray((brut as { idees?: unknown })?.idees) ? (brut as { idees: unknown[] }).idees : [];
   const verdicts = new Map<string, Partial<Verdict>>();
@@ -267,7 +270,16 @@ export function appliquerTri(candidats: CandidatTri[], brut: unknown, nb: number
   }
   const reels = garde.filter((i) => i.format === "reel");
   const autres = garde.filter((i) => i.format !== "reel");
-  return [...reels, ...autres].slice(0, nb);
+  const nbPhotos = Math.min(autres.length, Math.max(Math.round(nb * PART_PHOTOS), nb - reels.length));
+  return melanger(reels.slice(0, nb - nbPhotos), autres.slice(0, nbPhotos));
+}
+
+// Répartit les photos au milieu des Reels, pour qu'elles ne soient pas toutes à la fin
+function melanger<T>(reels: T[], photos: T[]): T[] {
+  const pas = photos.length ? Math.max(1, Math.floor(reels.length / photos.length)) : 0;
+  const reste = [...photos], sortie: T[] = [];
+  reels.forEach((r, i) => { sortie.push(r); if (pas && (i + 1) % pas === 0 && reste.length) sortie.push(reste.shift()!); });
+  return [...sortie, ...reste];
 }
 
 // Combien de verdicts Gemini a rendus : zéro veut dire que le tri n'a pas vraiment eu lieu

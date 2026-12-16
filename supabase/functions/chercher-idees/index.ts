@@ -127,11 +127,14 @@ Deno.serve(async (req) => {
     // 3. Choisir (deux fois plus de candidats que nécessaire : Gemini va en écarter)
     const nb = nbIdees(creatrice?.posts_par_semaine);
     const legendes = new Map(comptes.flatMap((c) => c.media.map((m) => [m.permalink ?? "", m.caption ?? ""] as const)));
-    // Que des Reels ; s'il n'y en a aucun dans la niche, on prend tous les formats
+    // D'abord les Reels ; s'il n'y en a pas assez dans la niche, on prend tous les formats
     // Gemini en écarte une partie : on lui en donne le double. Pas assez ? on élargit petit à petit.
     let choix = choisirIdees(comptes, { nb: nb * 2 });
     if (choix.length < nb * 1.5) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240 });
     if (choix.length < nb) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240, reelsSeulement: false });
+    // Et quelques photos ou carrousels : une photo se fait en 5 minutes, et garde le rythme de la semaine
+    const photos = choisirIdees(comptes, { nb: Math.ceil(nb / 2), minRatio: 0.8, maxParCompte: 3, maxAgeJours: 240, photosSeulement: true });
+    choix = [...choix, ...photos.filter((p) => !choix.some((c) => c.url_post === p.url_post))];
     const candidats: CandidatTri[] = choix.map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
 
     // 4. Le tri par Gemini : seules les idées qu'il valide sont proposées (moins d'idées plutôt que des mauvaises)
