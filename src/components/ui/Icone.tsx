@@ -15,6 +15,9 @@ const TRACES = {
   camera: "M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
   coche: "M5 12.5 10 17 19 7",
   recharger: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
+  marque: "M6 3h12v18l-6-4-6 4z",
+  bulle: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
+  oeil: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
 } as const;
 
 export type NomIcone = keyof typeof TRACES;

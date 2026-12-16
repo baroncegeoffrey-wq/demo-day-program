@@ -12,7 +12,7 @@ const GEMINI_MODELES = [...new Set([GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL
 
 // Gemini peut être saturé (503) ou limiter le débit (429) : on réessaie, sans dépasser le temps
 // qu'une fonction Supabase a pour répondre.
-const DELAI_ESSAI_MS = 45_000;   // un appel Gemini ne doit pas attendre plus
+const DELAI_ESSAI_MS = 60_000;   // un appel Gemini ne doit pas attendre plus
 const BUDGET_TOTAL_MS = 120_000; // au-delà, on abandonne et on répond proprement
 const ATTENTES_MS = [2_000, 6_000]; // pauses entre les essais sur un même modèle
 
@@ -20,9 +20,10 @@ export class GeminiSature extends Error {}
 // Gemini a répondu, mais sans texte (contenu bloqué ou réponse vide)
 export class GeminiVide extends Error {}
 
-export async function appelerGemini(parts: unknown[], schema: unknown): Promise<string> {
+// temperature : 0 pour observer (toujours la même réponse), 0,7 pour écrire. budgetMs : temps total accordé.
+export async function appelerGemini(parts: unknown[], schema: unknown, { temperature = 0.7, budgetMs = BUDGET_TOTAL_MS } = {}): Promise<string> {
   const debut = Date.now();
-  const resteMs = () => BUDGET_TOTAL_MS - (Date.now() - debut);
+  const resteMs = () => budgetMs - (Date.now() - debut);
   let derniere = "";
 
   for (const modele of GEMINI_MODELES) {
@@ -39,14 +40,17 @@ export async function appelerGemini(parts: unknown[], schema: unknown): Promise<
       if (resteMs() < 15_000) throw new GeminiSature(derniere || "plus de temps pour réessayer");
       try {
         // JSON imposé par le schéma
-        let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature: 0.7 }, parts);
+        let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature }, parts);
 
         // Si l'API refuse le schéma (format qui change selon les versions), on le met dans le texte
         if (r.status === 400) {
           const detail = await r.text();
           console.warn(`Gemini (${modele}) refuse le schéma, nouvel essai sans :`, detail.slice(0, 300));
-          const avecSchema = [...parts, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
-          r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
+          // Si c'est le nombre d'images par seconde qu'il refuse, on lui laisse son réglage habituel
+          const simples = /fps|video_?metadata/i.test(detail)
+            ? parts.map((p) => { const q = { ...(p as Record<string, unknown>) }; delete q.video_metadata; return q; }) : parts;
+          const avecSchema = [...simples, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
+          r = await envoyer({ responseMimeType: "application/json", temperature }, avecSchema);
         }
 
         // Quota épuisé ou modèle inconnu : inutile d'insister sur ce modèle, on passe au suivant

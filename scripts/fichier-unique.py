@@ -15,7 +15,7 @@ index = (racine / f"supabase/functions/{nom}/index.ts").read_text()
 
 # Chaque import de ../_shared/xxx.ts est remplacé par le contenu du fichier, ajouté à la fin.
 # Les fichiers partagés peuvent s'importer entre eux (./aides.ts) : on suit les imports, sans doublon.
-IMPORT = r'import \{[^}]*\} from "(?:\.\./_shared/|\./)([\w-]+\.ts)";'
+IMPORT = r'import (?:type )?\{[^}]*\} from "(?:\.\./_shared/|\./)([\w-]+\.ts)";'
 partages = []
 def remplacer(m):
     fichier = m.group(1)

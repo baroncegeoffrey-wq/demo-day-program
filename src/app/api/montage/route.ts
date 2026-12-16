@@ -4,7 +4,8 @@
 // appelle cette route avec le plan de montage. Le serveur :
 //   1. vérifie qui elle est (son jeton Supabase) et que le post est bien à elle,
 //   2. démarre une machine Linux qui a déjà Chrome et Remotion (une sauvegarde prête, ou on la crée la 1re fois),
-//   3. y copie le montage (.remotion, préparé au build) et rend le MP4 avec ses vrais clips,
+//   3. y copie le montage (.remotion, préparé au build) et rend le MP4 avec ses vrais clips ;
+//      un Reel long est partagé entre plusieurs machines, puis recollé (src/lib/assembler.ts),
 //   4. range reel.mp4 dans ses fichiers Supabase (avec SES droits, pas de clé secrète).
 // Le téléphone reçoit l'avancement en direct. S'il ferme l'app, le rendu continue et le Reel est rangé quand même.
 
@@ -15,6 +16,7 @@ import { Sandbox, Snapshot } from "@vercel/sandbox";
 import { get, put } from "@vercel/blob";
 import { waitUntil } from "@vercel/functions";
 import { createClient } from "@supabase/supabase-js";
+import { assembler, partager } from "@/lib/assembler";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -85,15 +87,17 @@ async function ecrireSauvegarde(id: string) {
   }
 }
 
+const demarrer = (snapshotId: string) => Sandbox.create({ source: { type: "snapshot", snapshotId }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+
 // La machine prête (Chrome + Remotion) : notre sauvegarde, sinon on en crée une (30 s à 2 min, une seule fois)
-async function machinePrete(dire: (m: Message) => Promise<void>) {
+async function machinePrete(dire: (m: Message) => Promise<void>): Promise<{ machine: Sandbox; id: string }> {
   const id = await lireSauvegarde().catch(() => null);
   if (id) {
     try {
       const s = await Snapshot.get({ snapshotId: id });
       if (s.status === "created") {
         await dire({ type: "etape", texte: "On prépare la table de montage", progres: 0.05 });
-        return await Sandbox.create({ source: { type: "snapshot", snapshotId: id }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+        return { machine: await demarrer(id), id };
       }
     } catch (e) {
       console.warn("montage : sauvegarde inutilisable", e);
@@ -106,7 +110,7 @@ async function machinePrete(dire: (m: Message) => Promise<void>) {
   });
   const sauvegarde = await neuve.snapshot({ expiration: 0 }); // la sauvegarde arrête cette machine
   await ecrireSauvegarde(sauvegarde.snapshotId);
-  return await Sandbox.create({ source: { type: "snapshot", snapshotId: sauvegarde.snapshotId }, resources: RESSOURCES, timeout: DUREE_MACHINE });
+  return { machine: await demarrer(sauvegarde.snapshotId), id: sauvegarde.snapshotId };
 }
 
 export async function POST(req: Request) {
@@ -119,7 +123,7 @@ export async function POST(req: Request) {
   const { data: moi } = await sb.auth.getUser(jeton);
   if (!moi.user) return Response.json({ erreur: "Session expirée : reconnecte-toi." }, { status: 401 });
 
-  let corps: { post_id?: string; props?: Record<string, unknown> };
+  let corps: { post_id?: string; props?: Record<string, unknown>; images?: number };
   try { corps = await req.json(); } catch { corps = {}; }
   const { data: post } = await sb.from("post").select("id, creatrice_id").eq("id", corps.post_id ?? "").maybeSingle();
   if (!post || !corps.props) return Response.json({ erreur: "Post introuvable." }, { status: 404 });
@@ -134,28 +138,72 @@ export async function POST(req: Request) {
   };
 
   const travail = async () => {
-    let machine: Sandbox | null = null;
+    const machines: Sandbox[] = [];
     try {
-      machine = await machinePrete(dire);
+      const prete = await machinePrete(dire);
+      machines.push(prete.machine);
       await dire({ type: "etape", texte: "On prépare ton montage", progres: 0.25 });
-      await Promise.all([copierMontage(machine), remettreGlibc(machine)]);
 
-      const { sandboxFilePath } = await renderMediaOnVercel({
-        sandbox: machine,
-        compositionId: "reel",
-        inputProps: { ...corps.props, serveur: true },
-        codec: "h264",
-        audioCodec: "aac",
-        crf: 18,
-        timeoutInMilliseconds: 60_000,
-        onProgress: async (p) => {
-          if (p.stage === "render-progress") await dire({ type: "etape", texte: "On monte ton Reel", progres: 0.3 + p.overallProgress * 0.6 });
-        },
-      });
+      // Un Reel de 11 s tient sur 2 machines, une prise de 30 s sur 5. Le son a la sienne.
+      // Sans le nombre d'images (ancienne version de l'app ouverte dans un onglet) : tout sur une machine.
+      const images = Math.round(Number(corps.images));
+      const total = Number.isFinite(images) && images > 0 && images <= 2400 ? images : 0;
+      const morceaux = total ? partager(total) : [];
+      const reparti = morceaux.length > 1;
+      if (reparti) {
+        const autres = await Promise.allSettled(morceaux.map(() => demarrer(prete.id)));
+        for (const x of autres) if (x.status === "fulfilled") machines.push(x.value);
+        const refus = autres.find((x) => x.status === "rejected");
+        if (refus) throw new Error("Pas assez de machines de montage disponibles : " + String((refus as PromiseRejectedResult).reason));
+      }
+      await Promise.all(machines.map((m) => Promise.all([copierMontage(m), remettreGlibc(m)])));
+
+      const inputProps = { ...corps.props, serveur: true };
+      const commun = { compositionId: "reel", inputProps, timeoutInMilliseconds: 60_000, chromiumOptions: { gl: "swangle" as const } }; // WebGL sans carte graphique
+      const avancement = machines.map(() => 0);
+      const suivre = (i: number, sur: number) => async (p: { stage: string; overallProgress?: number }) => {
+        if (p.stage !== "render-progress") return;
+        avancement[i] = p.overallProgress ?? 0;
+        await dire({ type: "etape", texte: "On monte ton Reel", progres: 0.3 + (avancement.slice(0, sur).reduce((x, y) => x + y, 0) / sur) * 0.6 });
+      };
+      const lire = async (m: Sandbox, chemin: string) => {
+        const f = await m.readFileToBuffer({ path: chemin });
+        if (!f) throw new Error("Le Reel est monté mais introuvable sur le serveur.");
+        return f;
+      };
+      const rendreImages = async (m: Sandbox, i: number, sur: number, plage: [number, number] | null) => {
+        const { sandboxFilePath } = await renderMediaOnVercel({
+          ...commun,
+          sandbox: m,
+          codec: "h264",
+          audioCodec: plage ? undefined : "aac",
+          muted: !!plage,
+          frameRange: plage,
+          crf: 22,
+          // Par défaut, Remotion compresse chaque image en JPEG 80 avant la vidéo : on perdait du détail pour rien
+          jpegQuality: 96,
+          // Une image à la fois : à plusieurs, Chrome répète parfois des bandes de l'image (effet mosaïque)
+          concurrency: 1,
+          colorSpace: "bt709", // les couleurs attendues par les téléphones et Instagram
+          onProgress: suivre(i, sur),
+        });
+        return lire(m, sandboxFilePath);
+      };
+
+      let fichier: Buffer;
+      if (!reparti) {
+        fichier = await rendreImages(machines[0], 0, 1, null);
+      } else {
+        const n = morceaux.length;
+        const [videos, son] = await Promise.all([
+          Promise.all(morceaux.map(async (x, i) => ({ debut: x.debut, fichier: await rendreImages(machines[i], i, n, [x.debut, x.fin]) }))),
+          renderMediaOnVercel({ ...commun, sandbox: machines[n], codec: "aac", outputFile: "/tmp/son.aac" }).then((x) => lire(machines[n], x.sandboxFilePath)),
+        ]);
+        await dire({ type: "etape", texte: "On recolle les morceaux", progres: 0.91 });
+        fichier = await assembler(videos, son, 30, total);
+      }
 
       await dire({ type: "etape", texte: "On range ton Reel", progres: 0.93 });
-      const fichier = await machine.readFileToBuffer({ path: sandboxFilePath });
-      if (!fichier) throw new Error("Le Reel est monté mais introuvable sur le serveur.");
       const chemin = `${post.creatrice_id}/${post.id}/reel.mp4`;
       const { error } = await sb.storage.from("medias").upload(chemin, fichier, { contentType: "video/mp4", upsert: true });
       if (error) throw new Error("Le Reel est monté mais pas enregistré : " + error.message);
@@ -164,7 +212,7 @@ export async function POST(req: Request) {
       console.error("montage serveur :", e);
       await dire({ type: "erreur", message: e instanceof Error ? e.message : String(e) });
     } finally {
-      await machine?.stop().catch(() => {});
+      await Promise.all(machines.map((m) => m.stop().catch(() => {})));
       if (ouvert) await ecrivain.close().catch(() => {});
     }
   };

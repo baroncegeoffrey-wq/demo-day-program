@@ -7,6 +7,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    ".claude/**", // skills de Claude Code, dont des exemples écrits par Remotion
     ".remotion/**", // montage préparé pour le serveur (généré)
     // Default ignores of eslint-config-next:
     ".next/**",

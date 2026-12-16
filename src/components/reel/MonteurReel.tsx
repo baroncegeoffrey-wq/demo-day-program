@@ -10,6 +10,7 @@ import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type PlanReel } from
 import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
 import { envoyerReel, lireReel, monterReel, monterSurServeur, peutMonter, type ReelMonte } from "@/lib/montage";
+import { corrigerPlans } from "@/lib/lumiere";
 import type { Post } from "@/lib/posts";
 import { REGLAGES_DEFAUT, type Reglages, type StyleMontage } from "../../../supabase/functions/_shared/montage";
 
@@ -49,15 +50,17 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
   }
   const complet = plans.length > 0 && plans.every((p) => p.src);
   const props = { plans, compte: compte.replace(/^@/, ""), reglages, style };
-  const cle = (musique ?? "") + musiqueDebut + style + plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse]));
+  const cle = (musique ?? "") + musiqueDebut + style + plans.map((p) => p.src ?? "-").join("|") + JSON.stringify(reglages) + JSON.stringify(plans.map((p) => [p.texte_ecran, p.duree_s, p.vitesse, p.debut_s, p.recadrage, p.fige]));
 
   const monter = useCallback(async () => {
     const sb = supabase();
-    const tout = { plans, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut, style };
+    setEtat({ e: "montage", progres: 0, envoi: false, texte: "On règle la lumière" });
+    const corriges = await corrigerPlans(plans);
+    const tout = { plans: corriges, compte: compte.replace(/^@/, ""), reglages, musique, musique_debut_s: musiqueDebut, style };
     // 1. Sur le serveur : fluide et pro, quel que soit le téléphone
     setEtat({ e: "montage", progres: 0, envoi: false, texte: "On lance le montage" });
     try {
-      await monterSurServeur(sb, post.id, tout, (texte, p) => setEtat({ e: "montage", progres: p, envoi: false, texte }));
+      await monterSurServeur(sb, post.id, tout, dureeReel(corriges, reglages, style), (texte, p) => setEtat({ e: "montage", progres: p, envoi: false, texte }));
       const reel = await lireReel(sb, post);
       if (reel) { setEtat({ e: "pret", reel }); return; }
     } catch (e) {
@@ -75,7 +78,7 @@ export function MonteurReel({ post, plans, compte, dernierClip, surPret, reglage
       } catch (e) {
         if (!musique) throw e;
         console.warn("Montage avec la musique impossible, on monte sans :", e);
-        fichier = await monterReel({ plans, compte: compte.replace(/^@/, ""), reglages }, progres);
+        fichier = await monterReel({ plans: corriges, compte: compte.replace(/^@/, ""), reglages, style }, progres);
       }
       setEtat({ e: "montage", progres: 1, envoi: true });
       await envoyerReel(sb, post, fichier);

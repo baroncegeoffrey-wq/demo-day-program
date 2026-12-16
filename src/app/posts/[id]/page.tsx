@@ -16,9 +16,10 @@ import { MonteurReel } from "@/components/reel/MonteurReel";
 import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
-import { enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
-import { appliquerReglages, calerSurTemps, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
-import { analyserRythme, aDuSon } from "@/lib/rythme";
+import { audioChoisi, enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
+import { appliquerReglages, calerSurTemps, decouperPrise, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
+import { analyserRythme, aDuSon, calerSurOriginal, dureeClip } from "@/lib/rythme";
+import type { Effet } from "../../../../supabase/functions/_shared/aides";
 import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, lireSource, reecrireLegende } from "@/lib/aides";
@@ -107,14 +108,14 @@ function PostEcran() {
   const aide = idee ? lireAide(idee) : null;
 
   // Le plan de montage : un plan du storyboard = un clip de Léa (ou une photo de 3 s)
-  const plansBase: PlanReel[] = useMemo(() => {
+  const plansBase: (PlanReel & { effets?: Effet[] })[] = useMemo(() => {
     if (aide?.type === "video") {
       const n = aide.plans.length;
       return aide.plans.map((p, i) => {
         const m = medias.find((x) => x.ordre === p.numero);
         return {
           src: m?.url ?? null, type: m?.type ?? "video", duree_s: p.duree_s, texte_ecran: p.texte_ecran,
-          role: i === 0 ? "accroche" : i === n - 1 ? "chute" : "coeur",
+          role: i === 0 ? "accroche" : i === n - 1 ? "chute" : "coeur", effets: p.effets,
         };
       });
     }
@@ -142,16 +143,40 @@ function PostEcran() {
     return () => { fini = true; };
   }, [audio]);
 
-  const plansReel = useMemo(() => {
+  // Une prise unique avec des effets : il faut sa vraie durée pour poser les zooms au bon endroit
+  const prises = plansBase.filter((p) => p.src && p.type === "video" && p.effets?.length).map((p) => p.src!).join("\n");
+  const [dureesClips, setDureesClips] = useState<Record<string, number | null>>({});
+  useEffect(() => {
+    for (const src of prises.split("\n").filter(Boolean)) {
+      dureeClip(src).then((d) => setDureesClips((x) => (src in x ? x : { ...x, [src]: d })));
+    }
+  }, [prises]);
+  const dureesPretes = prises.split("\n").filter(Boolean).every((s) => s in dureesClips);
+
+  // Avec le son de l'original, la scène a été jouée sur la musique : on retrouve où elle démarre dans la prise
+  const surOriginal = audio?.id === "original" && sourceAudible === true && !!videoSource;
+  const [calages, setCalages] = useState<Record<string, number | null>>({});
+  useEffect(() => {
+    if (!surOriginal || !videoSource) return;
+    for (const src of prises.split("\n").filter(Boolean)) {
+      calerSurOriginal(src, videoSource).then((d) => setCalages((x) => (src in x ? x : { ...x, [src]: d })));
+    }
+  }, [prises, surOriginal, videoSource]);
+  const calagesPrets = !surOriginal || prises.split("\n").filter(Boolean).every((s) => s in calages);
+  const musiquePasEntendue = surOriginal && prises.split("\n").filter(Boolean).some((s) => calages[s] === null);
+
+  const plansReel: PlanReel[] = useMemo(() => {
     const p = appliquerReglages(plansBase, reglages);
-    if (!rythme || !p.length) return p;
-    const durees = calerSurTemps(p.map((x) => x.duree_s), rythme);
-    return p.map((x, i) => ({ ...x, duree_s: durees[i] ?? x.duree_s }));
-  }, [plansBase, reglages, rythme]);
+    const durees = rythme && p.length ? calerSurTemps(p.map((x) => x.duree_s), rythme) : p.map((x) => x.duree_s);
+    return p.flatMap((x, i) => (x.effets?.length
+      ? decouperPrise(surOriginal ? { ...x, debut_s: (x.src && calages[x.src]) || 0 } : x, x.src ? dureesClips[x.src] : null, i === 0 ? rythme : null, surOriginal)
+      : [{ ...x, duree_s: durees[i] ?? x.duree_s }])) as PlanReel[];
+  }, [plansBase, reglages, rythme, dureesClips, calages, surOriginal]);
   const tousFilmes = plansBase.length > 0 && plansBase.every((p) => p.src);
   // Son de l'original choisi mais muet (musique retirée par Instagram) : on redemande un son
   const originalMuet = audio?.id === "original" && sourceAudible === false;
   const sonAChoisir = (!audio || originalMuet) && tousFilmes;
+  const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets;
   const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
 
   // « Texte plus gros, enlève le ralenti » : Gemini change les réglages, on les enregistre, le Reel se remonte
@@ -177,10 +202,7 @@ function PostEcran() {
 
   async function choisirSon(son: Son | null) {
     if (!post) return;
-    // integre : la musique est mixée dans la vidéo montée (Instagram ne la rajoute pas une 2e fois)
-    const a: Audio = son
-      ? { ...son, volume_son: 80, volume_video: 40, integre: true, ...(son.id === "original" ? { apercu: null, debut_s: debutOriginal } : {}) }
-      : { id: "aucun", titre: "Sans musique", integre: true };
+    const a: Audio = audioChoisi(son, debutOriginal);
     try {
       await enregistrerAudio(supabase(), post.id, a);
       const maj = await enregistrerReglages(supabase(), post.id, reglages); // le Reel se remonte avec le nouveau son
@@ -289,7 +311,7 @@ function PostEcran() {
           <h1 className="text-[30px] leading-tight">C&apos;est <em>{post.statut === "publie" ? "en ligne" : "programmé"}</em></h1>
           <p className="m-0 text-muted">{post.statut === "publie" ? "Publié" : "Il partira tout seul"} <b className="text-plum">{dateTexte}</b>.</p>
         </div>
-        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} style={style} />
+        <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
         <p className="card m-0 whitespace-pre-line text-[15px]">{post.description}</p>
         {post.statut === "publie" && (
           <p className="insight m-0 text-[14px]">Ce post est déjà en ligne sur Instagram : pour le supprimer, fais-le depuis Instagram.</p>
@@ -325,7 +347,10 @@ function PostEcran() {
       </div>
 
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
-        reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={sonAChoisir} style={style} />
+        reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
+      {musiquePasEntendue && (
+        <p className="insight m-0 text-[13px]"><b>On n&apos;entend pas la musique dans ta prise.</b> Les zooms et l&apos;arrêt sur image peuvent tomber à côté. Refilme en lançant le son fort sur un 2e téléphone, ou choisis un autre son.</p>
+      )}
       {sonAChoisir && (
         <ChoixSonRapide sonOriginal={sonOriginal} verificationEnCours={sourceAudible === null && !!videoSource}
           surChoix={choisirSon} autresSons={() => setRechercheSon(`${idee.titre} `.slice(0, 40))} />

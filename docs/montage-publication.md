@@ -126,3 +126,50 @@ Le motif revient au fil des coupes : le monteur garde un fil, il ne change pas d
 Exemple avec Léa (bijoux gravés, cadeaux) : style `emotion`, ses plans se fondent avec un halo chaud et la caméra avance doucement, comme dans les Reels de bijouterie qui font pleurer les mamans.
 
 **Le son de l'original** n'est proposé que s'il est vraiment audible (`aDuSon` dans `src/lib/rythme.ts`) : Instagram retire parfois la musique sous licence de la vidéo qu'il donne aux applis. Dans ce cas, l'app le dit et propose les sons tendance.
+
+## Mise à jour du 16/12 : la lumière et les couleurs
+
+**Pourquoi.** Les plans filmés à des moments différents n'allaient pas ensemble, et l'image restait « téléphone ».
+
+**Ce qui se passe, dans l'ordre.**
+
+| Étape | Où | Ce que ça fait |
+|---|---|---|
+| Mesurer | `src/lib/lumiere.ts`, dans le téléphone, juste avant le montage | Regarde 3 images par clip : trop sombre ? trop jaune ? |
+| Corriger | `mesurerLumiere` et `courbesImage` (`_shared/montage.ts`) | Éclaircit et rééquilibre chaque clip, sans forcer (une scène de nuit reste une scène de nuit) |
+| Donner le style | `STYLES[...].image` | Couleurs de la niche, halo sur les zones claires, netteté, grain (`ImageEtalonnee.tsx`) |
+| Lier les plans | `Lumiere` dans `ReelComposition.tsx` | Un reflet lent et des bords assombris sur tout le Reel |
+
+`reglages.lumiere` : `aucune`, `douce` (par défaut), `forte`. Léa peut le dire à la voix (« plus de lumière ») une fois la fonction `generer-aides` redéployée.
+
+Exemple avec Léa : son plan de bougies filmé le soir est sombre et jaune. Il ressort plus clair, et il va avec son plan d'atelier filmé le matin.
+
+**À savoir**
+- L'étalonnage complet tourne sur le serveur. L'aperçu et le montage de secours dans le téléphone ont une version simple (luminosité, contraste, reflet), donc le Reel final est plus beau que l'aperçu.
+- Pas de grand filtre CSS ou SVG sur l'image, et **une seule image rendue à la fois** (`concurrency: 1`) : à plusieurs, Chrome répète des bandes de l'image (effet mosaïque).
+- Remotion compressait chaque image en JPEG 80 avant la vidéo. On est à 96.
+- Un Reel de 11 s prenait 4 min sur une seule machine (mesuré sur Vercel le 16/12), pour une limite de 5 min. Le rendu est maintenant **partagé entre 2 à 5 machines**, plus une pour le son, puis recollé sans perte (`src/lib/assembler.ts`). Chaque Reel consomme donc plusieurs machines Vercel : on évite de « Remonter » pour rien.
+- Aucun effet ne rattrape une vidéo floue ou filmée dans le noir.
+
+## Mise à jour du 16/12 (après-midi) : jouer la scène sur la musique
+
+**Le problème.** Dans certains Reels, la musique s'arrête puis repart. Celui du champagne : elle se coupe à chaque raté. Si Léa joue la scène à son rythme, les coupures tombent à côté.
+
+**La solution.** Léa lance le son de l'original sur un 2e téléphone et joue la scène dessus.
+
+1. Le guide « À filmer » montre quand la musique s'arrête (`silences`) et donne un bouton pour la lancer.
+2. Au montage, l'app reconnaît la musique dans la prise et trouve quand elle démarre (`trouverDecalage`).
+3. Le montage commence à ce moment-là. Les zooms, l'arrêt sur image et le texte restent aux mêmes secondes que dans l'original (`decouperPrise` avec `synchro`).
+
+Si la musique ne s'entend pas dans la prise, l'app le dit. Cela ne sert que pour une prise unique avec « Le son de la vidéo d'origine ».
+
+## Le parcours : la musique avant le tournage (16/12)
+
+```mermaid
+flowchart LR
+    A["Aperçu<br/>de ton Reel"] --> B["Choisis<br/>ta musique"] --> C["À filmer"] --> D["Montage<br/>calé dessus"] --> E["Programmer"]
+```
+
+Le choix est rangé dans `post.audio` dès ce moment (le post brouillon est créé). Le montage ne redemande rien. On peut changer de musique pendant le tournage ou après : le Reel se remonte.
+
+Exemple avec Léa : pour le champagne, elle prend « Le son de la vidéo d'origine » et le guide lui explique comment jouer dessus. Avec un son tendance, elle filme à son rythme.

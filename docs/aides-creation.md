@@ -80,7 +80,32 @@ Enregistré en texte JSON dans `idee.storyboard`.
 | `mouvement` | `fixe`, `main`, `travelling`, `panoramique`, `zoom` |
 | `figures[].position` | `gauche`, `centre`, `droite` (0 à 3 figures) |
 | `debut_source` | `m:ss` ou `null` (null si Gemini n'a pas eu la vidéo) |
-| `duree_s` | 1 à 15 |
+| `duree_s` | 1 à 15, jusqu'à 40 pour une prise unique |
+
+### Filmer n'est pas monter : les effets (`plans[].effets`, facultatif)
+
+Un plan, c'est ce que Léa filme. Un zoom, une image figée ou un texte qui arrive, c'est l'app qui l'ajoute au montage.
+
+Exemple : un couple rate sa bouteille de champagne, téléphone posé, 31 s sans couper. À 9 s, gros plan sur elle. À 22 s, l'image se fige en noir et blanc avec « La boutique ouvre ». Avant, l'app demandait 3 plans. Maintenant : **1 plan et 3 effets**.
+
+| Champ | Valeurs | Pour |
+|---|---|---|
+| `type` | `zoom`, `arret`, `texte` | tous |
+| `debut_s`, `fin_s` | secondes depuis le début du plan | tous |
+| `sur`, `x`, `y`, `force` | « Elle », 0 à 1, 0 à 1, 1.2 à 2.2 | `zoom` |
+| `noir_et_blanc` | `true` ou `false` | `arret` |
+| `texte` | 6 mots environ | `texte` |
+
+**Comment l'app trouve les effets, en deux temps :**
+
+1. **Observer** (température 0) : Gemini décrit la vidéo morceau par morceau et dit quelle caméra filme. Le code regroupe les morceaux d'une même caméra en **une seule prise** (`normaliserDecoupage`).
+2. **Écrire** : Gemini invente l'idée pour la marque, sur ce découpage imposé. Le découpage mesuré passe toujours devant (`appliquerDecoupage`).
+
+En une seule fois, Gemini donnait tantôt 1 plan, tantôt 3 pour la même vidéo. Si l'étape 1 échoue, l'app continue comme avant.
+
+Gemini regarde **5 images par seconde** (`IMAGES_PAR_SECONDE`). Avec son réglage d'origine, une par seconde, il ratait les zooms courts.
+
+Si la prise de Léa est plus courte que l'original, les effets se resserrent dans la même proportion. Limite : le zoom vise l'endroit où la personne se trouve **dans l'original**. Léa doit donc se placer pareil (la grille de « À filmer » aide).
 
 ### Ajouts de la refonte (champs facultatifs)
 
@@ -202,4 +227,4 @@ Le nom du secret doit être **exactement** celui du tableau (`GEMINI_API_KEY`), 
 | Le lecteur Instagram intégré ne se pilote pas | On ne peut pas sauter tout seul au bon moment | On affiche « Regarde à m:ss » |
 | Niveau gratuit de Gemini | Les données envoyées peuvent servir à Google ; limites de débit | Suffisant pour la démo. Passer en payant avant un vrai lancement |
 | Le nom du modèle Gemini change souvent | Erreur 404 si le modèle n'existe plus | Changer `GEMINI_MODEL` dans les secrets, sans toucher au code |
-| Gemini saturé (erreur 503 « high demand ») ou trop lent | La fonction réessaie 3 fois par modèle (pauses de 2 puis 6 s, 45 s max par appel, 2 min au total), puis passe aux modèles de secours. Si rien ne marche, l'app affiche « Gemini est saturé en ce moment. Réessaie dans une minute. » | Pour la démo : générer les storyboards **avant**, ils restent enregistrés. Ajouter un `GEMINI_MODEL_SECOURS` |
+| Gemini saturé (erreur 503 « high demand ») ou trop lent | La fonction réessaie 3 fois par modèle (pauses de 2 puis 6 s, 60 s max par appel, 2 min au total), puis passe aux modèles de secours. Si rien ne marche, l'app affiche « Gemini est saturé en ce moment. Réessaie dans une minute. » | Pour la démo : générer les storyboards **avant**, ils restent enregistrés. Ajouter un `GEMINI_MODEL_SECOURS` |

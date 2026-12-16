@@ -1,5 +1,6 @@
 "use client";
 // E4 À filmer / À photographier (étape 1 sur 2) : l'aide de création d'une idée gardée, et l'ajout des clips.
+// Pour un Reel, dans l'ordre : l'aperçu, la musique, puis le tournage.
 // Si l'aide n'existe pas encore, on la demande à Gemini. Les clips vont dans le post (brouillon) de l'idée.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +13,10 @@ import { genererAide, lireAide, lireSource, type Aide } from "@/lib/aides";
 import { creerPost, envoyerMedia, lireMedias, lirePost, type Media, type Post } from "@/lib/posts";
 import { StoryboardViewer } from "@/components/aides/StoryboardViewer";
 import { ApercuStories } from "@/components/aides/ApercuStories";
+import { ChoixMusique } from "@/components/reel/ChoixMusique";
+import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
+import { audioChoisi, enregistrerAudio, enregistrerReglages, lireReglages, type Audio, type Son } from "@/lib/montage";
+import { aDuSon } from "@/lib/rythme";
 import { CompositionViewer } from "@/components/aides/CompositionViewer";
 
 export default function PageAide() {
@@ -29,8 +34,13 @@ function AideIdee() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null); // la vidéo d'origine, pour montrer chaque plan en boucle
   const [apercu, setApercu] = useState<string | null>(null); // sa couverture (Reel) ou la photo d'origine
-  // Reel : d'abord l'aperçu (ce qu'elle va faire), puis le storyboard. Un plan déjà ajouté : directement le storyboard.
-  const [vueReel, setVueReel] = useState<"apercu" | "storyboard">("apercu");
+  // Reel : d'abord l'aperçu (ce qu'elle va faire), puis la musique, puis le storyboard.
+  // Un plan déjà ajouté : directement le storyboard. Musique déjà choisie : on ne la redemande pas.
+  const [vueReel, setVueReel] = useState<"apercu" | "musique" | "storyboard">("apercu");
+  const [audio, setAudio] = useState<Audio | null>(null);
+  const [sourceAudible, setSourceAudible] = useState<boolean | null>(null); // null : on vérifie
+  const [rechercheSon, setRechercheSon] = useState<string | null>(null);
+  const [choixEnCours, setChoixEnCours] = useState(false);
   // Le post brouillon, dans une ref : plusieurs vidéos ajoutées d'un coup ne doivent créer qu'un seul post
   const postRef = useRef<Post | null>(null);
 
@@ -41,10 +51,15 @@ function AideIdee() {
     const i = data as Idee;
     setIdee(i);
     setAide(lireAide(i));
-    lireSource(sb, i.id).then((s) => { setSource(i.format === "reel" ? s.video : null); setApercu(s.image); });
+    lireSource(sb, i.id).then((s) => { 
+      setSource(i.format === "reel" ? s.video : null); setApercu(s.image);
+      // Instagram retire parfois la musique : on ne propose le son de l'original que s'il s'entend
+      if (i.format === "reel" && s.video) aDuSon(s.video).then(setSourceAudible); else setSourceAudible(false);
+    }).catch(() => setSourceAudible(false));
     const p = await lirePost(sb, i.id);
     postRef.current = p;
     if (p) {
+      setAudio((p.audio as Audio | null) ?? null);
       const liste = await lireMedias(sb, p.id);
       setMedias(Object.fromEntries(liste.map((m) => [m.ordre, m])));
       if (liste.length) setVueReel("storyboard");
@@ -81,6 +96,27 @@ function AideIdee() {
     }
   }
 
+  function versLeTournage() { setVueReel("storyboard"); window.scrollTo(0, 0); }
+
+  // La musique est rangée dans le post (brouillon) : le montage la retrouve tout seul
+  async function choisirSon(son: Son | null) {
+    if (!idee) return;
+    setChoixEnCours(true); setErreur(null);
+    try {
+      const sb = supabase();
+      const p = postRef.current ?? (await creerPost(sb, idee));
+      postRef.current = p;
+      const m = aide?.type === "video" ? aide.plans[0]?.debut_source?.match(/^(\d+):(\d{1,2})/) : null;
+      const a = audioChoisi(son, m ? Number(m[1]) * 60 + Number(m[2]) : 0);
+      await enregistrerAudio(sb, p.id, a);
+      // Des clips sont déjà là : un Reel déjà monté doit se refaire avec la nouvelle musique
+      if (Object.keys(medias).length) await enregistrerReglages(sb, p.id, lireReglages(p.montage).reglages);
+      setAudio(a);
+      if (vueReel === "musique") versLeTournage();
+    } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+    finally { setChoixEnCours(false); }
+  }
+
   async function versLePost() {
     if (!idee) return;
     try {
@@ -90,6 +126,9 @@ function AideIdee() {
   }
 
   const video = idee ? idee.format === "reel" : true;
+  const sonOriginal: Son | null = source && idee && sourceAudible ? {
+    id: "original", titre: "Le son de la vidéo d'origine", artiste: idee.compte_source, apercu: source, pochette: null, duree_s: null, type: "original_sound",
+  } : null;
   const quand = idee?.jour_prevu
     ? new Date(`${idee.jour_prevu}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" })
     : undefined;
@@ -131,10 +170,18 @@ function AideIdee() {
 
       {idee && aide?.type === "video" && etat === "pret" && vueReel === "apercu" && (
         <ApercuStories storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} quand={quand}
-          onFilmer={() => { setVueReel("storyboard"); window.scrollTo(0, 0); }} />
+          onFilmer={() => { if (audio) versLeTournage(); else { setVueReel("musique"); window.scrollTo(0, 0); } }} musiqueChoisie={!!audio} />
+      )}
+      {idee && aide?.type === "video" && etat === "pret" && vueReel === "musique" && (
+        <ChoixSonRapide avantTournage unePrise={aide.plans.length === 1} occupe={choixEnCours} sonOriginal={sonOriginal}
+          verificationEnCours={sourceAudible === null} surChoix={choisirSon}
+          autresSons={() => { setRechercheSon(null); setTimeout(() => setRechercheSon(idee.titre.slice(0, 40)), 0); }} />
+      )}
+      {idee && aide?.type === "video" && etat === "pret" && vueReel !== "apercu" && (
+        <ChoixMusique audio={audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={vueReel === "musique"} />
       )}
       {idee && aide?.type === "video" && etat === "pret" && vueReel === "storyboard" && (
-        <StoryboardViewer storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} medias={medias} envoi={envoi}
+        <StoryboardViewer sonChoisi={audio?.id ?? null} storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} medias={medias} envoi={envoi}
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
       {idee && aide?.type === "photo" && etat === "pret" && (

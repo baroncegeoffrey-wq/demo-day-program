@@ -17,6 +17,21 @@ export interface Figure {
   position: Position;   // où dans le cadre (sert au schéma dessiné par l'app)
 }
 
+// Ce qui est ajouté AU MONTAGE sur une prise (rien à filmer en plus).
+// Exemple : une seule prise fixe de Léa et Tom, puis zoom sur Léa à 9 s, zoom sur Tom à 17 s, image figée en noir et blanc à 22 s.
+export const EFFETS = ["zoom", "arret", "texte"] as const;
+export interface Effet {
+  type: typeof EFFETS[number];
+  debut_s: number;         // en secondes depuis le début du plan, dans le Reel fini
+  fin_s: number;
+  sur: string | null;      // zoom : sur qui ou quoi (« Elle », « la bouteille »)
+  x: number;               // zoom : centre visé, de 0 (gauche) à 1 (droite)
+  y: number;               // zoom : de 0 (haut) à 1 (bas)
+  force: number;           // zoom : 1,2 à 2,2
+  noir_et_blanc: boolean;  // arret : l'image figée passe en noir et blanc
+  texte: string | null;    // texte : ce qui s'affiche
+}
+
 export interface Plan {
   numero: number;
   debut_source: string | null;  // moment du plan dans le Reel source, « m:ss » (null si vidéo non analysée)
@@ -30,6 +45,7 @@ export interface Plan {
   action: string;               // quoi filmer, en une phrase
   texte_ecran: string | null;   // texte incrusté, ou null
   astuce: string | null;        // conseil pratique, ou null
+  effets?: Effet[];             // ajoutés au montage (facultatif : absent des anciens storyboards)
 }
 
 export interface Storyboard {
@@ -144,8 +160,20 @@ export const SCHEMA_STORYBOARD = {
           action: str,
           texte_ecran: strOuNull,
           astuce: strOuNull,
+          effets: {
+            type: "array",
+            maxItems: 8,
+            items: {
+              type: "object",
+              properties: {
+                type: enumDe(EFFETS), debut_s: { type: "number" }, fin_s: { type: "number" }, sur: strOuNull,
+                x: { type: "number" }, y: { type: "number" }, force: { type: "number" }, noir_et_blanc: { type: "boolean" }, texte: strOuNull,
+              },
+              required: ["type", "debut_s", "fin_s", "sur", "x", "y", "force", "noir_et_blanc", "texte"],
+            },
+          },
         },
-        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "role", "titre_court", "figures", "action", "texte_ecran", "astuce"],
+        required: ["numero", "debut_source", "duree_s", "cadrage", "angle", "mouvement", "role", "titre_court", "figures", "action", "texte_ecran", "astuce", "effets"],
       },
     },
     montage: {
@@ -197,7 +225,129 @@ export const SCHEMA_COMPOSITION = {
 
 const v = (x: unknown) => (x === null || x === undefined || x === "" ? "non renseigné" : String(x));
 
-export function construirePrompt(c: Contexte): string {
+// ---------- Premier temps : observer le montage de l'original ----------
+// Gemini décrit ce qu'il voit, morceau par morceau, sans rien inventer. C'est le code qui en déduit les prises.
+// Exemple : 8 morceaux filmés par la caméra nº 1 (normal, zoom sur elle, normal, zoom sur lui...) = 1 prise et ses effets.
+
+export const SCHEMA_DECOUPAGE = {
+  type: "object",
+  properties: {
+    cameras: { type: "array", items: { type: "object", properties: { numero: { type: "integer" }, decor: str, angle: str }, required: ["numero", "decor", "angle"] } },
+    duree_s: { type: "number" },
+    morceaux: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          debut_s: { type: "number" }, fin_s: { type: "number" }, camera: { type: "integer" }, agrandi: { type: "boolean" }, sur: strOuNull,
+          x: { type: "number" }, y: { type: "number" }, force: { type: "number" }, fige: { type: "boolean" }, noir_et_blanc: { type: "boolean" }, texte: strOuNull,
+        },
+        required: ["debut_s", "fin_s", "camera", "agrandi", "sur", "x", "y", "force", "fige", "noir_et_blanc", "texte"],
+      },
+    },
+  },
+  required: ["cameras", "duree_s", "morceaux"],
+};
+
+export const PROMPT_DECOUPAGE = [
+  "Tu es monteur vidéo. Observe cette vidéo et décris son montage. N'interprète pas l'histoire, décris seulement l'image.",
+  "1. « cameras » : la liste des endroits où la caméra a été posée. Une caméra = un décor et un angle. Si le décor derrière les gens est le même, vu du même côté, c'est la MÊME caméra, même si l'image est soudain agrandie sur une personne, figée, ou en noir et blanc.",
+  "2. « morceaux » : toute la vidéo, du début à la fin, sans trou. Un nouveau morceau à CHAQUE changement brusque de l'image, même s'il dure moins d'une seconde : l'image s'agrandit d'un coup sur quelqu'un, revient, se fige, passe en noir et blanc, reprend, un texte apparaît ou disparaît, la scène change.",
+  "Pour chaque morceau :",
+  "- « debut_s » et « fin_s » : en secondes, au dixième (ex. 9.3 et 10.0).",
+  "- « camera » : son numéro dans la liste.",
+  "- « agrandi » : true si on voit le même décor que d'habitude avec cette caméra, mais de plus près (recadrage ajouté au montage). « sur » : qui ou quoi est agrandi (« Elle », « Lui », « la bouteille »). « x » et « y » : où cette personne se trouve dans l'image NORMALE, pas agrandie (0 = gauche ou haut, 1 = droite ou bas). « force » : combien de fois plus grand (1.2 à 2.2). Sinon : false, null, 0.5, 0.5, 1.",
+  "- « fige » : true si plus rien ne bouge (arrêt sur image). « noir_et_blanc » : true si l'image est en noir et blanc alors que le reste est en couleur.",
+  "- « texte » : le titre ajouté à l'écran pendant ce morceau, mot pour mot, ou null.",
+  "3. « duree_s » : la durée totale de la vidéo.",
+].join("\n");
+
+export interface Prise { debut_s: number; duree_s: number; effets: Effet[]; texte: { contenu: string; debut_s: number; fin_s: number } | null }
+
+// Les morceaux qui se suivent avec la même caméra forment une seule prise. Le reste devient des effets.
+export function normaliserDecoupage(brut: unknown): Prise[] | null {
+  const o = (brut ?? {}) as Record<string, unknown>;
+  const n = (x: unknown, d: number) => (Number.isFinite(Number(x)) && x !== null ? Number(x) : d);
+  const morceaux = (Array.isArray(o.morceaux) ? o.morceaux : []).map((m) => {
+    const q = (m ?? {}) as Record<string, unknown>;
+    return {
+      debut: n(q.debut_s, -1), fin: n(q.fin_s, -1), camera: n(q.camera, 1), agrandi: q.agrandi === true, sur: texteOuNull(q.sur), x: n(q.x, 0.5), y: n(q.y, 0.5),
+      force: n(q.force, 1.6), fige: q.fige === true, gris: q.noir_et_blanc === true, texte: texteOuNull(q.texte),
+    };
+  }).filter((m) => m.debut >= 0 && m.fin > m.debut).sort((a, b) => a.debut - b.debut);
+  if (!morceaux.length) return null;
+
+  const groupes: (typeof morceaux)[] = [];
+  for (const m of morceaux) {
+    const dernier = groupes[groupes.length - 1];
+    if (dernier && dernier[0].camera === m.camera) dernier.push(m); else groupes.push([m]);
+  }
+  return groupes.map((g, i) => {
+    const debut = i === 0 ? 0 : g[0].debut;
+    const fin = i < groupes.length - 1 ? groupes[i + 1][0].debut : g[g.length - 1].fin;
+    const duree = Math.max(1, fin - debut);
+    const effets: unknown[] = [];
+    // Deux morceaux voisins avec le même effet (un texte arrive pendant l'arrêt sur image) : un seul effet
+    const suite = (garde: (m: (typeof g)[number]) => string | null) => {
+      const liste: { cle: string; debut: number; fin: number; m: (typeof g)[number] }[] = [];
+      for (const m of g) {
+        const cle = garde(m), avant = liste[liste.length - 1];
+        if (!cle) continue;
+        if (avant && avant.cle === cle && m.debut - avant.fin < 0.15) avant.fin = m.fin;
+        else liste.push({ cle, debut: m.debut, fin: m.fin, m });
+      }
+      return liste.map((x) => ({ ...x, debut_s: x.debut - debut, fin_s: x.fin - debut }));
+    };
+    // Toute la prise est agrandie, ou toute en noir et blanc : c'est son cadrage ou son style, pas un effet
+    if (!g.every((m) => m.agrandi)) {
+      for (const z of suite((m) => (m.agrandi && !m.fige ? (m.sur ?? "zoom").toLowerCase() : null))) effets.push({ type: "zoom", ...z, sur: z.m.sur, x: z.m.x, y: z.m.y, force: z.m.force });
+    }
+    if (!g.every((m) => m.fige || m.gris)) {
+      for (const a of suite((m) => (m.fige || m.gris ? "arret" : null))) effets.push({ type: "arret", ...a, noir_et_blanc: a.m.gris });
+    }
+    const textes = suite((m) => (m.texte ? "texte" : null));
+    const t = textes.sort((a, b) => (b.fin - b.debut) - (a.fin - a.debut))[0];
+    return {
+      debut_s: Math.round(debut * 10) / 10, duree_s: Math.round(duree * 10) / 10, effets: normaliserEffets(effets, duree),
+      texte: t ? { contenu: t.m.texte!, debut_s: Math.round(t.debut_s * 10) / 10, fin_s: Math.round(t.fin_s * 10) / 10 } : null,
+    };
+  });
+}
+
+const PRISES_MAX = 6; // au-delà, la vidéo est trop coupée pour être refaite à l'identique : Gemini simplifie
+export const decoupageImposable = (p: Prise[] | null): p is Prise[] => !!p && p.length <= PRISES_MAX;
+
+function consigneDecoupage(prises: Prise[]): string {
+  return [
+    "La vidéo du post source est jointe. Son découpage a déjà été mesuré, il est JUSTE, respecte-le :",
+    `la créatrice devra filmer exactement ${prises.length === 1 ? "UNE SEULE PRISE, d'une traite" : prises.length + " plans"}. Rends exactement ${prises.length} plan${prises.length > 1 ? "s" : ""}, dans cet ordre :`,
+    ...prises.map((p, i) => `- Plan ${i + 1} : de ${p.debut_s} s à ${Math.round((p.debut_s + p.duree_s) * 10) / 10} s${p.texte ? `, texte affiché : « ${p.texte.contenu} »` : ", sans texte"}`),
+    prises.length === 1 ? "« action » raconte toute la scène, du début à la fin, en 2 phrases courtes maximum." : "",
+    "Les zooms, arrêts sur image et passages en noir et blanc sont ajoutés par l'app au montage : n'en parle nulle part, et mets « effets » à [].",
+    "« texte_ecran » : le texte affiché dans ce plan, réécrit pour la marque, ou null s'il n'y en a pas.",
+  ].filter(Boolean).join("\n");
+}
+
+// Le découpage mesuré passe devant ce que Gemini a écrit
+export function appliquerDecoupage(s: Storyboard, prises: Prise[]): Storyboard {
+  let plans = s.plans;
+  if (prises.length === 1 && plans.length > 1) plans = [{ ...plans[0], action: plans.map((p) => p.action).join(" "), texte_ecran: plans.map((p) => p.texte_ecran).filter(Boolean).pop() ?? null }];
+  if (plans.length !== prises.length) return s;
+  const finis = plans.map((p, i) => {
+    const m = prises[i];
+    const duree_s = Math.round(Math.min(prises.length === 1 ? 40 : 15, Math.max(1, m.duree_s)));
+    // Le texte arrive en cours de route : l'app l'affiche au bon moment
+    const enCours = !!p.texte_ecran && !!m.texte && m.texte.debut_s > 1;
+    const bruts: unknown[] = [...m.effets, ...(enCours ? [{ type: "texte", debut_s: m.texte!.debut_s, fin_s: Math.max(m.texte!.fin_s, m.texte!.debut_s + 2), texte: p.texte_ecran }] : [])];
+    return {
+      ...p, duree_s, debut_source: `${Math.floor(m.debut_s / 60)}:${String(Math.floor(m.debut_s % 60)).padStart(2, "0")}`,
+      texte_ecran: enCours ? null : p.texte_ecran, effets: normaliserEffets(bruts, duree_s),
+    };
+  });
+  return { ...s, plans: finis, duree_totale_s: finis.reduce((t, p) => t + p.duree_s, 0) };
+}
+
+export function construirePrompt(c: Contexte, prises: Prise[] | null = null): string {
   const video = estVideo(c.idee.format);
   const lignes = [
     "Tu es directeur·rice de création pour des petites marques sur Instagram.",
@@ -222,8 +372,20 @@ export function construirePrompt(c: Contexte): string {
     "",
     "## Ce que tu as sous les yeux",
   ];
-  if (c.source.a_la_video) {
+  if (c.source.a_la_video && prises) {
+    lignes.push(consigneDecoupage(prises));
+  } else if (c.source.a_la_video) {
     lignes.push("La vidéo du post source est jointe. Regarde-la en entier, repère chaque changement de plan et note son moment de début au format m:ss dans « debut_source ». Reprends le MÊME découpage : un plan du storyboard = un plan de la vidéo, et « duree_s » = sa durée réelle dans la vidéo (même rythme de coupes). « texte_ecran » reprend l'idée du texte affiché à ce moment-là dans la vidéo, réécrit pour la marque. Si la vidéo n'a AUCUNE coupe (un seul plan fixe ou un plan-séquence du début à la fin), rends UN SEUL plan, de la durée totale de la vidéo : la créatrice filmera une seule prise d'une traite. Ne découpe jamais une prise continue en plusieurs plans.");
+    lignes.push(
+      "",
+      "## Très important : ce qu'on FILME n'est pas ce qu'on ajoute AU MONTAGE",
+      "Un nouveau plan, c'est quand il a fallu déplacer la caméra ou refilmer : autre décor, autre angle, autre moment. Pose-toi la question à chaque changement : « la caméra a-t-elle bougé, ou a-t-on seulement agrandi la même image ? »",
+      "- Même décor, même angle, l'action continue, mais l'image est soudain plus serrée sur une personne puis revient : c'est un ZOOM AU MONTAGE, pas un nouveau plan.",
+      "- L'image se fige, passe en noir et blanc, ou un texte apparaît : c'est un EFFET, pas un nouveau plan.",
+      "- Un petit saut dans le temps avec exactement le même cadre : c'est la même prise.",
+      "Méthode : parcours la vidéo du début à la fin, sans sauter de passage, et relève CHAQUE changement brusque de l'image, même s'il dure moins d'une seconde. Il y en a souvent plusieurs, sur des personnes différentes. Note le début et la fin au dixième de seconde (ex. 9.3 et 10.0). Vérifie ensuite que la fin du dernier effet et « duree_s » collent à la vraie durée de la vidéo.",
+      "Dans ces cas, garde UN SEUL plan et décris chaque ajout dans « effets », dans l'ordre. Exemple : un couple filmé téléphone posé pendant 30 s, avec un bref gros plan sur l'un, plus tard un autre sur l'autre, puis une image figée en noir et blanc pendant que le titre apparaît = 1 plan de 30 s et 4 effets (2 « zoom », 1 « arret », 1 « texte »). Surtout pas 3 plans.",
+    );
   } else if (c.source.a_l_image) {
     lignes.push("Seule la miniature du post source est jointe (pas la vidéo). Mets « debut_source » à null. Appuie-toi sur la miniature, la légende et les infos ci-dessus.");
   } else {
@@ -237,14 +399,16 @@ export function construirePrompt(c: Contexte): string {
       "- « concept » : le format du post source en UNE phrase simple, comme si tu l'expliquais à une amie (ex. « Deux tenues côte à côte, le public vote en commentaire »).",
       "- « adaptation » : en une phrase, ce que la créatrice garde de l'original et ce qu'elle change pour SA marque.",
       "- « pourquoi_ca_marche » : une phrase sur le ressort psychologique (curiosité, humour, avant/après, identification...).",
-      "- Rends autant de plans que l'original en a vraiment : 1 seul si c'est une prise continue, sinon 2 à 5, pour un Reel de 7 à 20 secondes au total (jusqu'à 30 s pour une prise unique). Moins de plans, c'est plus facile à filmer.",
+      prises ? "- Le nombre de plans et leur durée sont imposés plus haut." : "- Rends autant de plans que l'original en a vraiment : 1 seul si c'est une prise continue, sinon 2 à 5, pour un Reel de 7 à 20 secondes au total (jusqu'à 30 s pour une prise unique). Moins de plans, c'est plus facile à filmer.",
       "- « duree_totale_s » = la somme des « duree_s ».",
       "- « role » : le 1er plan est « accroche » (il doit arrêter le pouce en moins de 3 secondes), le dernier est « chute » (la fin qui fait réagir, commenter ou partager), les autres « coeur ».",
       "- « titre_court » : 3 à 5 mots qui résument le plan pour sa vignette (ex. « Vous deux face caméra », « Gros plan sur la matière »).",
       "- Chaque plan doit être filmable par une personne seule avec un téléphone (et un trépied si besoin).",
       "- « figures » : ce qui est dans le cadre, 3 maximum, avec leur place (gauche, centre, droite). UNE figure PAR PERSONNE : pour un couple, deux figures « Lui » et « Elle », jamais une seule figure « Couple ». Un produit seul : une figure « Le produit » au centre.",
       "- « action » : une phrase courte qui commence par un verbe, au tutoiement, qui dit exactement quoi faire devant l'objectif. Pas de jargon de tournage.",
-      "- « texte_ecran » : le texte incrusté (6 mots max) ou null.",
+      "- « texte_ecran » : le texte incrusté (6 mots max) ou null. S'il n'apparaît qu'en cours de plan, mets null ici et un effet « texte ».",
+      "- « effets » : liste vide si rien n'est ajouté au montage. « debut_s » et « fin_s » : en secondes depuis le début du plan. Pour « zoom » : « sur » dit qui ou quoi, « x » et « y » sont le centre visé dans l'image NON zoomée (0 = gauche ou haut, 1 = droite ou bas), « force » entre 1.2 et 2.2. Pour « arret » (image figée) : « noir_et_blanc ». Pour « texte » : « texte », 6 mots max, réécrit pour la marque. Les champs inutiles : null, 0.5, 1.5 ou false.",
+      "- « action » ne parle jamais des zooms ni des effets : la créatrice n'a pas à les faire, l'app s'en charge.",
       "- « montage » : comment assembler les plans (rythme, transitions, type de musique sans citer de titre protégé, sous-titres, outil gratuit comme CapCut ou l'éditeur Instagram).",
     );
   } else {
@@ -264,8 +428,10 @@ export function construirePrompt(c: Contexte): string {
 
 // ---------- Validation et nettoyage de la réponse ----------
 
+// Gemini oublie parfois les apostrophes : « l humour » devient « l'humour » (mais « 30 s et » ne change pas)
+export const apostrophes = (t: string) => t.replace(/(^|[\s«(])(?<!\d\s)([ldjmtsnc]|qu) (?=[aeiouyhàâéèêëîïôùûœ])/giu, "$1$2'");
 function texte(x: unknown, defaut = ""): string {
-  return typeof x === "string" ? x.trim() : defaut;
+  return typeof x === "string" ? apostrophes(x.trim()) : defaut;
 }
 function texteOuNull(x: unknown): string | null {
   const t = texte(x);
@@ -305,6 +471,27 @@ export function lireJson(brut: string): unknown {
   }
 }
 
+// Garde les effets utilisables : dans le plan, assez longs pour se voir, dans l'ordre
+export function normaliserEffets(brut: unknown, duree: number): Effet[] {
+  const nombre = (x: unknown, min: number, max: number, defaut: number) => {
+    const n = typeof x === "number" ? x : parseFloat(String(x));
+    return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 100) / 100 : defaut;
+  };
+  return (Array.isArray(brut) ? brut : []).slice(0, 8).flatMap((e): Effet[] => {
+    const q = (e ?? {}) as Record<string, unknown>;
+    if (!(EFFETS as readonly string[]).includes(q.type as string)) return [];
+    const type = q.type as Effet["type"];
+    const debut_s = nombre(q.debut_s, 0, duree, -1), fin_s = nombre(q.fin_s, 0, duree, -1);
+    const texteEffet = type === "texte" ? texteOuNull(q.texte)?.slice(0, 60) ?? null : null;
+    if (debut_s < 0 || fin_s - debut_s < 0.4 || (type === "texte" && !texteEffet)) return [];
+    return [{
+      type, debut_s, fin_s, sur: type === "zoom" ? texteOuNull(q.sur) : null,
+      x: nombre(q.x, 0, 1, 0.5), y: nombre(q.y, 0, 1, 0.5), force: nombre(q.force, 1.2, 2.2, 1.6),
+      noir_et_blanc: type === "arret" && q.noir_et_blanc === true, texte: texteEffet,
+    }];
+  }).sort((x, y) => x.debut_s - y.debut_s);
+}
+
 export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Storyboard {
   const o = (brut ?? {}) as Record<string, unknown>;
   const plansBruts = Array.isArray(o.plans) ? o.plans : [];
@@ -319,7 +506,8 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
     return {
       numero: i + 1,
       debut_source: videoAnalysee ? timecode(q.debut_source) : null,
-      duree_s: entier(q.duree_s, 1, 15, 3),
+      // Une prise unique peut durer tout le Reel
+      duree_s: entier(q.duree_s, 1, plansBruts.length === 1 ? 40 : 15, 3),
       cadrage: dans(q.cadrage, CADRAGES, "moyen"),
       angle: dans(q.angle, ANGLES, "face"),
       mouvement: dans(q.mouvement, MOUVEMENTS, "fixe"),
@@ -329,6 +517,7 @@ export function normaliserStoryboard(brut: unknown, videoAnalysee: boolean): Sto
       action: texte(q.action),
       texte_ecran: texteOuNull(q.texte_ecran),
       astuce: texteOuNull(q.astuce),
+      effets: normaliserEffets(q.effets, entier(q.duree_s, 1, plansBruts.length === 1 ? 40 : 15, 3)),
     };
   }).filter((p) => p.action).map((p, i, tous) => ({
     ...p,

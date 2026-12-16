@@ -1,7 +1,7 @@
 // Tests de la logique des aides : node --experimental-strip-types supabase/functions/_shared/aides.test.ts
 import assert from "node:assert/strict";
 import {
-  normaliserLegende, construirePromptLegende,
+  normaliserLegende, construirePromptLegende, normaliserDecoupage, appliquerDecoupage, apostrophes,
   codeCourt, construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, trouverMedia, type Contexte,
 } from "./aides.ts";
@@ -134,6 +134,49 @@ test("nom du compte source", () => {
   assert.ok(p.includes("question qui donne envie"));
   console.log("ok  légende réécrite");
 }
+
+const bout = (debut_s: number, fin_s: number, plus = {}) => ({ debut_s, fin_s, camera: 1, agrandi: false, sur: null, x: 0.5, y: 0.5, force: 1, fige: false, noir_et_blanc: false, texte: null, ...plus });
+test("découpage : le champagne, une seule caméra = une seule prise avec 3 zooms, l'arrêt et le texte", () => {
+  const prises = normaliserDecoupage({ duree_s: 31.1, morceaux: [
+    bout(0, 9.3), bout(9.3, 10, { agrandi: true, sur: "Elle", x: 0.66, y: 0.58, force: 1.8 }), bout(10, 13.8),
+    bout(13.8, 14.9, { agrandi: true, sur: "Lui", x: 0.35, y: 0.6, force: 1.8 }), bout(14.9, 17), bout(17, 18, { agrandi: true, sur: "Elle", x: 0.66, y: 0.58, force: 1.8 }),
+    bout(18, 22.3), bout(22.3, 22.6, { fige: true, noir_et_blanc: true }), bout(22.6, 24.9, { fige: true, noir_et_blanc: true, texte: "LA BOUTIQUE EN LIGNE OUVRE" }),
+    bout(24.9, 31.1, { texte: "LA BOUTIQUE EN LIGNE OUVRE" }),
+  ] })!;
+  assert.equal(prises.length, 1);
+  assert.deepEqual(prises[0].effets.map((e) => [e.type, e.sur, e.debut_s, e.fin_s]), [["zoom", "Elle", 9.3, 10], ["zoom", "Lui", 13.8, 14.9], ["zoom", "Elle", 17, 18], ["arret", null, 22.3, 24.9]]);
+  // Même si Gemini écrit 3 plans, la créatrice n'en voit qu'un
+  const plan = (action: string, texte_ecran: string | null) => ({ duree_s: 9, action, texte_ecran });
+  const s = appliquerDecoupage(normaliserStoryboard({ titre: "x", plans: [plan("Installez-vous.", null), plan("Ouvrez.", null), plan("Riez.", "Magwear ouvre")] }, true), prises);
+  assert.equal(s.plans.length, 1);
+  assert.equal(s.plans[0].duree_s, 31);
+  assert.equal(s.plans[0].texte_ecran, null);
+  assert.deepEqual(s.plans[0].effets!.map((e) => e.type), ["zoom", "zoom", "zoom", "arret", "texte"]);
+  assert.deepEqual([s.plans[0].effets![4].debut_s, s.plans[0].effets![4].texte], [22.6, "Magwear ouvre"]);
+});
+
+test("découpage : deux caméras = deux plans, et une réponse vide ne bloque rien", () => {
+  const prises = normaliserDecoupage({ morceaux: [bout(0, 3, { texte: "Avant" }), bout(3, 7, { camera: 2 })] })!;
+  assert.deepEqual(prises.map((p) => [p.debut_s, p.duree_s, p.effets.length]), [[0, 3, 0], [3, 4, 0]]);
+  assert.equal(normaliserDecoupage({}), null);
+});
+
+test("apostrophes oubliées : remises, sans toucher au reste", () => {
+  assert.equal(apostrophes("Coulisses de l ouverture : L humour et l authenticité, tente d ouvrir, qu elle rit"), "Coulisses de l'ouverture : L'humour et l'authenticité, tente d'ouvrir, qu'elle rit");
+  assert.equal(apostrophes("Filme 30 s et pose ton t shirt, il y a"), "Filme 30 s et pose ton t shirt, il y a");
+});
+
+test("effets de montage : gardés s'ils sont dans le plan, sinon retirés ; une prise unique peut durer 31 s", () => {
+  const s = normaliserStoryboard({
+    titre: "Champagne", plans: [{ duree_s: 31, action: "Ouvrez la bouteille", effets: [
+      { type: "arret", debut_s: 22, fin_s: 25, noir_et_blanc: true }, { type: "zoom", debut_s: 9, fin_s: 11, sur: "Elle", x: 0.7, y: 1.4, force: 9 },
+      { type: "zoom", debut_s: 50, fin_s: 60 }, { type: "texte", debut_s: 22, fin_s: 31, texte: "" }, { type: "explosion", debut_s: 1, fin_s: 3 },
+    ] }],
+  }, true);
+  assert.equal(s.plans[0].duree_s, 31);
+  assert.deepEqual(s.plans[0].effets?.map((e) => e.type), ["zoom", "arret"]);
+  assert.deepEqual([s.plans[0].effets![0].y, s.plans[0].effets![0].force], [1, 2.2]);
+});
 
 test("plan fixe : un storyboard d'un seul plan est accepté", () => {
   const s = normaliserStoryboard({

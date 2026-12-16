@@ -21,8 +21,9 @@ const composition = await selectComposition({ serveUrl, id: process.env.COMPOSIT
 console.log(`Reel : ${composition.durationInFrames} images (${(composition.durationInFrames / composition.fps).toFixed(1)} s)`);
 let dernier = -1;
 await renderMedia({
-  composition, serveUrl, codec: "h264", audioCodec: "aac", crf: 18, inputProps, outputLocation: sortie,
-  browserExecutable: navigateur, concurrency: 2, chromiumOptions: { gl: "swangle" },
+  composition, serveUrl, codec: "h264", audioCodec: "aac", crf: 22, jpegQuality: 96, colorSpace: "bt709", inputProps, outputLocation: sortie,
+  browserExecutable: navigateur, concurrency: 1, chromiumOptions: { gl: "swangle" },
+  frameRange: process.env.IMAGES ? process.env.IMAGES.split("-").map(Number) : null, // IMAGES=0-30 : un extrait, pour tester vite
   onProgress: ({ progress }) => { const p = Math.floor(progress * 10); if (p !== dernier) { dernier = p; console.log(`${p * 10} %`); } },
 });
 console.log("Écrit : " + sortie);

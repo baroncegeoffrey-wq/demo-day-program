@@ -10,8 +10,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icone } from "@/components/ui/Icone";
-import type { Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
+import type { Effet, Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
 import type { Media } from "@/lib/posts";
+import { arretsMusique } from "@/lib/rythme";
 
 const CADRAGE: Record<string, string> = {
   tres_large: "de loin : tout le décor doit être dans l'image", large: "en entier, de la tête aux pieds", moyen: "à la taille (de la tête à la ceinture)",
@@ -29,6 +30,12 @@ const ROLE: Record<string, { nom: string; aide: string }> = {
   accroche: { nom: "L'accroche", aide: "Les 3 premières secondes : c'est là qu'on arrête le pouce." },
   coeur: { nom: "Le cœur", aide: "On montre, on raconte." },
   chute: { nom: "La chute", aide: "La fin qui fait réagir, commenter ou partager." },
+};
+
+// Où placer le sujet, avec la grille (les yeux ou le produit sur une ligne, pas au hasard)
+const REPERE: Record<string, string> = {
+  tres_large: "L'horizon sur une ligne, toi sur une colonne", large: "Ton corps au milieu, tes yeux sur la ligne du haut", moyen: "Tes yeux sur la ligne du haut",
+  serre: "Tes yeux sur la ligne du haut", gros_plan: "Le sujet dans la case du milieu", detail: "Le détail dans la case du milieu",
 };
 
 const secondes = (mss: string | null) => {
@@ -71,6 +78,61 @@ function Original({ src, image, debut, fin, entier, surTemps }: {
   return <span className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-cream/70">Aperçu indisponible pour ce compte</span>;
 }
 
+// Ce que l'app ajoute toute seule au montage : la créatrice voit que ce n'est pas à filmer
+const DIRE: Record<Effet["type"], (e: Effet) => string> = {
+  zoom: (e) => `zoom sur ${e.sur ? e.sur.charAt(0).toLowerCase() + e.sur.slice(1) : "le sujet"}`,
+  arret: (e) => `image figée${e.noir_et_blanc ? " en noir et blanc" : ""}`,
+  texte: (e) => `texte « ${e.texte} »`,
+};
+
+// Une seule prise : on joue la scène sur la musique de l'original, et l'app recale tout au montage
+function JouerSurLeSon({ source, arrets }: { source: string; arrets: { debut_s: number }[] }) {
+  const son = useRef<HTMLAudioElement>(null);
+  const [joue, setJoue] = useState(false);
+  return (
+    <div className="card flex flex-col gap-2 !p-3 text-[13px]">
+      <p className="m-0 font-extrabold text-plum">♪ Joue la scène sur la musique</p>
+      {arrets.length > 0 && <p className="m-0 text-muted">La musique s&apos;arrête puis repart à <b className="text-plum">{arrets.map((a) => mmss(a.debut_s)).join(", ")}</b>. C&apos;est là que la scène doit s&apos;interrompre (le raté, la pause, le regard).</p>}
+      <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-muted">
+        <li>Lance d&apos;abord l&apos;enregistrement.</li>
+        <li>Sur un <b className="text-plum">2e téléphone</b>, ouvre cette page et lance le son, fort.</li>
+        <li>Joue sur la musique, jusqu&apos;au bout du son.</li>
+      </ol>
+      <p className="m-0 text-muted">Au montage, garde « Le son de la vidéo d&apos;origine » : l&apos;app reconnaît la musique dans ta prise et cale tout dessus.</p>
+      <audio ref={son} src={source} preload="none" onEnded={() => setJoue(false)} onPause={() => setJoue(false)} onPlay={() => setJoue(true)} />
+      <button type="button" className="btn btn-ghost !min-h-11 !text-sm" onClick={() => {
+        const a = son.current;
+        if (!a) return;
+        if (joue) a.pause(); else { a.currentTime = 0; a.play().catch(() => {}); }
+      }}>{joue ? "■ Arrêter le son" : "▶ Lancer le son (sur le 2e téléphone)"}</button>
+    </div>
+  );
+}
+
+function AuMontage({ effets }: { effets: Effet[] }) {
+  return (
+    <div className="card flex flex-col gap-1.5 !p-3 text-[13px]">
+      <p className="m-0 font-extrabold text-plum">✦ L&apos;app l&apos;ajoute au montage, rien à filmer en plus</p>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {effets.map((e, k) => (
+          <li key={k} className="flex gap-2"><b className="w-9 flex-none text-lagoon">{mmss(e.debut_s)}</b><span className="text-muted">{DIRE[e.type](e)}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// La grille des tiers, comme celle de l'appareil photo
+function Grille() {
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {["left-1/3 inset-y-0 w-px", "left-2/3 inset-y-0 w-px", "top-1/3 inset-x-0 h-px", "top-2/3 inset-x-0 h-px"].map((c) => (
+        <span key={c} className={`absolute bg-white/70 shadow-[0_0_2px_rgba(0,0,0,.55)] ${c}`} />
+      ))}
+    </span>
+  );
+}
+
 export interface StoryboardViewerProps {
   storyboard: Storyboard;
   urlPost: string;
@@ -81,17 +143,27 @@ export interface StoryboardViewerProps {
   onAjouter: (numeroPlan: number, fichier: File) => void;
   onPost: () => void;
   quand?: string;
+  sonChoisi?: string | null; // post.audio.id : « original », un son Instagram, « aucun », ou null (pas encore choisi)
 }
 
-export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand }: StoryboardViewerProps) {
+export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand, sonChoisi = null }: StoryboardViewerProps) {
   const plans = storyboard.plans;
   const n = plans.length;
   const temps = bornes(plans);
+  // Une seule prise sur le son de l'original : elle joue la scène sur la musique
+  const surOriginal = n === 1 && !!source && !!plans[0].effets?.length && (sonChoisi === "original" || sonChoisi === null);
   const dejaCommence = plans.some((q) => medias[q.numero]);
   // -1 = regarder l'original ; 0..n-1 = les plans ; n = c'est fini
   const [etape, setEtape] = useState(() => (dejaCommence ? Math.max(0, plans.findIndex((q) => !medias[q.numero])) : -1));
   const [vue, setVue] = useState<"original" | "toi">("original");
+  const [grille, setGrille] = useState(true);
   const [t, setT] = useState(0);
+  const [arrets, setArrets] = useState<{ debut_s: number }[]>([]);
+  useEffect(() => {
+    let fini = false;
+    if (n === 1 && source) arretsMusique(source).then((a) => { if (!fini) setArrets(a); });
+    return () => { fini = true; };
+  }, [n, source]);
   const camera = useRef<HTMLInputElement>(null);
   const galerie = useRef<HTMLInputElement>(null);
   const ajoutes = plans.filter((q) => medias[q.numero]).length;
@@ -150,6 +222,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
               );
             })}
           </div>
+          {n === 1 && !!plans[0].effets?.length && <AuMontage effets={plans[0].effets} />}
           <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pourquoi ça marche :</b> {storyboard.pourquoi_ca_marche}</p>
           {storyboard.adaptation && <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pour ta marque :</b> {storyboard.adaptation}</p>}
           <a href={urlPost} target="_blank" rel="noreferrer" className="lien self-start text-sm">Ouvrir sur Instagram ↗</a>
@@ -157,7 +230,8 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
       )}
 
       {etapeAffichee >= 0 && etapeAffichee < n && (() => {
-        const i = etapeAffichee, p = plans[i], m = medias[p.numero], role = ROLE[roleDe(i, n)];
+        const i = etapeAffichee, p = plans[i], m = medias[p.numero];
+        const role = n === 1 ? { nom: "D'une traite", aide: "Une seule prise, du début à la fin. Laisse tourner, on coupe au montage." } : ROLE[roleDe(i, n)];
         const montrerToi = vue === "toi" && m?.url;
         return (
           <section key={i} className="apparait flex flex-col gap-3">
@@ -180,9 +254,14 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                     // eslint-disable-next-line @next/next/no-img-element
                     : <img src={m!.url} alt="Ton plan" className="absolute inset-0 h-full w-full object-cover" />)
                   : <Original src={source} image={apercu} debut={temps[i].debut} fin={temps[i].fin} />}
+                {grille && <Grille />}
                 <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${montrerToi ? "bg-lagoon text-white" : "bg-plum/80 text-cream"}`}>
                   {montrerToi ? "✓ Ton plan" : `Original ${mmss(temps[i].debut)}→${mmss(temps[i].fin)}`}
                 </span>
+                <button type="button" onClick={() => setGrille(!grille)} aria-pressed={grille}
+                  className="absolute bottom-0 right-0 p-2">
+                  <span className={`block rounded-full px-2.5 py-1 text-[11px] font-extrabold ${grille ? "bg-cream text-plum" : "bg-plum/80 text-cream"}`}>Grille</span>
+                </button>
                 {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-xs font-extrabold text-cream">Envoi…</span>}
               </div>
 
@@ -192,7 +271,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                   POSE[p.mouvement] ?? "Pose ton téléphone",
                   `Place-le ${ANGLE[p.angle] ?? "en face"}`,
                   `Cadre ${CADRAGE[p.cadrage] ?? "à la taille"}`,
-                  `Lance, fais l'action, et filme ${p.duree_s + 2} s (2 s de marge, on coupe au montage)`,
+                  `Lance, fais l'action, et filme ${surOriginal ? p.duree_s + 6 : p.duree_s + 2} s (avec de la marge, on coupe au montage)`,
                 ].map((g, k) => (
                   <li key={k} className="flex gap-2">
                     <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-soft text-[11px] font-extrabold text-lagoon">{k + 1}</span>
@@ -204,9 +283,13 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
 
             <div className="card flex flex-col gap-1 !p-3 text-[13px]">
               <p className="m-0"><b className="text-plum">{role.nom} :</b> <span className="text-muted">{role.aide}</span></p>
+              {grille && <p className="m-0"><b className="text-plum">Avec la grille :</b> <span className="text-muted">{REPERE[p.cadrage] ?? "Le sujet sur une ligne ou au milieu"}. Active-la aussi dans les réglages de ton appareil photo (« Grille » ou « Quadrillage »).</span></p>}
+              <p className="m-0"><b className="text-plum">Lumière :</b> <span className="text-muted">mets-toi face à une fenêtre, jamais dos à elle, et essuie l&apos;objectif.</span></p>
               {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
               {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
             </div>
+            {surOriginal && source && <JouerSurLeSon source={source} arrets={arrets} />}
+            {!!p.effets?.length && <AuMontage effets={p.effets} />}
           </section>
         );
       })()}
@@ -239,7 +322,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
       <input ref={galerie} type="file" accept="video/*,image/*" className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
       <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
-        {etapeAffichee === -1 && <button className="btn" onClick={() => aller(0)}>J&apos;ai compris, je filme le plan 1 <Icone nom="fleche" taille={18} /></button>}
+        {etapeAffichee === -1 && <button className="btn" onClick={() => aller(0)}>J&apos;ai compris, je filme {n === 1 ? "ma prise" : "le plan 1"} <Icone nom="fleche" taille={18} /></button>}
         {etapeAffichee >= 0 && etapeAffichee < n && (() => {
           const m = medias[plans[etapeAffichee].numero];
           return (

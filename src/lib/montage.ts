@@ -67,7 +67,7 @@ export async function monterReel(props: ReelProps, surProgres: (p: number) => vo
 
 // Monte le Reel sur le serveur (Vercel Sandbox) : rendu fluide, même sur un vieux téléphone.
 // Le serveur range lui-même reel.mp4 dans les fichiers de la créatrice. En cas de souci, l.app monte dans le téléphone (voir MonteurReel).
-export async function monterSurServeur(sb: SupabaseClient, postId: string, props: ReelProps,
+export async function monterSurServeur(sb: SupabaseClient, postId: string, props: ReelProps, images: number, // images : durée du Reel, pour le partager entre les machines
   surEtape: (texte: string, progres: number) => void): Promise<void> {
   const { data } = await sb.auth.getSession();
   const jeton = data.session?.access_token;
@@ -75,7 +75,7 @@ export async function monterSurServeur(sb: SupabaseClient, postId: string, props
   const r = await fetch("/api/montage", {
     method: "POST",
     headers: { Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ post_id: postId, props }),
+    body: JSON.stringify({ post_id: postId, props, images }),
   });
   if (!r.ok || !r.body) {
     const corps = await r.json().catch(() => null);
@@ -114,6 +114,14 @@ export type { Son };
 
 // id « original » = le son de la vidéo d'origine ; id « aucun » = sans musique (choix fait)
 export interface Audio extends Partial<Son> { id: string; volume_son?: number; volume_video?: number; integre?: boolean; debut_s?: number }
+
+// Le choix de la créatrice, prêt à ranger dans post.audio (null = sans musique).
+// integre : la musique est mixée dans la vidéo montée (Instagram ne la rajoute pas une 2e fois)
+export function audioChoisi(son: Son | null, debutOriginal = 0): Audio {
+  return son
+    ? { ...son, volume_son: 80, volume_video: 40, integre: true, ...(son.id === "original" ? { apercu: null, debut_s: debutOriginal } : {}) }
+    : { id: "aucun", titre: "Sans musique", integre: true };
+}
 
 async function erreurDe(error: unknown): Promise<Error> {
   const reponse = (error as { context?: unknown }).context;

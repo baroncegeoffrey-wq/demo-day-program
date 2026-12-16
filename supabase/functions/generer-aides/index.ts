@@ -20,7 +20,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
+  appliquerDecoupage, construirePrompt, decoupageImposable, estVideo, normaliserDecoupage, PROMPT_DECOUPAGE, SCHEMA_DECOUPAGE, type Prise, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, SCHEMA_COMPOSITION, SCHEMA_STORYBOARD, trouverMedia, type Contexte, type MediaSource,
   CONSIGNES_LEGENDE, construirePromptLegende, normaliserLegende, SCHEMA_LEGENDE, type ConsigneLegende,
 } from "../_shared/aides.ts";
@@ -44,6 +44,9 @@ const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
 const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
 
 const TAILLE_MAX_VIDEO = 18 * 1024 * 1024; // au-delà, on n'envoie que la miniature (envoi direct limité à ~20 Mo)
+
+// Par défaut, Gemini ne regarde qu'une image par seconde : il rate les zooms de montage, qui durent souvent moins d'une seconde
+const IMAGES_PAR_SECONDE = 5;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -183,7 +186,7 @@ Deno.serve(async (req) => {
   let aLaVideo = false, aLImage = false;
   if (source && video && source.media_url) {
     const vid = await telecharger(source.media_url, TAILLE_MAX_VIDEO);
-    if (vid) { parts.push({ inline_data: { mime_type: vid.mime.startsWith("video/") ? vid.mime : "video/mp4", data: vid.data } }); aLaVideo = true; }
+    if (vid) { parts.push({ inline_data: { mime_type: vid.mime.startsWith("video/") ? vid.mime : "video/mp4", data: vid.data }, video_metadata: { fps: IMAGES_PAR_SECONDE } }); aLaVideo = true; }
   }
   if (source && !aLaVideo) {
     const urlImage = video ? source.thumbnail_url : (source.media_url ?? source.thumbnail_url);
@@ -202,12 +205,24 @@ Deno.serve(async (req) => {
     },
     source: { legende: source?.caption ?? null, a_la_video: aLaVideo, a_l_image: aLImage },
   };
-  parts.push({ text: construirePrompt(contexte) });
 
-  // 3 et 4. Gemini, vérification, enregistrement
+  // 3a. Observer le montage de l'original (prises et effets). Si ça échoue, on continue sans.
+  let prises: Prise[] | null = null;
+  if (aLaVideo) {
+    try {
+      const vu = normaliserDecoupage(lireJson(await appelerGemini([...parts, { text: PROMPT_DECOUPAGE }], SCHEMA_DECOUPAGE, { temperature: 0, budgetMs: 65_000 })));
+      if (decoupageImposable(vu)) prises = vu;
+    } catch (e) { console.warn("Découpage non mesuré :", e instanceof Error ? e.message : e); }
+    // Le découpage est connu : pour écrire l'idée, une image par seconde suffit (plus rapide, moins de quota)
+    if (prises) parts[0] = { inline_data: (parts[0] as { inline_data: unknown }).inline_data };
+  }
+  parts.push({ text: construirePrompt(contexte, prises) });
+
+  // 3b et 4. Gemini écrit l'idée, vérification, enregistrement
   try {
-    const brut = await appelerGemini(parts, video ? SCHEMA_STORYBOARD : SCHEMA_COMPOSITION);
-    const aide = video ? normaliserStoryboard(lireJson(brut), aLaVideo) : normaliserComposition(lireJson(brut));
+    const brut = await appelerGemini(parts, video ? SCHEMA_STORYBOARD : SCHEMA_COMPOSITION, { budgetMs: aLaVideo ? 80_000 : 120_000 });
+    const storyboard = video ? normaliserStoryboard(lireJson(brut), aLaVideo) : null;
+    const aide = storyboard ? (prises ? appliquerDecoupage(storyboard, prises) : storyboard) : normaliserComposition(lireJson(brut));
     const { error: eMaj } = await admin.from("idee").update({ [colonne]: JSON.stringify(aide) }).eq("id", idee.id);
     if (eMaj) return repondre(500, { erreur: "Aide générée mais pas enregistrée : " + eMaj.message });
     return repondre(200, { type: aide.type, aide, media_source: aLaVideo ? "video" : aLImage ? "image" : "aucun" });

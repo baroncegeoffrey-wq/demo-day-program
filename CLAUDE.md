@@ -55,6 +55,13 @@ Exemple : Adeline a fini la page Profil de Léa. Tout est vert, elle dit « fusi
 - Avant de pousser : `npm run lint` et `npm run build` doivent passer.
 - Variables d'environnement côté navigateur : seulement `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
+## Les skills du dépôt
+
+Dans `.claude/skills/`, chargés tout seuls par le Claude Code de chacune :
+
+- `montage-reel` : **notre** ligne directrice (styles par niche, rythme, textes, lumière, interdits, test). À lire avant de toucher au montage.
+- `remotion-best-practices` : les bonnes pratiques officielles de Remotion. Ne pas le modifier à la main ; mise à jour : `npx skills update`.
+
 ## Conventions de nommage
 
 - Tables et colonnes en **français, minuscules, sans accent, au singulier** : `creatrice`, `idee`, `date_publication`.
