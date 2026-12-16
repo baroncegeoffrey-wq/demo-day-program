@@ -197,7 +197,7 @@ export async function POST(req: Request) {
         const n = morceaux.length;
         const [videos, son] = await Promise.all([
           Promise.all(morceaux.map(async (x, i) => ({ debut: x.debut, fichier: await rendreImages(machines[i], i, n, [x.debut, x.fin]) }))),
-          renderMediaOnVercel({ ...commun, sandbox: machines[n], codec: "aac" }).then((x) => lire(machines[n], x.sandboxFilePath)),
+          renderMediaOnVercel({ ...commun, sandbox: machines[n], codec: "aac", outputFile: "/tmp/son.aac" }).then((x) => lire(machines[n], x.sandboxFilePath)),
         ]);
         await dire({ type: "etape", texte: "On recolle les morceaux", progres: 0.91 });
         fichier = await assembler(videos, son, 30, total);
