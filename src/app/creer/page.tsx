@@ -1,6 +1,6 @@
 "use client";
 // « Créer » : la to-do des contenus (prototype V1). Chaque idée gardée, avec où elle en est :
-//   À filmer (plan de tournage prêt) → En cours (des clips, pas programmé) → Programmé → Publié.
+//   À filmer ou À photographier (plan prêt) → En cours (des clips, pas programmé) → Programmé → Publié.
 // Un toucher ouvre la bonne étape : le storyboard, ou l'écran Post.
 
 import { useEffect, useState } from "react";
@@ -79,7 +79,7 @@ function Creer() {
                 <span className="flex flex-1 flex-col gap-1">
                   <b className="font-titre text-base leading-tight">{titreIdee(x.idee)}</b>
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <span className={`chip !text-[11px] ${ETAPE[x.etape].classe}`}>{ETAPE[x.etape].label}</span>
+                    <span className={`chip !text-[11px] ${ETAPE[x.etape].classe}`}>{x.etape === "a_filmer" && !video ? "À photographier" : ETAPE[x.etape].label}</span>
                     <span className="chip chip-o !text-[11px]">{video ? "Vidéo" : "Photo"}</span>
                   </span>
                   {quand(x) && <span className="text-xs font-bold text-muted first-letter:uppercase">{quand(x)}</span>}

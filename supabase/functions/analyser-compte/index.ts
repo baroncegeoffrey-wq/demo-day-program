@@ -26,7 +26,9 @@ const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
 const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
 const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const MODELES = [Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash", ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()).filter(Boolean)];
+// Chaque modèle a son propre quota gratuit (20 appels par jour pour 3.6 Flash, 500 pour les Lite) : à sec, on passe au suivant.
+const RELAIS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const MODELES = [...new Set([Deno.env.get("GEMINI_MODEL") ?? "", ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()), ...RELAIS].filter(Boolean))];
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
