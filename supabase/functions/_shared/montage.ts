@@ -475,7 +475,8 @@ export function trouverDecalage(clip: number[][], original: number[][]): number 
     return v.map((x) => x - m);
   };
   const c = clip.map(variations), o = original.map(variations);
-  const nc = c[0].length, no = o[0].length, minimum = Math.min(no, Math.round(5 / PAS_SON));
+  const nc = c[0].length, no = o[0].length, minimum = Math.min(no, Math.max(Math.round(5 / PAS_SON), Math.round(no * 0.6)));
+  // minimum : la prise doit contenir au moins 60 % de la musique. Sur un petit bout, le hasard peut ressembler à un bon calage
   const scores: number[] = [];
   for (let d = 0; d + minimum <= nc; d++) {
     const n = Math.min(no, nc - d);
