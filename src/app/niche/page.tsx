@@ -41,6 +41,8 @@ function Niche() {
   // « Modifier ma niche » (/niche?modifier=1, depuis Ma niche) : sa niche actuelle et une phrase pour guider la nouvelle analyse
   const [modif, setModif] = useState<{ compte: string; niche: string | null } | null>(null);
   const [phrase, setPhrase] = useState("");
+  const [compteAnalyse, setCompteAnalyse] = useState(""); // le compte de la dernière analyse
+  const [rectifiee, setRectifiee] = useState(false); // la dernière analyse a été guidée par sa phrase
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("modifier") !== "1") return;
@@ -79,13 +81,16 @@ function Niche() {
     };
     let data;
     try {
-      const a = await appeler({ etape: "analyse", instagram: compte, ...(description ? { description } : {}) });
+      // Sa phrase passe avant sa bio et ses posts : la fonction la donne à Gemini comme « ce qu'elle dit faire »
+      // (400 caractères au plus), on lui dit donc ici qu'elle corrige l'analyse précédente.
+      const corrige = description ? `CORRECTION, prioritaire sur sa bio et ses posts : ${description}`.slice(0, 400) : null;
+      const a = await appeler({ etape: "analyse", instagram: compte, ...(corrige ? { description: corrige } : {}) });
       setEtape(2);
       data = await appeler({ etape: "verifier", instagram: compte, analyse: a.analyse, profil: a.profil });
     } catch (e) {
       setErreur((e as Error).message); setPhase("saisie"); return;
     }
-    setRes(data as Resultat); setPhase("resultat");
+    setCompteAnalyse(compte); setRectifiee(!!description); setRes(data as Resultat); setPhase("resultat");
   }
 
   async function retirer(compte: string) {
@@ -137,7 +142,11 @@ function Niche() {
     return (
       <Ecran barre={false}>
         <NicheDecryptee res={res} stats={stats} idees={idees} erreur={erreur}
-          onRetirer={retirer} onIdees={lancerIdees} />
+          onRetirer={retirer} onIdees={lancerIdees}
+          surtitre={rectifiee ? "Niche rectifiée" : undefined}
+          avertissement={rectifiee ? "Ton contenu Instagram ne correspond pas tout à fait à ce que tu fais. Voici ta niche sur la base de ta description." : undefined}
+          libelleRefaire="L'analyse n'a pas trouvé la bonne niche ? Modifier ma niche"
+          onRefaire={() => { setModif({ compte: compteAnalyse, niche: res.analyse.niche }); setPhrase(""); setPhase("saisie"); }} />
       </Ecran>
     );
   }
@@ -153,7 +162,7 @@ function Niche() {
         </div>
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-extrabold">Ta niche, avec tes mots</span>
-          <textarea className="champ min-h-28 py-3" maxLength={400} value={phrase} onChange={(e) => setPhrase(e.target.value)}
+          <textarea className="champ min-h-28 py-3" maxLength={330} value={phrase} onChange={(e) => setPhrase(e.target.value)}
             placeholder="Ex. : des tenues de sport assorties pour les couples qui s'entraînent ensemble, surtout Hyrox et CrossFit" />
         </label>
         {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}

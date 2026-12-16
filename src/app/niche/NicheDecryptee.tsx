@@ -60,7 +60,7 @@ function Tuile({ fond, titre, valeur, detail, sombre = false }: { fond: string; 
   );
 }
 
-export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, onRefaire, surtitre = "Analyse terminée", libelleRefaire = "Refaire l'analyse" }: {
+export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, onRefaire, surtitre = "Analyse terminée", avertissement, libelleRefaire = "Refaire l'analyse" }: {
   res: ResultatNiche;
   stats: StatsInsta | null;
   idees: Idee[];
@@ -68,6 +68,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
   onRetirer?: (compte: string) => void; // absent en consultation : pas de bouton « retirer »
   surtitre?: string;
   libelleRefaire?: string;
+  avertissement?: string; // ex. après une rectification : pourquoi la niche a changé
   onIdees: () => void;
   onRefaire?: () => void; // absent juste après l'analyse : on ne la refait que pour modifier sa niche (depuis « Ma niche »)
 }) {
@@ -101,6 +102,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
         <h1 className="mt-1 text-[32px] leading-[1.05]">Ta niche, <em className="text-lagoon">décryptée.</em></h1>
         <p className="mt-2 text-[15px] text-plum/80">{resume}</p>
       </div>
+      {avertissement && <p className="insight m-0">{avertissement}</p>}
 
       {/* 4 tuiles */}
       {(abonnes !== null || moyReels !== null || eng !== null || record) && (
