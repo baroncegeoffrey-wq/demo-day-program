@@ -5,6 +5,8 @@
 // Un Reel qui fait 3 fois plus de vues que d'habitude chez @gymshark, c'est un format qui accroche :
 // c'est lui qu'on propose à Léa.
 
+import { corrigerFrancais, REGLE_FRANCAIS } from "./francais.ts";
+
 export interface MediaBD {
   id?: string;
   permalink?: string;
@@ -234,6 +236,7 @@ export function construirePromptTri(candidats: CandidatTri[], m: Marque): string
     "- « titre » : en français, 60 caractères maximum. Pour un Reel, il dit CE QU'ON FILME (ce qu'on voit à l'écran). Pour une photo ou un carrousel, il dit CE QU'ON PHOTOGRAPHIE. Il est adapté aux produits de la créatrice. Interdit : reprendre le titre ou la légende du compte source, son nom, un hashtag, « Présentation de », « notre », « nouveau ». Exemples : « Mes mains enfilent une bague, en gros plan, en 3 gestes » (Reel), « Ma bague portée au soleil, sur une main bronzée » (photo).",
     "- Langue : écris « pourquoi » et « titre » dans un français correct, AVEC tous les accents (é, è, ê, à, â, ù, û, î, ï, ô), les cédilles (ç) et les apostrophes. Jamais de texte sans accents : écris « Compilation de ratés drôles », pas « Compilation de ratees droles ».",
     "- Renvoie une entrée par post, avec la même « url_post ».",
+    REGLE_FRANCAIS,
   ];
   return lignes.join("\n");
 }
@@ -263,8 +266,8 @@ export function appliquerTri(candidats: CandidatTri[], brut: unknown, nb: number
   for (const c of candidats) {
     const v = verdicts.get(c.url_post);
     if (!v || !estOui(v.reproductible)) continue;
-    const titre = typeof v.titre === "string" ? v.titre.trim() : "";
-    const raison = typeof v.pourquoi === "string" ? v.pourquoi.trim().replace(/\.$/, "") : "";
+    const titre = typeof v.titre === "string" ? corrigerFrancais(v.titre.trim()) : "";
+    const raison = typeof v.pourquoi === "string" ? corrigerFrancais(v.pourquoi.trim()).replace(/\.$/, "") : "";
     if (!titre || REJET_DANS_LE_TEXTE.test(titre) || REJET_DANS_LE_TEXTE.test(raison) || estNonReproductible(titre)) continue;
     const { legende: _l, ...idee } = c as CandidatTri;
     garde.push({ ...idee, titre: titre.slice(0, 80), pourquoi_proposee: raison ? `${raison}. ${c.pourquoi_proposee}` : c.pourquoi_proposee });

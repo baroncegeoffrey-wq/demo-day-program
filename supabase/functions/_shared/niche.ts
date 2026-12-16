@@ -5,6 +5,8 @@
 // Exemple avec Léa (@atelierlea, céramique faite main) : niche « céramique artisanale »,
 // cible « femmes 25-40 ans qui aiment la déco slow », comptes : @…, @…, vérifiés un par un.
 
+import { corrigerFrancais, REGLE_FRANCAIS } from "./francais.ts";
+
 export interface ProfilInstagram {
   username: string;
   nom: string | null;
@@ -51,6 +53,8 @@ export function construirePromptNiche(profil: ProfilInstagram | null, descriptio
     '  "candidats": [{ "compte": "@nomducompte", "raison": "pourquoi s\'en inspirer, 10 mots max" }]',
     "}",
     "",
+    REGLE_FRANCAIS,
+    "",
     "## Règles pour les candidats",
     "- 15 comptes Instagram RÉELS et actifs, que tu as vérifiés avec la recherche Google. N'invente jamais un nom de compte.",
     "- Des comptes professionnels (marques, créateurs, commerces) de la MÊME niche ou d'une niche voisine, qui publient des Reels.",
@@ -59,7 +63,7 @@ export function construirePromptNiche(profil: ProfilInstagram | null, descriptio
   ].filter((l) => l !== "").join("\n");
 }
 
-const texte = (x: unknown, d = "") => (typeof x === "string" ? x.trim() : d);
+const texte = (x: unknown, d = "") => (typeof x === "string" ? corrigerFrancais(x.trim()) : d);
 
 export function nettoyerCompte(x: string): string | null {
   const brut = x.trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "");
@@ -73,7 +77,7 @@ export function normaliserNiche(brut: unknown): AnalyseNiche {
   const vus = new Set<string>();
   const candidats = (Array.isArray(o.candidats) ? o.candidats : []).flatMap((c) => {
     const q = (c ?? {}) as Record<string, unknown>;
-    const compte = nettoyerCompte(texte(q.compte));
+    const compte = nettoyerCompte(typeof q.compte === "string" ? q.compte : "");
     if (!compte || vus.has(compte)) return [];
     vus.add(compte);
     return [{ compte, raison: texte(q.raison).slice(0, 120) }];
