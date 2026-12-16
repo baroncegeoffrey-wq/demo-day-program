@@ -96,6 +96,8 @@ Exemple : un couple rate sa bouteille de champagne, téléphone posé, 31 s sans
 | `noir_et_blanc` | `true` ou `false` | `arret` |
 | `texte` | 6 mots environ | `texte` |
 
+Gemini regarde **5 images par seconde** (`IMAGES_PAR_SECONDE`). Avec son réglage d'origine, une par seconde, il ratait les zooms courts.
+
 Si la prise de Léa est plus courte que l'original, les effets se resserrent dans la même proportion. Limite : le zoom vise l'endroit où la personne se trouve **dans l'original**. Léa doit donc se placer pareil (la grille de « À filmer » aide).
 
 ### Ajouts de la refonte (champs facultatifs)
@@ -218,4 +220,4 @@ Le nom du secret doit être **exactement** celui du tableau (`GEMINI_API_KEY`), 
 | Le lecteur Instagram intégré ne se pilote pas | On ne peut pas sauter tout seul au bon moment | On affiche « Regarde à m:ss » |
 | Niveau gratuit de Gemini | Les données envoyées peuvent servir à Google ; limites de débit | Suffisant pour la démo. Passer en payant avant un vrai lancement |
 | Le nom du modèle Gemini change souvent | Erreur 404 si le modèle n'existe plus | Changer `GEMINI_MODEL` dans les secrets, sans toucher au code |
-| Gemini saturé (erreur 503 « high demand ») ou trop lent | La fonction réessaie 3 fois par modèle (pauses de 2 puis 6 s, 45 s max par appel, 2 min au total), puis passe aux modèles de secours. Si rien ne marche, l'app affiche « Gemini est saturé en ce moment. Réessaie dans une minute. » | Pour la démo : générer les storyboards **avant**, ils restent enregistrés. Ajouter un `GEMINI_MODEL_SECOURS` |
+| Gemini saturé (erreur 503 « high demand ») ou trop lent | La fonction réessaie 3 fois par modèle (pauses de 2 puis 6 s, 60 s max par appel, 2 min au total), puis passe aux modèles de secours. Si rien ne marche, l'app affiche « Gemini est saturé en ce moment. Réessaie dans une minute. » | Pour la démo : générer les storyboards **avant**, ils restent enregistrés. Ajouter un `GEMINI_MODEL_SECOURS` |

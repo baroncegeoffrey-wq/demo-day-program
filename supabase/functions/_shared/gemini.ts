@@ -12,7 +12,7 @@ const GEMINI_MODELES = [...new Set([GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL
 
 // Gemini peut être saturé (503) ou limiter le débit (429) : on réessaie, sans dépasser le temps
 // qu'une fonction Supabase a pour répondre.
-const DELAI_ESSAI_MS = 45_000;   // un appel Gemini ne doit pas attendre plus
+const DELAI_ESSAI_MS = 60_000;   // un appel Gemini ne doit pas attendre plus
 const BUDGET_TOTAL_MS = 120_000; // au-delà, on abandonne et on répond proprement
 const ATTENTES_MS = [2_000, 6_000]; // pauses entre les essais sur un même modèle
 
@@ -45,7 +45,10 @@ export async function appelerGemini(parts: unknown[], schema: unknown): Promise<
         if (r.status === 400) {
           const detail = await r.text();
           console.warn(`Gemini (${modele}) refuse le schéma, nouvel essai sans :`, detail.slice(0, 300));
-          const avecSchema = [...parts, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
+          // Si c'est le nombre d'images par seconde qu'il refuse, on lui laisse son réglage habituel
+          const simples = /fps|video_?metadata/i.test(detail)
+            ? parts.map((p) => { const { video_metadata: _, ...reste } = p as Record<string, unknown>; return reste; }) : parts;
+          const avecSchema = [...simples, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
           r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
         }
 

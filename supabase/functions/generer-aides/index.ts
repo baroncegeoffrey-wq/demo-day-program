@@ -45,6 +45,9 @@ const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
 
 const TAILLE_MAX_VIDEO = 18 * 1024 * 1024; // au-delà, on n'envoie que la miniature (envoi direct limité à ~20 Mo)
 
+// Par défaut, Gemini ne regarde qu'une image par seconde : il rate les zooms de montage, qui durent souvent moins d'une seconde
+const IMAGES_PAR_SECONDE = 5;
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -183,7 +186,7 @@ Deno.serve(async (req) => {
   let aLaVideo = false, aLImage = false;
   if (source && video && source.media_url) {
     const vid = await telecharger(source.media_url, TAILLE_MAX_VIDEO);
-    if (vid) { parts.push({ inline_data: { mime_type: vid.mime.startsWith("video/") ? vid.mime : "video/mp4", data: vid.data } }); aLaVideo = true; }
+    if (vid) { parts.push({ inline_data: { mime_type: vid.mime.startsWith("video/") ? vid.mime : "video/mp4", data: vid.data }, video_metadata: { fps: IMAGES_PAR_SECONDE } }); aLaVideo = true; }
   }
   if (source && !aLaVideo) {
     const urlImage = video ? source.thumbnail_url : (source.media_url ?? source.thumbnail_url);

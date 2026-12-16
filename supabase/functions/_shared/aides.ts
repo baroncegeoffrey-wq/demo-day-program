@@ -259,7 +259,8 @@ export function construirePrompt(c: Contexte): string {
       "- Même décor, même angle, l'action continue, mais l'image est soudain plus serrée sur une personne puis revient : c'est un ZOOM AU MONTAGE, pas un nouveau plan.",
       "- L'image se fige, passe en noir et blanc, ou un texte apparaît : c'est un EFFET, pas un nouveau plan.",
       "- Un petit saut dans le temps avec exactement le même cadre : c'est la même prise.",
-      "Dans ces cas, garde UN SEUL plan et décris chaque ajout dans « effets », dans l'ordre. Exemple : un couple filmé téléphone posé pendant 30 s, avec un gros plan sur elle à 9 s, un sur lui à 17 s, puis une image figée en noir et blanc à 22 s avec le titre = 1 plan de 30 s et 4 effets. Surtout pas 3 plans.",
+      "Méthode : parcours la vidéo du début à la fin, sans sauter de passage, et relève CHAQUE changement brusque de l'image, même s'il dure moins d'une seconde. Il y en a souvent plusieurs, sur des personnes différentes. Note le début et la fin au dixième de seconde (ex. 9.3 et 10.0). Vérifie ensuite que la fin du dernier effet et « duree_s » collent à la vraie durée de la vidéo.",
+      "Dans ces cas, garde UN SEUL plan et décris chaque ajout dans « effets », dans l'ordre. Exemple : un couple filmé téléphone posé pendant 30 s, avec un bref gros plan sur l'un, plus tard un autre sur l'autre, puis une image figée en noir et blanc pendant que le titre apparaît = 1 plan de 30 s et 4 effets (2 « zoom », 1 « arret », 1 « texte »). Surtout pas 3 plans.",
     );
   } else if (c.source.a_l_image) {
     lignes.push("Seule la miniature du post source est jointe (pas la vidéo). Mets « debut_source » à null. Appuie-toi sur la miniature, la légende et les infos ci-dessus.");
