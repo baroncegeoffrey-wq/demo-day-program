@@ -11,6 +11,7 @@ export interface MediaBD {
   caption?: string;
   media_type?: string;          // IMAGE, VIDEO, CAROUSEL_ALBUM
   media_product_type?: string;  // FEED, REELS
+  media_url?: string;           // le fichier ; Meta ne le donne pas pour un Reel avec une musique sous licence
   like_count?: number;
   comments_count?: number;
   view_count?: number;
@@ -40,6 +41,15 @@ export interface Options {
   maxParCompte?: number;    // pour ne pas avoir 8 idées du même compte
   maxAgeJours?: number;     // on ignore les posts trop vieux
   maintenant?: Date;
+  reelsSeulement?: boolean; // par défaut : que des Reels ; false en repli, pour ajouter photos et carrousels
+  minRatio?: number;        // par défaut 1 : au moins aussi bien que la moyenne du compte
+}
+
+// Les posts qu'une petite marque ne peut pas refaire pour gagner en visibilité : concours, promos, annonces
+const NON_REPRODUCTIBLE = /\b(concours|giveaway|jeu[- ]concours|tirage au sort|à gagner|a gagner|gagne[rz]? (un|une|des|ta|ton|tes)|win (a|an|the)|code promo|promo code|-\d{2} ?%|soldes|black friday|cyber monday|ventes? privées?|sale ends|discount|lien en bio pour gagner|identifie \d|tag \d|tag (a|your) friend|just dropped|new (collection|drop|arrivals?)|nouvelle collection|now available|disponible (maintenant|dès|des aujourd)|en vente|pre-?order|précommande|launch(es|ing)?|lancement|on peut enfin vous le dire|advent calendar|calendrier de l'avent|collab(oration)?)/i;
+
+export function estNonReproductible(legende: string | undefined): boolean {
+  return NON_REPRODUCTIBLE.test(legende ?? "");
 }
 
 export function formatDuMedia(m: MediaBD): Format {
@@ -95,7 +105,8 @@ function mesure(m: MediaBD): { valeur: number; unite: "vues" | "interactions" } 
 }
 
 export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
-  const maxParCompte = o.maxParCompte ?? 3;
+  const maxParCompte = o.maxParCompte ?? 4;
+  const minRatio = o.minRatio ?? 1;
   const maxAge = (o.maxAgeJours ?? 120) * 86_400_000;
   const maintenant = (o.maintenant ?? new Date()).getTime();
   const candidats: IdeeCandidate[] = [];
@@ -109,8 +120,12 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
       if (med <= 0) continue;
       for (const { m, x } of groupe) {
         if (m.timestamp && maintenant - Date.parse(m.timestamp) > maxAge) continue;
+        if ((o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
+        // Un Reel sans fichier vidéo ne se regarde pas dans le guide pour filmer : on ne le propose pas
+        if (formatDuMedia(m) === "reel" && !m.media_url) continue;
+        if (estNonReproductible(m.caption)) continue;
         const ratio = x!.valeur / med;
-        if (ratio < 1) continue; // moins bien que d'habitude : pas une bonne idée
+        if (ratio < minRatio) continue; // moins bien que d'habitude : pas une bonne idée
         const format = formatDuMedia(m);
         candidats.push({
           url_post: m.permalink!,
@@ -143,8 +158,120 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
   return choisis;
 }
 
-// Combien d'idées proposer : deux fois son rythme de publication, entre 6 et 10
+// Combien d'idées proposer : trois fois son rythme de publication, entre 12 et 15
 export function nbIdees(postsParSemaine: number | null | undefined): number {
   const p = Number(postsParSemaine) || 4;
-  return Math.min(10, Math.max(6, p * 2));
+  return Math.min(15, Math.max(12, p * 3)); // assez de choix pour en garder plusieurs par semaine
+}
+
+// ---------- Le tri par Gemini : reproductible par une petite marque ? quel concept ? ----------
+//
+// Les chiffres disent ce qui marche chez les autres. Gemini dit ce qui est REFAISABLE par Léa,
+// seule avec son téléphone, et réécrit le titre en concept clair (au lieu de la 1re ligne de la légende).
+// Exemple : « Hot or not with fabletics » devient « Hot or not : 2 tenues, ta communauté vote ».
+
+export interface Marque {
+  nom_marque: string | null;
+  activite: string | null;
+  cible: string | null;
+  ton: string | null;
+  niche: string | null;
+}
+
+export interface CandidatTri extends IdeeCandidate {
+  legende?: string;
+}
+
+export interface Verdict {
+  url_post: string;
+  pourquoi: string;   // d'abord la raison : ce qui accroche, ou pourquoi on l'écarte
+  reproductible: boolean;
+  titre: string;      // ce qu'on filme (Reel) ou ce qu'on photographie (photo, carrousel), 60 caractères max
+}
+
+// L'ordre des champs compte : Gemini écrit sa raison avant de trancher, il se contredit moins.
+export const SCHEMA_TRI = {
+  type: "object",
+  properties: {
+    idees: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          url_post: { type: "string" },
+          pourquoi: { type: "string" },
+          reproductible: { type: "boolean" },
+          titre: { type: "string" },
+        },
+        required: ["url_post", "pourquoi", "reproductible", "titre"],
+      },
+    },
+  },
+  required: ["idees"],
+};
+
+const vide = (x: unknown) => (x === null || x === undefined || x === "" ? "non renseigné" : String(x));
+
+export function construirePromptTri(candidats: CandidatTri[], m: Marque): string {
+  const lignes = [
+    "Tu es stratège de contenu Instagram pour des petites marques.",
+    "Voici des posts qui ont marché mieux que d'habitude chez des comptes de la niche. Pour CHAQUE post, dis si la créatrice ci-dessous peut le refaire, seule, avec son téléphone et ses produits, et transforme-le en idée concrète pour elle.",
+    "",
+    "## La créatrice",
+    `- Marque : ${vide(m.nom_marque)} · Activité : ${vide(m.activite)}`,
+    `- Cible : ${vide(m.cible)} · Ton : ${vide(m.ton)} · Niche : ${vide(m.niche)}`,
+    "",
+    "## Les posts",
+    ...candidats.map((c, i) => `${i + 1}. ${c.url_post} · ${c.format} de ${c.compte_source} · ${c.pourquoi_proposee}\n   Légende : ${(c.legende ?? c.titre).replace(/\s+/g, " ").slice(0, 300)}`),
+    "",
+    "## Règles",
+    "- L'objectif de la créatrice : la VISIBILITÉ (toucher des gens qui ne la suivent pas encore). Les Reels passent en priorité ; une photo ou un carrousel n'est gardé que s'il est facile à refaire et peut toucher de nouvelles personnes.",
+    "- Remplis les champs dans l'ordre : d'abord « pourquoi », puis « reproductible », puis « titre ».",
+    "- « pourquoi » : une phrase simple. Si tu gardes le post : ce qui accroche (humour, avant/après, curiosité, identification...). Si tu l'écartes : la raison.",
+    "- « reproductible » : false si le post est une annonce (nouveau produit, nouveauté, lancement, date, collaboration), un concours ou un jeu, une promo, des soldes ou un code de réduction, s'il repose sur une célébrité, un gros budget, un lieu ou un événement impossible à refaire, ou s'il ne marche que grâce à la notoriété du compte source. Sinon true. Si ta raison décrit un défaut, « reproductible » est false.",
+    "- Préfère les formats qui font venir de nouvelles personnes : tendance ou son repris, humour, POV, avant/après, tuto rapide, coulisses, « 3 erreurs », réaction, défi.",
+    "- « titre » : en français, 60 caractères maximum. Pour un Reel, il dit CE QU'ON FILME (ce qu'on voit à l'écran). Pour une photo ou un carrousel, il dit CE QU'ON PHOTOGRAPHIE. Il est adapté aux produits de la créatrice. Interdit : reprendre le titre ou la légende du compte source, son nom, un hashtag, « Présentation de », « notre », « nouveau ». Exemples : « Mes mains enfilent une bague, en gros plan, en 3 gestes » (Reel), « Ma bague portée au soleil, sur une main bronzée » (photo).",
+    "- Renvoie une entrée par post, avec la même « url_post ».",
+  ];
+  return lignes.join("\n");
+}
+
+// Filet de sécurité : si Gemini dit lui-même que c'est une annonce ou une promo, on n'en veut pas,
+// même s'il a répondu « reproductible ». Exemple : « C'est une simple annonce de nouveauté ».
+const REJET_DANS_LE_TEXTE = /(annonce|nouveauté|nouveaux? produits?|nouvelles? collections?|\bnotre nouv|\bnos nouv|lancement|présentation de (notre|nos|la nouvelle|le nouveau)|\bpromos?\b|réduction|soldes|concours|giveaway|à gagner|collab)/i;
+
+// Gemini répond parfois « true » ou « false » en texte (quand il répond sans le format imposé)
+function estOui(x: unknown): boolean {
+  return x === true || (typeof x === "string" && /^(true|oui|vrai)$/i.test(x.trim()));
+}
+
+// Applique les verdicts. Règle : on ne propose QUE ce que Gemini a clairement validé.
+// Rejet, réponse floue, pas de verdict, pas de titre : l'idée part. Mieux vaut moins d'idées que des mauvaises.
+// Les Reels passent devant ; à l'intérieur de chaque groupe, on garde l'ordre du score.
+export function appliquerTri(candidats: CandidatTri[], brut: unknown, nb: number): IdeeCandidate[] {
+  const liste = Array.isArray((brut as { idees?: unknown })?.idees) ? (brut as { idees: unknown[] }).idees : [];
+  const verdicts = new Map<string, Partial<Verdict>>();
+  for (const x of liste) {
+    const v = x as Partial<Verdict>;
+    if (typeof v?.url_post === "string") verdicts.set(v.url_post.trim(), v);
+  }
+  const garde: IdeeCandidate[] = [];
+  for (const c of candidats) {
+    const v = verdicts.get(c.url_post);
+    if (!v || !estOui(v.reproductible)) continue;
+    const titre = typeof v.titre === "string" ? v.titre.trim() : "";
+    const raison = typeof v.pourquoi === "string" ? v.pourquoi.trim().replace(/\.$/, "") : "";
+    if (!titre || REJET_DANS_LE_TEXTE.test(titre) || REJET_DANS_LE_TEXTE.test(raison) || estNonReproductible(titre)) continue;
+    const { legende: _l, ...idee } = c as CandidatTri;
+    garde.push({ ...idee, titre: titre.slice(0, 80), pourquoi_proposee: raison ? `${raison}. ${c.pourquoi_proposee}` : c.pourquoi_proposee });
+  }
+  const reels = garde.filter((i) => i.format === "reel");
+  const autres = garde.filter((i) => i.format !== "reel");
+  return [...reels, ...autres].slice(0, nb);
+}
+
+// Combien de verdicts Gemini a rendus : zéro veut dire que le tri n'a pas vraiment eu lieu
+export function nbVerdicts(brut: unknown): number {
+  const liste = (brut as { idees?: unknown })?.idees;
+  return Array.isArray(liste) ? liste.length : 0;
 }

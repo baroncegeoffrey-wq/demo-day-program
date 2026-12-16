@@ -1,121 +1,268 @@
 "use client";
-// E4 « À filmer » : le storyboard plan par plan (design du prototype V1).
-// En haut, la frise des plans (largeur = durée). Puis le Reel source, ton cadre et la consigne.
-// En bas, sous le pouce : plan précédent, « Filmer ce plan », plan suivant.
+// E4 « À filmer » : refaire un Reel tendance, comme un guide pas à pas.
+//
+//   Étape 0 · « Regarde l'original »   le Reel d'origine en entier, découpé en plans (on voit où chaque plan commence)
+//   Étape 1 à n · « Plan 1 sur 3 »     l'extrait du plan en boucle + « Comment le filmer » en 4 gestes numérotés
+//                                      + Filmer / Galerie ; une fois ajouté, comparaison « L'original / Ton plan »
+//   Dernière étape · « C'est dans la boîte »   récap des plans filmés + « Monter mon Reel »
+//
+// Plus de schémas dessinés : on montre toujours de vraies images (l'original, ou sa miniature).
 
-import { useState } from "react";
-import { Cadre } from "./Cadre";
-import { ReelSource } from "./ReelSource";
+import { useEffect, useRef, useState } from "react";
 import { Icone } from "@/components/ui/Icone";
-import type { Storyboard } from "../../../supabase/functions/_shared/aides";
+import type { Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
+import type { Media } from "@/lib/posts";
 
-const LIBELLE_CADRAGE: Record<string, string> = {
-  tres_large: "Très large", large: "Plan large", moyen: "Plan moyen", serre: "Plan serré", gros_plan: "Gros plan", detail: "Détail",
+const CADRAGE: Record<string, string> = {
+  tres_large: "de loin : tout le décor doit être dans l'image", large: "en entier, de la tête aux pieds", moyen: "à la taille (de la tête à la ceinture)",
+  serre: "aux épaules : le visage remplit l'image", gros_plan: "très près : un visage ou un produit en grand", detail: "un détail en très gros plan (matière, geste, étiquette)",
 };
-const LIBELLE_ANGLE: Record<string, string> = {
-  face: "De face", cote_gauche: "Côté gauche", cote_droit: "Côté droit", dessus: "Vu de dessus",
-  contre_plongee: "Vu d'en bas", plongee: "Vu d'en haut", dos: "De dos",
+const ANGLE: Record<string, string> = {
+  face: "en face, à hauteur des yeux", cote_gauche: "de côté (côté gauche)", cote_droit: "de côté (côté droit)", dessus: "au-dessus, objectif vers le bas",
+  contre_plongee: "en bas, objectif vers le haut (ça donne de l'allure)", plongee: "un peu plus haut que toi, incliné vers le bas", dos: "derrière, on te voit de dos",
 };
-const LIBELLE_MOUVEMENT: Record<string, string> = {
-  fixe: "Téléphone fixe", main: "À la main", travelling: "Tu avances", panoramique: "Tu pivotes", zoom: "Zoom",
+const POSE: Record<string, string> = {
+  fixe: "Pose ton téléphone (trépied, pile de livres) : il ne bouge pas", main: "Tiens ton téléphone à la main, ou demande à quelqu'un",
+  travelling: "Avance doucement en filmant, téléphone à hauteur de poitrine", panoramique: "Tourne doucement le téléphone de gauche à droite", zoom: "Rapproche-toi lentement du sujet en filmant",
 };
+const ROLE: Record<string, { nom: string; aide: string }> = {
+  accroche: { nom: "L'accroche", aide: "Les 3 premières secondes : c'est là qu'on arrête le pouce." },
+  coeur: { nom: "Le cœur", aide: "On montre, on raconte." },
+  chute: { nom: "La chute", aide: "La fin qui fait réagir, commenter ou partager." },
+};
+
+const secondes = (mss: string | null) => {
+  const m = mss?.match(/^(\d+):(\d{1,2})(?:\.(\d))?$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 10 : 0) : null;
+};
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const roleDe = (i: number, n: number) => (i === 0 ? "accroche" : i === n - 1 ? "chute" : "coeur");
+
+// Où commence et finit chaque plan dans l'original
+function bornes(plans: Plan[]) {
+  let cumul = 0;
+  return plans.map((p) => {
+    const debut = secondes(p.debut_source) ?? cumul;
+    cumul = debut + p.duree_s;
+    return { debut, fin: debut + Math.max(1, p.duree_s) };
+  });
+}
+
+// La vidéo d'origine : en entier (avec le plan en cours qui s'allume), ou un seul plan en boucle
+function Original({ src, image, debut, fin, entier, surTemps }: {
+  src: string | null; image: string | null; debut?: number; fin?: number; entier?: boolean; surTemps?: (t: number) => void;
+}) {
+  const v = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = v.current;
+    if (!el || entier || debut === undefined || fin === undefined) return;
+    const caler = () => { if (el.currentTime < debut - 0.25 || el.currentTime >= fin) el.currentTime = debut; };
+    el.addEventListener("loadedmetadata", caler);
+    el.addEventListener("timeupdate", caler);
+    if (el.readyState >= 1) el.currentTime = debut;
+    return () => { el.removeEventListener("loadedmetadata", caler); el.removeEventListener("timeupdate", caler); };
+  }, [src, debut, fin, entier]);
+  if (src) {
+    return <video ref={v} src={src} className="absolute inset-0 h-full w-full object-cover" muted={!entier} controls={entier} loop playsInline autoPlay preload="auto"
+      onTimeUpdate={(e) => surTemps?.(e.currentTarget.currentTime)} />;
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  if (image) return <img src={image} alt="Le Reel d'origine" className="absolute inset-0 h-full w-full object-cover" />;
+  return <span className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-cream/70">Aperçu indisponible pour ce compte</span>;
+}
 
 export interface StoryboardViewerProps {
   storyboard: Storyboard;
-  urlPost: string;                         // lien du post source (idee.url_post)
-  onFilmer?: (numeroPlan: number) => void; // ouvrir la caméra ou l'envoi de média pour ce plan
+  urlPost: string;
+  source: string | null;   // vidéo d'origine (lien temporaire)
+  apercu?: string | null;  // miniature de l'original
+  medias: Record<number, Media>;
+  envoi: number | null;
+  onAjouter: (numeroPlan: number, fichier: File) => void;
+  onPost: () => void;
+  quand?: string;
 }
 
-export function StoryboardViewer({ storyboard, urlPost, onFilmer }: StoryboardViewerProps) {
-  const [i, setI] = useState(0);
-  const [voirMontage, setVoirMontage] = useState(false);
+export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand }: StoryboardViewerProps) {
   const plans = storyboard.plans;
-  const p = plans[i];
-  const dernier = i === plans.length - 1;
+  const n = plans.length;
+  const temps = bornes(plans);
+  const dejaCommence = plans.some((q) => medias[q.numero]);
+  // -1 = regarder l'original ; 0..n-1 = les plans ; n = c'est fini
+  const [etape, setEtape] = useState(() => (dejaCommence ? Math.max(0, plans.findIndex((q) => !medias[q.numero])) : -1));
+  const [vue, setVue] = useState<"original" | "toi">("original");
+  const [t, setT] = useState(0);
+  const camera = useRef<HTMLInputElement>(null);
+  const galerie = useRef<HTMLInputElement>(null);
+  const ajoutes = plans.filter((q) => medias[q.numero]).length;
+  const etapeAffichee = dejaCommence && ajoutes === n && etape === -1 ? n : etape;
 
-  // Les repères de temps de chaque plan : 0-3 s, 3-7 s...
-  const reperes = plans.reduce<{ debut: number; fin: number }[]>((acc, q) => {
-    const debut = acc.length ? acc[acc.length - 1].fin : 0;
-    return [...acc, { debut, fin: debut + q.duree_s }];
-  }, []);
+  // Après un ajout : on montre ton plan 1,5 s, puis plan suivant (ou la fin)
+  const avant = useRef(ajoutes);
+  useEffect(() => {
+    if (ajoutes > avant.current) {
+      const suivant = plans.findIndex((q) => !medias[q.numero]);
+      const t1 = setTimeout(() => setVue("toi"), 0);
+      const t2 = setTimeout(() => { setEtape(suivant >= 0 ? suivant : n); setVue("original"); }, 1500);
+      avant.current = ajoutes;
+      return () => { clearTimeout(t1); clearTimeout(t2); };
+    }
+    avant.current = ajoutes;
+  }, [ajoutes, medias, plans, n]);
+
+  function aller(e: number) { setEtape(e); setVue(e >= 0 && e < n && medias[plans[e].numero] ? "toi" : "original"); }
+
+  const total = n + 2; // regarder + n plans + fin
+  const position = etapeAffichee + 2;
 
   return (
     <>
-      <div>
-        <p className="eyebrow">Reel · {storyboard.duree_totale_s} s · {plans.length} plans</p>
-        <h1 className="mt-1 text-[26px] leading-tight">{storyboard.titre}</h1>
+      {/* En-tête : où on en est, du début à la fin */}
+      <div className="-mt-1 flex flex-col gap-1.5">
+        <p className="eyebrow">{quand ? `Pour ${quand} · ` : ""}Étape {position} sur {total}</p>
+        <h1 className="text-[23px] leading-tight">{storyboard.titre}</h1>
+        <div className="flex gap-1" aria-hidden>
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < position - 1 ? "bg-lagoon" : i === position - 1 ? "bg-plum" : "bg-line"}`} />
+          ))}
+        </div>
       </div>
 
-      {/* La frise des plans */}
-      <div className="flex gap-1">
-        {plans.map((q, j) => (
-          <button key={j} onClick={() => setI(j)} style={{ flex: q.duree_s }} aria-label={`Plan ${j + 1}`}
-            className={`flex min-h-8 flex-col items-start gap-1 ${j === i ? "text-plum" : "text-muted"}`}>
-            <i className={`block h-1.5 w-full rounded-full ${j < i ? "bg-lagoon" : j === i ? "bg-plum" : "bg-line"}`} />
-            <small className="text-[10px] font-extrabold">{reperes[j].debut}-{reperes[j].fin} s</small>
-          </button>
-        ))}
-      </div>
-
-      <section key={i} className="apparait flex flex-col gap-3">
-        <div className="flex items-center justify-between text-xs font-extrabold text-muted">
-          <span>Plan {i + 1} sur {plans.length}</span>
-          {p.debut_source && <span className="chip">Regarde à {p.debut_source} dans l&apos;original</span>}
-        </div>
-
-        {/* L'original (même lecteur pour tous les plans : il n'est pas rechargé) */}
-        <div className="cadre-reel max-h-[34dvh] overflow-hidden bg-white">
-          <ReelSource url={urlPost} />
-        </div>
-
-        {/* Ton cadre + les réglages du plan */}
-        <div className="grid grid-cols-[minmax(0,.8fr)_minmax(0,1fr)] gap-3">
-          <div className="card relative aspect-[9/14] overflow-hidden !p-0 text-plum">
-            <Cadre cadrage={p.cadrage} figures={p.figures} mouvement={p.mouvement} />
-            <span className="absolute bottom-1.5 left-2 text-[11px] font-bold text-muted">Ton cadre</span>
+      {etapeAffichee === -1 && (
+        <section className="apparait flex flex-col gap-3">
+          <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">D&apos;abord :</span> regarde l&apos;original en entier, avec le son.</p>
+          <div className="relative mx-auto aspect-[9/16] w-[64%] max-w-[250px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_36px_-18px_rgba(43,27,61,.6)]">
+            <Original src={source} image={apercu} entier surTemps={setT} />
           </div>
-          <div className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap gap-1.5">
-              {[`${p.duree_s} s`, LIBELLE_CADRAGE[p.cadrage], LIBELLE_ANGLE[p.angle], LIBELLE_MOUVEMENT[p.mouvement]].map((t) => (
-                <span key={t} className="chip">{t}</span>
-              ))}
-            </div>
-            <p className="m-0 font-titre text-[17px] font-medium leading-snug">{p.action}</p>
+          {/* Le découpage : chaque plan s'allume quand il passe */}
+          <div className="flex flex-col gap-1.5">
+            <p className="m-0 text-[13px] font-extrabold text-muted">{n === 1
+              ? "C'est une seule prise : tu filmes d'une traite, du début à la fin, sans couper."
+              : `Tu vas le refaire en ${n} plans :`}</p>
+            {plans.map((p, i) => {
+              const actif = !!source && t >= temps[i].debut && t < temps[i].fin;
+              return (
+                <div key={p.numero} className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2 transition ${actif ? "border-plum bg-plum text-cream" : "border-line bg-paper"}`}>
+                  <span className={`grid h-7 w-7 flex-none place-items-center rounded-full text-[13px] font-extrabold ${actif ? "bg-cream text-plum" : "bg-line text-plum"}`}>{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold">{p.titre_court || p.action}</span>
+                  <span className={`text-[12px] ${actif ? "text-cream/80" : "text-muted"}`}>{mmss(temps[i].debut)} · {p.duree_s} s</span>
+                </div>
+              );
+            })}
           </div>
-        </div>
-
-        {p.texte_ecran && (
-          <p className="insight m-0">Texte à l&apos;écran : <em className="kw text-lg">« {p.texte_ecran} »</em></p>
-        )}
-        {p.astuce && <p className="m-0 text-sm text-muted"><b className="text-plum">Astuce :</b> {p.astuce}</p>}
-      </section>
-
-      {dernier && (
-        <section className="card flex flex-col gap-2 text-sm">
-          <button onClick={() => setVoirMontage(!voirMontage)} className="lien self-start p-0">
-            {voirMontage ? "Masquer le montage" : "Voir comment monter"}
-          </button>
-          {voirMontage && (
-            <ul className="m-0 flex flex-col gap-1 pl-4">
-              <li>Rythme : {storyboard.montage.rythme}</li>
-              <li>Transitions : {storyboard.montage.transitions}</li>
-              <li>Musique : {storyboard.montage.musique}</li>
-              <li>Sous-titres : {storyboard.montage.sous_titres ? "oui" : "non"}</li>
-              <li>Outil : {storyboard.montage.outil}</li>
-              {storyboard.materiel.length > 0 && <li>Matériel : {storyboard.materiel.join(", ")}</li>}
-            </ul>
-          )}
+          <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pourquoi ça marche :</b> {storyboard.pourquoi_ca_marche}</p>
+          {storyboard.adaptation && <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pour ta marque :</b> {storyboard.adaptation}</p>}
+          <a href={urlPost} target="_blank" rel="noreferrer" className="lien self-start text-sm">Ouvrir sur Instagram ↗</a>
         </section>
       )}
 
-      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex gap-2 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
-        <button aria-label="Plan précédent" disabled={i === 0} onClick={() => setI(i - 1)}
-          className="btn btn-ghost !w-[52px] flex-none !p-0"><Icone nom="gauche" /></button>
-        <button className="btn" onClick={() => onFilmer?.(p.numero)}>
-          <Icone nom="camera" taille={20} /> Filmer le plan {i + 1}
-        </button>
-        <button aria-label="Plan suivant" disabled={dernier} onClick={() => setI(i + 1)}
-          className="btn btn-ghost !w-[52px] flex-none !p-0"><Icone nom="droite" /></button>
+      {etapeAffichee >= 0 && etapeAffichee < n && (() => {
+        const i = etapeAffichee, p = plans[i], m = medias[p.numero], role = ROLE[roleDe(i, n)];
+        const montrerToi = vue === "toi" && m?.url;
+        return (
+          <section key={i} className="apparait flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <p className="m-0 text-[13px] font-extrabold"><span className="text-plum">Plan {i + 1} sur {n}</span> <span className="text-muted">· {role.nom} · {p.duree_s} s</span></p>
+              {m && (
+                <span className="flex rounded-full bg-line p-0.5 text-[12px] font-bold">
+                  <button onClick={() => setVue("original")} className={`rounded-full px-2.5 py-1 ${vue === "original" ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>L&apos;original</button>
+                  <button onClick={() => setVue("toi")} className={`rounded-full px-2.5 py-1 ${vue === "toi" ? "bg-paper text-plum shadow-sm" : "text-muted"}`}>Ton plan</button>
+                </span>
+              )}
+            </div>
+            <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">À toi :</span> {p.action}</p>
+
+            <div className="grid grid-cols-[42%_1fr] gap-3">
+              <div className="relative aspect-[9/16] overflow-hidden rounded-[18px] bg-plum">
+                {montrerToi
+                  ? (m!.type === "video"
+                    ? <video src={m!.url} className="absolute inset-0 h-full w-full object-cover" muted loop playsInline autoPlay />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={m!.url} alt="Ton plan" className="absolute inset-0 h-full w-full object-cover" />)
+                  : <Original src={source} image={apercu} debut={temps[i].debut} fin={temps[i].fin} />}
+                <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${montrerToi ? "bg-lagoon text-white" : "bg-plum/80 text-cream"}`}>
+                  {montrerToi ? "✓ Ton plan" : `Original ${mmss(temps[i].debut)}→${mmss(temps[i].fin)}`}
+                </span>
+                {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-xs font-extrabold text-cream">Envoi…</span>}
+              </div>
+
+              {/* Comment le filmer, en 4 gestes */}
+              <ol className="m-0 flex list-none flex-col gap-2 p-0 text-[13.5px] leading-snug">
+                {[
+                  POSE[p.mouvement] ?? "Pose ton téléphone",
+                  `Place-le ${ANGLE[p.angle] ?? "en face"}`,
+                  `Cadre ${CADRAGE[p.cadrage] ?? "à la taille"}`,
+                  `Lance, fais l'action, et filme ${p.duree_s + 2} s (2 s de marge, on coupe au montage)`,
+                ].map((g, k) => (
+                  <li key={k} className="flex gap-2">
+                    <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-soft text-[11px] font-extrabold text-lagoon">{k + 1}</span>
+                    <span>{g}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="card flex flex-col gap-1 !p-3 text-[13px]">
+              <p className="m-0"><b className="text-plum">{role.nom} :</b> <span className="text-muted">{role.aide}</span></p>
+              {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
+              {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
+            </div>
+          </section>
+        );
+      })()}
+
+      {etapeAffichee === n && (
+        <section className="apparait flex flex-col gap-3">
+          <p className="m-0 font-titre text-[24px] font-medium leading-snug">C&apos;est dans la boîte <span className="text-lagoon">✓</span></p>
+          <p className="m-0 text-sm text-muted">Tes {ajoutes} plans sont prêts. L&apos;app coupe, ajoute les textes, les transitions et monte ton Reel toute seule.</p>
+          <div className="grid grid-cols-3 gap-2">
+            {plans.map((p, i) => {
+              const m = medias[p.numero];
+              return (
+                <button key={p.numero} onClick={() => aller(i)} className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-plum">
+                  {m?.url && (m.type === "video"
+                    ? <video src={m.url} className="absolute inset-0 h-full w-full object-cover" muted playsInline />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={m.url} alt="" className="absolute inset-0 h-full w-full object-cover" />)}
+                  <span className="absolute left-1.5 top-1.5 rounded-full bg-paper px-1.5 text-[11px] font-extrabold text-plum">{i + 1}</span>
+                  {!m && <span className="absolute inset-0 grid place-items-center text-[11px] text-cream/70">à filmer</span>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Navigation, sous le pouce */}
+      <input ref={camera} type="file" accept="video/*,image/*" capture="environment" className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
+      <input ref={galerie} type="file" accept="video/*,image/*" className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
+      <div className="sticky bottom-24 z-20 -mx-5 mt-auto flex flex-col gap-1 bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5">
+        {etapeAffichee === -1 && <button className="btn" onClick={() => aller(0)}>J&apos;ai compris, je filme le plan 1 <Icone nom="fleche" taille={18} /></button>}
+        {etapeAffichee >= 0 && etapeAffichee < n && (() => {
+          const m = medias[plans[etapeAffichee].numero];
+          return (
+            <>
+              <div className="flex gap-2">
+                <button className="btn btn-ghost !w-auto flex-none" disabled={envoi !== null} onClick={() => galerie.current?.click()}>Galerie</button>
+                <button className="btn" disabled={envoi !== null} onClick={() => camera.current?.click()}>
+                  <Icone nom="camera" taille={20} /> {envoi !== null ? "Envoi en cours…" : m ? "Refilmer" : "Filmer ce plan"}
+                </button>
+              </div>
+              <div className="flex items-center justify-between px-1 text-sm">
+                <button className="lien" onClick={() => aller(etapeAffichee - 1)}>← {etapeAffichee === 0 ? "L'original" : `Plan ${etapeAffichee}`}</button>
+                {m && <button className="lien" onClick={() => aller(etapeAffichee + 1)}>{etapeAffichee === n - 1 ? "Terminer" : `Plan ${etapeAffichee + 2}`} →</button>}
+              </div>
+            </>
+          );
+        })()}
+        {etapeAffichee === n && (
+          <>
+            <button className="btn" onClick={onPost}>Monter mon Reel <Icone nom="fleche" taille={18} /></button>
+            {ajoutes < n && <p className="m-0 text-center text-xs text-muted">Il manque {n - ajoutes} plan{n - ajoutes > 1 ? "s" : ""} : tu peux monter quand même.</p>}
+          </>
+        )}
       </div>
     </>
   );

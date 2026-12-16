@@ -32,6 +32,23 @@ Avant de toucher à la base, lis `docs/base-de-donnees/00_vue-ensemble.md`.
 4. **Chaque changement de la base met à jour la doc** : la fiche de la table dans `docs/base-de-donnees/` et le schéma de `00_vue-ensemble.md`.
 5. **Un commit par étape qui marche**, une branche par nouveauté.
 
+## Fusionner son travail
+
+Chacune et chacun fusionne **son propre travail** dans `dev/refonte`. Pas besoin d'attendre Geoffrey.
+
+1. Partir de `dev/refonte` à jour, travailler sur sa branche (ex. `lot/profil-adeline`), pousser, ouvrir une pull request **vers `dev/refonte`**.
+2. Vérifier : `npm run lint`, `npm test` et `npm run build` passent, et GitHub n'affiche pas de conflit.
+3. Quand la personne dit « fusionne », Claude fusionne la pull request lui-même. Sinon, elle clique sur « Merge pull request » dans GitHub.
+4. Prévenir le groupe en une phrase.
+
+**Faire regarder par quelqu'un d'autre avant**, si ça touche à toute l'app : l'accueil, la barre du bas, une migration de la base, ou le lot d'une autre personne.
+
+**Une migration** s'applique dans Supabase juste avant de fusionner, par la personne qui l'a écrite.
+
+**`main`, c'est l'app en ligne.** On y fusionne `dev/refonte` une seule fois, tous ensemble, le jeudi 17/12 au matin. Aucune pull request directe vers `main` d'ici là.
+
+Exemple : Adeline a fini la page Profil de Léa. Tout est vert, elle dit « fusionne » à son Claude, puis écrit au groupe « Profil fusionné ».
+
 ## Le front
 
 - Mobile d'abord (`max-w-md`), boutons d'action importants **en bas, sous le pouce**.

@@ -99,9 +99,16 @@ Les deux valeurs se trouvent dans Supabase : *Project Settings > API*. Pour test
 |---|---|
 | `/connexion` | Connexion et inscription (le prénom part au trigger qui crée la créatrice) |
 | `/idees` | Les idées à swiper (Garder / Écarter en bas) et l'onglet des idées gardées |
-| `/idees/[id]` | L'aide d'une idée gardée : « Comment filmer » ou « Comment photographier » |
+| `/accueil` | Ta prochaine action, la veille automatique |
+| `/idees` | Les idées à swiper, « Ta semaine se remplit », choix du jour après ♥ |
+| `/idees/[id]` | Étape 1 sur 2 : le storyboard à trous (on ajoute son clip dans chaque plan) |
+| `/posts/[id]` | Étape 2 sur 2 : aperçu du Reel, légende réécrite par l'IA, programmation |
+| `/creer` | La to-do des posts (à filmer, en cours, programmé, publié) |
+| `/calendrier` | La semaine, les posts du jour, les idées à planifier |
+| `/stats` | Vues et j'aime des posts publiés |
+| `/profil` | Marque, cible, ton, rythme |
 
-À faire : onboarding (profil), calendrier, création du post, stats.
+Les écrans `/accueil` à `/profil` complets sont sur la branche `dev/refonte`, en attente de validation : voir [docs/projet/refonte-dev.md](docs/projet/refonte-dev.md).
 
 ## Par où commencer si tu découvres le projet
 
@@ -121,12 +128,13 @@ Les deux valeurs se trouvent dans Supabase : *Project Settings > API*. Pour test
 | Espace de stockage des photos et vidéos (bucket `medias`) | ✅ Créé le 14/12/2026 |
 | Données de démo (compte magwear, tenues de sport pour couples) | ✅ Chargées le 14/12/2026 |
 | Front Next.js : connexion, idées, aides de création | ✅ Squelette en place le 14/12/2026 |
-| Front : onboarding, calendrier, création du post, stats | ⬜ À faire |
+| Front : refonte complète (prototype V1, storyboard à trous, post, calendrier, stats, profil) | 🟡 Sur `dev/refonte`, à valider par l'équipe ([doc](docs/projet/refonte-dev.md)) |
 | Connexion API Meta (Business Discovery) | ✅ Secrets en place dans Supabase |
 | Recherche des idées (`chercher-idees`) | 🟡 Déployée, test en cours ([doc](docs/recherche-idees.md)). À déclencher chaque lundi depuis Make |
 | Aides de création avec Gemini (storyboard, composition) | ✅ En ligne, testé de bout en bout le 14/12 ([doc](docs/aides-creation.md)) |
 | Front en ligne (Vercel) | ✅ https://demo-day-program.vercel.app |
-| Publication sur Instagram | ⬜ À faire |
+| Montage automatique du Reel (Remotion) | 🟡 Sur `dev/refonte`, testé le 14/12 ([doc](docs/montage-publication.md)) |
+| Publication sur Instagram (`publier-posts`) | 🟡 En ligne, testée en essai. Attend le jeton Meta avec le droit de publier |
 
 Le suivi détaillé (tickets, sprints, responsables) est dans Notion : page **Projet Démo Day** > **Roadmap Méthode Agile**.
 

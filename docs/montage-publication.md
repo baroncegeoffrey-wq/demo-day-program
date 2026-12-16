@@ -1,0 +1,128 @@
+# Le montage automatique et la publication
+
+Léa filme ses plans. L'app monte le Reel toute seule, puis le publie sur Instagram à l'heure choisie. Elle n'ouvre ni CapCut ni Instagram.
+
+```mermaid
+flowchart LR
+    A["Léa filme 3 plans<br/>(storyboard à trous)"] --> B["L'app monte le Reel<br/>dans le téléphone (Remotion)"]
+    B --> C["reel.mp4 rangé dans<br/>le bucket medias"]
+    C --> D["Jeudi 18 h :<br/>publier-posts"]
+    D --> E["Reel en ligne<br/>post.instagram_url"]
+```
+
+## 1. Le montage (Remotion, dans le téléphone)
+
+| Quoi | Où |
+|---|---|
+| Le montage lui-même | `src/components/reel/ReelComposition.tsx` |
+| Aperçu, montage automatique, enregistrement | `src/components/reel/MonteurReel.tsx` |
+| Rendu MP4 et envoi dans le bucket | `src/lib/montage.ts` |
+
+Le storyboard de Gemini sert de plan de montage. Pour chaque plan :
+
+| Règle | Exemple avec Léa |
+|---|---|
+| Le clip est coupé à la durée du plan | Plan 1 : 3 s |
+| Un léger zoom continu (plus marqué sur l'accroche) | L'image ne reste jamais figée |
+| Le texte à l'écran apparaît mot par mot, en bulles blanches | « Lui vs elle : l'échauffement » |
+| Un fondu ou un glissé entre deux plans | 0,27 s |
+| Une fin à la marque | « atelierlea » puis « @atelierlea », 1,2 s |
+
+Le fichier sort en **MP4 H.264 + AAC, 1080 × 1920**, le format Reels d'Instagram. Testé le 14/12 : 3 clips, 10,4 s, 5,8 Mo, monté en une vingtaine de secondes dans Chrome.
+
+**Quand ça se déclenche** : dès que tous les plans sont filmés, à l'ouverture de l'écran du post. Si Léa refait un plan, le Reel est remonté. Le fichier est rangé dans `medias/<id de Léa>/<id du post>/reel.mp4` (aucune colonne en plus dans la base).
+
+**Licence** : Remotion est gratuit pour les équipes de 3 personnes au plus, usage commercial compris. Au-delà, il faudra une licence entreprise.
+
+**Limites**
+
+| Limite | Pourquoi | Plus tard |
+|---|---|---|
+| Il faut un navigateur avec WebCodecs (Chrome, Edge, Safari récent) | Le rendu se fait dans le téléphone | En app native : Media3 (Android) et AVFoundation (iPhone), gratuits |
+| Il faut rester sur l'écran pendant le montage | Le téléphone fait le travail | Montage côté serveur (Remotion sur Vercel ou Lambda) |
+| La musique n'est pas dans le fichier MP4 | Instagram l'ajoute à la publication (on ne peut pas télécharger les sons) | Rien à faire |
+
+## 2. Retoucher à la voix
+
+Sous le Reel, le bloc « Retouche ton Reel » : un bouton micro (dictée du navigateur, en français) ou un champ texte.
+
+| Léa dit | Ce qui change dans `post.montage` |
+|---|---|
+| « Texte plus gros en rose » | `texte: "grand"`, `couleur: "#FF5FA2"` |
+| « Enlève le dernier plan » | `plans: [{ numero: 3, retire: true }]` |
+| « Couleurs plus chaudes » | `etalonnage: "chaud"` |
+| « Coupe le son de la vidéo » | `son_video: 0` |
+| « Une musique plus énergique » | ouvre la liste des sons sur « musique énergique » |
+
+Comment : `generer-aides` (action `retouche`) envoie à Gemini la phrase, les plans et les réglages actuels. Gemini rend les nouveaux réglages et une phrase de réponse (« Texte agrandi en rose, dernier plan retiré. »). L'app les enregistre et le Reel se remonte tout seul. Testé le 14/12 : environ 20 secondes.
+
+Les réglages possibles sont dans `supabase/functions/_shared/montage.ts` : taille et style du texte (CapCut, bulle, discret), couleur des mots forts, transitions (douces, rapides, aucune), étalonnage (naturel, chaud, froid, punchy, noir et blanc), fin à la marque, volume du son des clips, et par plan : texte, durée, vitesse, retiré.
+
+## 3. La musique
+
+Le bloc « Musique » ouvre trois onglets : **Tendance** (les sons du moment sur Instagram), **Son de l'original** (le son du compte qui a fait la tendance, s'il est autorisé), **Chercher**. On écoute l'extrait et on choisit. Le choix va dans `post.audio`.
+
+Instagram ne donne que les sons autorisés pour les applis : le choix peut être plus petit que dans l'appli Instagram. L'extrait sert à écouter dans l'app ; le vrai son est posé par Instagram au moment de la publication (`audio_configuration` : son à 80, vidéo à 40).
+
+Testé le 14/12 : 20 sons tendance trouvés avec le jeton actuel.
+
+## 4. La publication (fonction `publier-posts`)
+
+| Appel | Qui | Ce qui se passe |
+|---|---|---|
+| `{}` avec la clé serveur | Make ou pg_cron, toutes les 5 min | Publie les posts `programme` dont l'heure est passée (5 au plus) |
+| `{ "post_id": "…" }` avec le jeton de Léa | L'app | Publie ce post tout de suite (seulement le sien) |
+| `"essai": true` | Les deux | Ne publie rien, dit ce qui partirait |
+
+Étapes : lien signé vers `reel.mp4` (ou les photos), conteneur Instagram `REELS` avec la légende, attente du traitement par Meta, `media_publish`, puis `post.statut = publie` et `post.instagram_url`.
+
+Testé le 14/12 en essai : le post Hyrox partirait en Reel avec sa légende et ses 5 hashtags.
+
+## Ce qu'il reste à faire pour publier pour de vrai
+
+1. **Le jeton Meta** : le régénérer avec la permission `instagram_content_publish` et le remettre dans les secrets Supabase (`META_ACCESS_TOKEN`). L'app Meta reste en mode développement : ça suffit pour le compte magwear, qui en est administrateur.
+2. **Le passage toutes les 5 minutes** : un scénario Make (déclencheur « toutes les 5 minutes », module HTTP vers `publier-posts` avec la clé serveur), ou pg_cron.
+3. Plus tard, pour d'autres créatrices : un jeton Instagram par créatrice (aujourd'hui, un seul compte).
+
+## Mise à jour du 15/12 : montage fluide et musique dans la vidéo
+
+- **Transitions** : par défaut « douces », un fondu de 0,5 s avec un léger zoom (l'image qui part grossit, la suivante arrive d'un petit zoom arrière). Le texte du plan s'efface juste avant le fondu, pour ne pas se mélanger avec le suivant. Le « punch » d'entrée ne reste que sur l'accroche.
+- **Musique** : le son Instagram choisi est mixé directement dans le MP4 (il arrive en douceur et s'éteint sur la dernière demi-seconde). Ce que la créatrice télécharge, c'est ce qui sera publié. `post.audio.integre = true` dit à la publication de ne pas rajouter le son une deuxième fois (`configurationAudio` renvoie `null`).
+- **Fin** : plus d'image de fin par défaut, on monte juste les plans. Si on la demande à la voix (« ajoute une fin avec le nom de la marque »), elle prend la couleur de la marque (`reglages.couleur`), avec un texte sombre ou blanc selon ce qui se lit le mieux.
+
+Exemple avec Léa : elle choisit un son tendance. Le Reel se remonte tout seul avec la musique dedans, elle tape « Écouter avec la musique » et entend exactement ce qui partira sur Instagram.
+
+## Mise à jour du 15/12 (midi) : montage sur serveur, son choisi avant
+
+**Pourquoi.** Sur iPhone, le montage dans Safari saccadait (lecture des .mov pendant le rendu). Le même montage sur un vrai serveur est fluide.
+
+**Comment.**
+- Au build, `scripts/bundle-remotion.mjs` prépare le montage (dossier `.remotion`, le même `ReelComposition` que dans l'app).
+- La route `src/app/api/montage/route.ts` démarre une machine Vercel Sandbox (Chrome + Remotion déjà installés grâce à une sauvegarde, créée automatiquement au premier montage), y rend le MP4 avec les vrais clips, puis range `reel.mp4` dans Supabase avec les droits de la créatrice (son jeton, la RLS s'applique). Aucune clé secrète.
+- Le téléphone suit l'avancement en direct. S'il quitte l'écran, le montage continue et le Reel est rangé quand même.
+- Si le serveur ne répond pas, l'app monte dans le téléphone comme avant (secours).
+
+**Le son d'abord.** Quand tous les plans sont filmés, l'app demande le son avant de monter :
+- « Garder le son de la vidéo d'origine » (recommandé) : on lit le son directement dans la vidéo source. Les plans reprennent déjà son découpage, donc les coupes tombent au même endroit que dans l'original.
+- Une autre musique : l'app trouve son tempo (`src/lib/rythme.ts`, puis `estimerTempo` et `calerSurTemps` dans `_shared/montage.ts`) et met chaque coupe sur un temps.
+- Sans musique : on garde le son des vidéos. Avec une musique, le son des clips passe en fond (25 %).
+
+Exemple avec Léa : ses 3 plans sont filmés, elle touche « Garder le son de la vidéo d'origine ». Une minute plus tard, son Reel est prêt, avec la musique de la tendance et les coupes pile sur le rythme.
+
+## Mise à jour du 15/12 (après-midi) : un style de montage selon la niche
+
+Les fondus partout faisaient amateur. Les Reels qui marchent coupent net sur le temps, avec des gestes qui changent selon le ton.
+L'app choisit un **style** d'après la niche (`styleDeNiche` dans `_shared/montage.ts`, à partir de la niche, du territoire, de l'activité et du titre de l'idée) :
+
+| Style | Pour qui | Transitions (motif qui revient) | Dans chaque plan |
+|---|---|---|---|
+| `dynamique` | sport, danse, street | zoom, coupe nette, coup de fouet, coupe, flash | petit zoom d'entrée, poussée légère |
+| `emotion` | bijoux, cadeau, famille, mariage | fondu lumineux (halo chaud), zoom doux, coupe | zoom lent (+9 %), voile chaud |
+| `elegant` | mode, beauté, luxe | coupe, glissé, coupe, zoom doux | poussée très légère |
+| `fun` | food, humour, enfants | rebond, coup de fouet, coupe, flash | petit zoom d'entrée |
+
+Le motif revient au fil des coupes : le monteur garde un fil, il ne change pas d'effet à chaque plan. Le texte d'un plan s'efface juste avant sa transition. `reglages.style` (dicté à la voix plus tard) passe devant le choix automatique ; `transitions: "aucune"` donne des coupes nettes partout.
+
+Exemple avec Léa (bijoux gravés, cadeaux) : style `emotion`, ses plans se fondent avec un halo chaud et la caméra avance doucement, comme dans les Reels de bijouterie qui font pleurer les mamans.
+
+**Le son de l'original** n'est proposé que s'il est vraiment audible (`aDuSon` dans `src/lib/rythme.ts`) : Instagram retire parfois la musique sous licence de la vidéo qu'il donne aux applis. Dans ce cas, l'app le dit et propose les sons tendance.

@@ -1,6 +1,7 @@
 // Tests de la logique des aides : node --experimental-strip-types supabase/functions/_shared/aides.test.ts
 import assert from "node:assert/strict";
 import {
+  normaliserLegende, construirePromptLegende,
   codeCourt, construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, trouverMedia, type Contexte,
 } from "./aides.ts";
@@ -21,7 +22,7 @@ test("format vidéo détecté", () => {
 
 test("prompt vidéo : contient la marque, l'idée et la consigne vidéo", () => {
   const p = construirePrompt(ctx);
-  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "3 à 8 plans"]) assert.ok(p.includes(m), m);
+  for (const m of ["Magwear", "Lui vs elle", "88000 vues", "La vidéo du post source est jointe", "1 seul si c'est une prise continue"]) assert.ok(p.includes(m), m);
 });
 
 test("prompt sans média : debut_source à null", () => {
@@ -76,7 +77,7 @@ test("storyboard sans vidéo analysée : pas de moments dans le Reel source", ()
 });
 
 test("storyboard vide : refusé", () => {
-  assert.throws(() => normaliserStoryboard({ plans: [{ action: "x" }] }, true), ReponseInvalide);
+  assert.throws(() => normaliserStoryboard({ plans: [] }, true), ReponseInvalide);
   assert.throws(() => normaliserStoryboard(null, true), ReponseInvalide);
 });
 
@@ -101,6 +102,46 @@ test("code court et recherche du post source", () => {
 test("nom du compte source", () => {
   assert.equal(nomCompte("@duo.fit"), "duo.fit");
   assert.equal(nomCompte("https://www.instagram.com/duo.fit/"), "duo.fit");
+});
+
+
+// --- Rôles, titres courts, concept (ajoutés le 14/12) ---
+{
+  const sb = normaliserStoryboard({
+    titre: "T", concept: "Deux tenues, le public vote", adaptation: "On garde le vote, on montre nos tenues",
+    pourquoi_ca_marche: "x",
+    plans: [
+      { duree_s: 3, action: "Montre la tenue A", figures: [{ label: "Lui", position: "gauche" }, { label: "Elle", position: "droite" }] },
+      { duree_s: 3, action: "Montre la tenue B", role: "coeur", titre_court: "La tenue B" },
+      { duree_s: 3, action: "Demande de voter en commentaire" },
+    ],
+  }, true);
+  assert.equal(sb.concept, "Deux tenues, le public vote");
+  assert.equal(sb.plans[0].role, "accroche");
+  assert.equal(sb.plans[2].role, "chute");
+  assert.equal(sb.plans[1].titre_court, "La tenue B");
+  assert.equal(sb.plans[0].titre_court, "Montre la tenue A");
+  assert.equal(sb.plans[0].figures.length, 2);
+  console.log("ok  rôles, titres courts et concept");
+}
+
+// --- Légende réécrite ---
+{
+  const r = normaliserLegende({ legende: "Le duel de l'échauffement : tu votes pour qui ? #sport", hashtags: ["SportEnCouple", "#tenues", "x y"] });
+  assert.equal(r.legende, "Le duel de l'échauffement : tu votes pour qui ?");
+  assert.ok(r.hashtags.every((h) => h.startsWith("#")));
+  const p = construirePromptLegende({ nom_marque: "Magwear", activite: "Tenues", cible: "Couples", ton: "Complice", niche: null, territoire_marque: null }, "Lui vs elle", "Ancienne", "question");
+  assert.ok(p.includes("question qui donne envie"));
+  console.log("ok  légende réécrite");
+}
+
+test("plan fixe : un storyboard d'un seul plan est accepté", () => {
+  const s = normaliserStoryboard({
+    titre: "Une seule prise", concept: "Plan fixe face caméra", pourquoi_ca_marche: "Identification", duree_totale_s: 12,
+    plans: [{ numero: 1, duree_s: 12, cadrage: "moyen", angle: "face", mouvement: "fixe", action: "Tu parles face caméra du début à la fin", texte_ecran: "Mon secret" }],
+  }, true);
+  assert.equal(s.plans.length, 1);
+  assert.equal(s.plans[0].role, "accroche");
 });
 
 console.log(`\n${ok} tests OK`);

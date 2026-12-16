@@ -82,6 +82,36 @@ Enregistré en texte JSON dans `idee.storyboard`.
 | `debut_source` | `m:ss` ou `null` (null si Gemini n'a pas eu la vidéo) |
 | `duree_s` | 1 à 15 |
 
+### Ajouts de la refonte (champs facultatifs)
+
+Les anciens storyboards n'ont pas ces champs : l'app met une valeur par défaut.
+
+| Champ | Exemple avec Léa | Rôle |
+|---|---|---|
+| `concept` | « Montrer l'avant et l'après d'une pièce en 3 plans » | La recette du format en une phrase |
+| `adaptation` | « On garde le rythme, Léa filme son atelier, pas un mannequin » | Ce qu'on change pour la marque |
+| `plans[].role` | `accroche`, `coeur`, `chute` | Le premier plan est toujours `accroche`, le dernier toujours `chute` (forcé par `normaliserStoryboard`) |
+| `plans[].titre_court` | « L'avant » | Le nom du plan sur sa carte |
+
+Gemini fait 3 à 5 plans, une figure par personne (« Lui », « Elle »), et chaque action commence par un verbe.
+
+## Réécrire la légende
+
+Même fonction, avec `action: "legende"`. Rien n'est enregistré : l'app garde le texte jusqu'au bouton « Programmer ».
+
+```json
+{ "idee_id": "…", "action": "legende", "consigne": "question", "legende": "Le texte actuel" }
+```
+
+| `consigne` | Ce que Gemini fait |
+|---|---|
+| `court` | Plus court, une ou deux phrases |
+| `drole` | Plus drôle, dans le ton de la marque |
+| `question` | Finit par une question pour faire commenter |
+| `pro` | Plus pro, sans emoji en trop |
+
+Réponse : `{ "legende": "…", "hashtags": ["#…"] }` (5 hashtags au plus).
+
 ## Le format de la composition (idée photo ou carrousel)
 
 Enregistré en texte JSON dans `idee.composition_image`. Une image pour une photo, 3 à 6 pour un carrousel.

@@ -13,13 +13,22 @@ nom = sys.argv[1] if len(sys.argv) > 1 else "generer-aides"
 racine = Path(__file__).resolve().parent.parent
 index = (racine / f"supabase/functions/{nom}/index.ts").read_text()
 
-# Chaque import de ../_shared/xxx.ts est remplacé par le contenu du fichier, ajouté à la fin
+# Chaque import de ../_shared/xxx.ts est remplacé par le contenu du fichier, ajouté à la fin.
+# Les fichiers partagés peuvent s'importer entre eux (./aides.ts) : on suit les imports, sans doublon.
+IMPORT = r'import \{[^}]*\} from "(?:\.\./_shared/|\./)([\w-]+\.ts)";'
 partages = []
 def remplacer(m):
     fichier = m.group(1)
-    partages.append(fichier)
+    if fichier not in partages:
+        partages.append(fichier)
     return f"// (le contenu de _shared/{fichier} est inclus plus bas dans ce fichier)"
-index = re.sub(r'import \{[^}]*\} from "\.\./_shared/([\w-]+\.ts)";', remplacer, index, flags=re.S)
+index = re.sub(IMPORT, remplacer, index, flags=re.S)
+contenus = {}
+k = 0
+while k < len(partages):
+    texte = (racine / f"supabase/functions/_shared/{partages[k]}").read_text()
+    contenus[partages[k]] = re.sub(IMPORT, remplacer, texte, flags=re.S)
+    k += 1
 
 entete = (
     "// FICHIER GÉNÉRÉ par scripts/fichier-unique.py : ne pas modifier à la main.\n"
@@ -28,7 +37,7 @@ entete = (
 )
 corps = entete + index
 for p in partages:
-    corps += f"\n\n// ===== _shared/{p} =====\n" + (racine / f"supabase/functions/_shared/{p}").read_text()
+    corps += f"\n\n// ===== _shared/{p} =====\n" + contenus[p]
 
 sortie = racine / f"dist/{nom}.ts"
 sortie.parent.mkdir(exist_ok=True)

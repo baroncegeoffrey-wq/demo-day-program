@@ -10,12 +10,15 @@
 //   1. lit univers_marque.comptes_reference et le rythme de publication
 //   2. pour chaque compte : Business Discovery lit ses derniers posts (vues, j'aime, commentaires)
 //   3. garde les posts qui marchent mieux que d'habitude (voir _shared/idees.ts)
-//   4. crée les idées (statut proposee). Une idée déjà connue n'est pas recréée.
+//   4. Gemini trie : garde ce qu'une petite marque peut refaire avec un téléphone, et réécrit chaque titre
+//      en concept clair (« Hot or not : 2 tenues, ta communauté vote »). Sans Gemini, on saute cette étape.
+//   5. crée les idées (statut proposee). Une idée déjà proposée et pas encore swipée reçoit le nouveau titre.
 //
-// Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID (obligatoires), META_GRAPH_VERSION (facultatif)
+// Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID (obligatoires), META_GRAPH_VERSION, GEMINI_API_KEY (facultatifs)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { choisirIdees, lundiDe, nbIdees, type CompteBD } from "../_shared/idees.ts";
+import { appliquerTri, choisirIdees, nbVerdicts, construirePromptTri, lundiDe, nbIdees, SCHEMA_TRI, type CandidatTri, type CompteBD, type IdeeCandidate } from "../_shared/idees.ts";
+import { appelerGemini, GEMINI_API_KEY } from "../_shared/gemini.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -46,7 +49,7 @@ function repondre(statut: number, corps: unknown) {
 // Lit les derniers posts d'un compte pro. Si Meta refuse view_count, on réessaie sans.
 async function lireCompte(nom: string): Promise<CompteBD> {
   const essayer = async (champs: string) => {
-    const bd = `business_discovery.username(${nom}){username,media.limit(40){permalink,caption,media_type,media_product_type,like_count,comments_count,${champs}timestamp}}`;
+    const bd = `business_discovery.username(${nom}){username,media.limit(40){permalink,caption,media_type,media_product_type,media_url,like_count,comments_count,${champs}timestamp}}`;
     const url = `https://graph.facebook.com/${GRAPH_VERSION}/${IG_USER_ID}?fields=${encodeURIComponent(bd)}`;
     return await fetch(url, { headers: { Authorization: `Bearer ${META_TOKEN}` }, signal: AbortSignal.timeout(20_000) });
   };
@@ -61,6 +64,12 @@ async function lireCompte(nom: string): Promise<CompteBD> {
   const bd = j?.business_discovery;
   if (!bd) throw new Error("réponse vide");
   return { username: bd.username ?? nom, media: bd.media?.data ?? [] };
+}
+
+// Lit le JSON renvoyé par Gemini (parfois entouré de ```json ... ```)
+function lireJson(brut: string): unknown {
+  const t = brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  try { return JSON.parse(t); } catch { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); }
 }
 
 function messageMeta(texte: string): string {
@@ -99,8 +108,8 @@ Deno.serve(async (req) => {
 
   try {
     const [{ data: univers }, { data: creatrice }] = await Promise.all([
-      admin.from("univers_marque").select("comptes_reference").eq("creatrice_id", creatriceId).maybeSingle(),
-      admin.from("creatrice").select("posts_par_semaine").eq("id", creatriceId).maybeSingle(),
+      admin.from("univers_marque").select("comptes_reference, niche").eq("creatrice_id", creatriceId).maybeSingle(),
+      admin.from("creatrice").select("posts_par_semaine, nom_marque, activite, cible, ton").eq("id", creatriceId).maybeSingle(),
     ]);
     const noms: string[] = [...new Set(((univers?.comptes_reference ?? []) as string[]).map((n) => n.trim().replace(/^@/, "")).filter(Boolean))];
     if (!noms.length) return repondre(400, { erreur: "Aucun compte de référence : remplis univers_marque.comptes_reference." });
@@ -115,10 +124,42 @@ Deno.serve(async (req) => {
     });
     if (!comptes.length) return repondre(502, { erreur: "Aucun compte n'a pu être lu.", erreurs });
 
-    // 3. Choisir
-    const idees = choisirIdees(comptes, { nb: nbIdees(creatrice?.posts_par_semaine) });
+    // 3. Choisir (deux fois plus de candidats que nécessaire : Gemini va en écarter)
+    const nb = nbIdees(creatrice?.posts_par_semaine);
+    const legendes = new Map(comptes.flatMap((c) => c.media.map((m) => [m.permalink ?? "", m.caption ?? ""] as const)));
+    // Que des Reels ; s'il n'y en a aucun dans la niche, on prend tous les formats
+    // Gemini en écarte une partie : on lui en donne le double. Pas assez ? on élargit petit à petit.
+    let choix = choisirIdees(comptes, { nb: nb * 2 });
+    if (choix.length < nb * 1.5) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240 });
+    if (choix.length < nb) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240, reelsSeulement: false });
+    const candidats: CandidatTri[] = choix.map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
+
+    // 4. Le tri par Gemini : seules les idées qu'il valide sont proposées (moins d'idées plutôt que des mauvaises)
+    let idees: IdeeCandidate[] = candidats.slice(0, nb).map(({ legende: _l, ...c }) => c);
+    let tri = "sans";
+    if (GEMINI_API_KEY && candidats.length) {
+      try {
+        const marque = {
+          nom_marque: creatrice?.nom_marque ?? null, activite: creatrice?.activite ?? null, cible: creatrice?.cible ?? null,
+          ton: creatrice?.ton ?? null, niche: univers?.niche ?? null,
+        };
+        const brut = await appelerGemini([{ text: construirePromptTri(candidats, marque) }], SCHEMA_TRI);
+        const json = lireJson(brut);
+        // Aucun verdict : le tri n'a pas eu lieu (réponse vide ou coupée), on ne propose rien de non trié
+        if (!nbVerdicts(json)) throw new Error("réponse de Gemini sans verdict");
+        idees = appliquerTri(candidats, json, nb);
+        tri = "gemini";
+      } catch (e) {
+        tri = "echec : " + (e instanceof Error ? e.message : String(e));
+        console.warn("chercher-idees : tri Gemini impossible", tri);
+      }
+    }
     const lus = comptes.map((c) => ({ compte: "@" + c.username, posts: c.media.length }));
-    if (corps.essai) return repondre(200, { essai: true, comptes_lus: lus, erreurs, idees });
+    if (corps.essai) return repondre(200, { essai: true, tri, comptes_lus: lus, erreurs, idees });
+    // Sans le tri de Gemini, les idées sont brutes (titres en anglais, posts pas faisables) : on garde les actuelles
+    if (tri !== "gemini" && GEMINI_API_KEY) {
+      return repondre(503, { erreur: "L'IA qui trie les idées n'est pas disponible pour le moment (quota ou surcharge chez Google). Tes idées actuelles sont gardées : réessaie dans quelques minutes.", tri });
+    }
 
     // 4. Enregistrer (une idée déjà proposée n'est pas recréée)
     const semaine = lundiDe(new Date());
@@ -131,7 +172,23 @@ Deno.serve(async (req) => {
       .select("id, titre, compte_source, format");
     if (error) return repondre(500, { erreur: "Idées trouvées mais pas enregistrées : " + error.message, erreurs });
 
-    return repondre(200, { comptes_lus: lus, erreurs, idees_creees: crees?.length ?? 0, idees: crees });
+    // Les idées déjà proposées et pas encore swipées reçoivent le titre et la raison à jour
+    let misesAJour = 0;
+    for (const l of lignes) {
+      if (crees?.some((c) => c.titre === l.titre)) continue;
+      const { count } = await admin.from("idee").update({ titre: l.titre, pourquoi_proposee: l.pourquoi_proposee }, { count: "exact" })
+        .eq("creatrice_id", creatriceId).eq("url_post", l.url_post).eq("statut", "proposee");
+      misesAJour += count ?? 0;
+    }
+
+    // Les anciennes idées pas encore swipées qui ne sont plus dans la sélection sont écartées : la liste reste fraîche
+    // (même si le tri n'en garde aucune : une idée rejetée par Gemini ne doit plus être proposée)
+    const gardees = new Set(lignes.map((l) => l.url_post));
+    const { data: anciennes } = await admin.from("idee").select("id, url_post").eq("creatrice_id", creatriceId).eq("statut", "proposee");
+    const aEcarter = (anciennes ?? []).filter((a) => !gardees.has(a.url_post)).map((a) => a.id);
+    if (aEcarter.length) await admin.from("idee").update({ statut: "ecartee" }).in("id", aEcarter);
+
+    return repondre(200, { tri, comptes_lus: lus, erreurs, idees_ecartees: aEcarter.length, idees_creees: crees?.length ?? 0, idees_mises_a_jour: misesAJour, idees: crees });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error("chercher-idees :", message);

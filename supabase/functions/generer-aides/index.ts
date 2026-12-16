@@ -2,6 +2,8 @@
 // Écrit le storyboard (idée vidéo) ou la composition (idée photo) d'une idée gardée, avec Gemini.
 //
 // Appel : POST /functions/v1/generer-aides   corps : { "idee_id": "<uuid>", "forcer": false }
+// Réécrire une légende : corps : { "idee_id": "<uuid>", "action": "legende", "consigne": "plus_court", "legende": "..." }
+//   -> { legende, hashtags } (rien n'est enregistré : l'app enregistre quand Léa programme)
 //   - depuis l'app, avec le jeton de la créatrice connectée (elle ne peut viser que ses idées)
 //   - depuis Make, avec la clé service_role
 //
@@ -20,7 +22,10 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   construirePrompt, estVideo, lireJson, nomCompte, normaliserComposition, normaliserStoryboard,
   ReponseInvalide, SCHEMA_COMPOSITION, SCHEMA_STORYBOARD, trouverMedia, type Contexte, type MediaSource,
+  CONSIGNES_LEGENDE, construirePromptLegende, normaliserLegende, SCHEMA_LEGENDE, type ConsigneLegende,
 } from "../_shared/aides.ts";
+import { appelerGemini, GEMINI_API_KEY, GeminiSature, GeminiVide } from "../_shared/gemini.ts";
+import { construirePromptRetouche, normaliserReglages, normaliserRetouche, SCHEMA_RETOUCHE, type PlanPourRetouche } from "../_shared/montage.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -34,17 +39,6 @@ function clesServeur(): string[] {
   } catch { /* pas de nouvelles clés */ }
   return cles.filter(Boolean);
 }
-const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash";
-const GEMINI_MODELES = [GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()).filter(Boolean)];
-
-// Gemini peut être saturé (503) ou limiter le débit (429) : on réessaie, sans dépasser le temps
-// qu'une fonction Supabase a pour répondre.
-const DELAI_ESSAI_MS = 45_000;   // un appel Gemini ne doit pas attendre plus
-const BUDGET_TOTAL_MS = 120_000; // au-delà, on abandonne et on répond proprement
-const ATTENTES_MS = [2_000, 6_000]; // pauses entre les essais sur un même modèle
-
-class GeminiSature extends Error {}
 const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
 const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
 const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
@@ -106,57 +100,6 @@ async function telecharger(url: string, max: number): Promise<{ data: string; mi
 
 // ---------- Appel à Gemini ----------
 
-async function appelerGemini(parts: unknown[], schema: unknown): Promise<string> {
-  const debut = Date.now();
-  const resteMs = () => BUDGET_TOTAL_MS - (Date.now() - debut);
-  let derniere = "";
-
-  for (const modele of GEMINI_MODELES) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`;
-    const envoyer = (config: Record<string, unknown>, morceaux: unknown[]) =>
-      fetch(url, {
-        method: "POST",
-        headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: morceaux }], generationConfig: config }),
-        signal: AbortSignal.timeout(Math.min(DELAI_ESSAI_MS, Math.max(resteMs(), 1_000))),
-      });
-
-    for (let essai = 0; essai <= ATTENTES_MS.length; essai++) {
-      if (resteMs() < 15_000) throw new GeminiSature(derniere || "plus de temps pour réessayer");
-      try {
-        // JSON imposé par le schéma
-        let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature: 0.7 }, parts);
-
-        // Si l'API refuse le schéma (format qui change selon les versions), on le met dans le texte
-        if (r.status === 400) {
-          const detail = await r.text();
-          console.warn(`Gemini (${modele}) refuse le schéma, nouvel essai sans :`, detail.slice(0, 300));
-          const avecSchema = [...parts, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
-          r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
-        }
-
-        if ([429, 500, 503, 504].includes(r.status)) {
-          derniere = `${modele} : ${r.status}`;
-          console.warn(`Gemini saturé (${derniere}), essai ${essai + 1}`, (await r.text()).slice(0, 200));
-        } else {
-          if (!r.ok) throw new Error(`Gemini (${modele}) a répondu ${r.status} : ${(await r.text()).slice(0, 300)}`);
-          const j = await r.json();
-          const texte = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-          if (!texte) throw new ReponseInvalide("Gemini n'a renvoyé aucun texte (contenu bloqué ou réponse vide).");
-          if (modele !== GEMINI_MODEL) console.warn(`Aide générée avec le modèle de secours ${modele}`);
-          return texte;
-        }
-      } catch (e) {
-        if (!(e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError"))) throw e;
-        derniere = `${modele} : pas de réponse en ${DELAI_ESSAI_MS / 1000} s`;
-        console.warn(`Gemini trop lent (${derniere}), essai ${essai + 1}`);
-      }
-      if (essai < ATTENTES_MS.length) await new Promise((ok) => setTimeout(ok, ATTENTES_MS[essai]));
-    }
-  }
-  throw new GeminiSature(derniere);
-}
-
 // ---------- La fonction ----------
 
 Deno.serve(async (req) => {
@@ -164,7 +107,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!GEMINI_API_KEY) return repondre(500, { erreur: "Le secret GEMINI_API_KEY n'est pas défini." });
 
-  let corps: { idee_id?: string; forcer?: boolean };
+  let corps: { idee_id?: string; forcer?: boolean; action?: string; consigne?: string; legende?: string; reglages?: unknown; plans?: PlanPourRetouche[]; musique?: string | null };
   try { corps = await req.json(); } catch { return repondre(400, { erreur: "Corps JSON attendu : { idee_id }." }); }
   if (!corps.idee_id) return repondre(400, { erreur: "idee_id manquant." });
 
@@ -183,6 +126,44 @@ Deno.serve(async (req) => {
   const { data: idee, error: eIdee } = await admin.from("idee").select("*").eq("id", corps.idee_id).maybeSingle();
   if (eIdee || !idee) return repondre(404, { erreur: "Idée introuvable." });
   if (creatriceAppelante && idee.creatrice_id !== creatriceAppelante) return repondre(404, { erreur: "Idée introuvable." });
+
+  // Mode « réécrire la légende » : rapide, sans média, rien d'enregistré
+  if (corps.action === "legende") {
+    const consigne = (corps.consigne && corps.consigne in CONSIGNES_LEGENDE ? corps.consigne : "plus_court") as ConsigneLegende;
+    const { data: cr } = await admin.from("creatrice").select("nom_marque, activite, cible, ton").eq("id", idee.creatrice_id).maybeSingle();
+    const marque = { nom_marque: cr?.nom_marque ?? null, activite: cr?.activite ?? null, cible: cr?.cible ?? null, ton: cr?.ton ?? null, niche: null, territoire_marque: null };
+    try {
+      const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE);
+      return repondre(200, normaliserLegende(lireJson(brut)));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (e instanceof GeminiSature) return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });
+      return repondre(502, { erreur: message });
+    }
+  }
+
+  // Mode « retouche » : la créatrice dit ce qu'elle veut changer dans le montage, Gemini rend les nouveaux réglages
+  if (corps.action === "retouche") {
+    const consigne = String(corps.consigne ?? "").trim();
+    if (!consigne) return repondre(400, { erreur: "Dis ce que tu veux changer." });
+    const plans = (Array.isArray(corps.plans) ? corps.plans : []).slice(0, 8);
+    try {
+      const brut = await appelerGemini([{ text: construirePromptRetouche(consigne, normaliserReglages(corps.reglages), plans, corps.musique ?? null) }], SCHEMA_RETOUCHE);
+      return repondre(200, normaliserRetouche(lireJson(brut)));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (e instanceof GeminiSature) return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });
+      return repondre(502, { erreur: message });
+    }
+  }
+
+  // Mode « source » : le lien de la vidéo d'origine (lien Instagram temporaire, relu à chaque fois, rien n'est copié)
+  // pour montrer chaque plan de l'original en boucle dans le storyboard
+  if (corps.action === "source") {
+    const s = await chercherSource(idee.compte_source, idee.url_post);
+    return repondre(200, { video: s?.media_url && /VIDEO|REELS/i.test(s.media_type ?? "") ? s.media_url : null, image: s?.thumbnail_url ?? s?.media_url ?? null });
+  }
+
   if (idee.statut !== "gardee" && !corps.forcer) return repondre(409, { erreur: "Garde l'idée avant de générer ses aides." });
 
   const video = estVideo(idee.format);
@@ -236,7 +217,7 @@ Deno.serve(async (req) => {
     if (e instanceof GeminiSature) {
       return repondre(503, { erreur: "Gemini est saturé en ce moment. Réessaie dans une minute.", detail: message });
     }
-    return repondre(e instanceof ReponseInvalide ? 502 : 500, { erreur: message });
+    return repondre(e instanceof ReponseInvalide || e instanceof GeminiVide ? 502 : 500, { erreur: message });
   }
 });
 
