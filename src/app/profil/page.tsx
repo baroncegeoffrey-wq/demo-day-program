@@ -78,6 +78,7 @@ function ProfilEcran() {
   const [nouveauProduit, setNouveauProduit] = useState("");
   const [etat, setEtat] = useState<"" | "envoi" | "ok" | string>("");
   const [toast, setToast] = useState<string | null>(null);
+  const [suppression, setSuppression] = useState<"" | "confirmer" | "envoi" | string>("");
 
   useEffect(() => {
     const sb = supabase();
@@ -163,6 +164,16 @@ function ProfilEcran() {
     if (err) { setEtat("Impossible d'enregistrer : " + err); return; }
     setEtat("ok"); setEditActivite(false);
     setToast(pct >= 100 ? "Profil complet. Tes prochaines idées en tiennent compte." : `Profil enregistré · ${pct} %. Tes prochaines idées en tiennent compte.`);
+  }
+
+  // Supprimer le compte : en deux temps (le bouton, puis la confirmation), car c'est définitif
+  async function supprimerCompte() {
+    setSuppression("envoi");
+    const sb = supabase();
+    const { data, error } = await sb.functions.invoke("supprimer-compte", { body: { confirmer: true } });
+    if (error || !data?.supprime) { setSuppression("La suppression n'a pas marché. Réessaie dans un instant."); return; }
+    await sb.auth.signOut().catch(() => {});
+    router.replace("/connexion");
   }
 
   async function deconnexion() {
@@ -389,6 +400,30 @@ function ProfilEcran() {
         </button>
         <button className="lien self-center py-2 text-sm" onClick={deconnexion}>Me déconnecter</button>
       </div>
+
+      {/* Supprimer mon compte : définitif, avec confirmation */}
+      <section className="flex flex-col gap-2 rounded-[18px] border border-line bg-paper p-3.5">
+        {suppression === "" ? (
+          <button className="self-center py-2 text-sm font-extrabold text-[#9B2C2C] underline underline-offset-[3px]" onClick={() => setSuppression("confirmer")}>
+            Supprimer mon compte
+          </button>
+        ) : (
+          <>
+            <b className="font-titre text-[17px] font-semibold">Supprimer ton compte ?</b>
+            <p className="m-0 text-sm text-muted">
+              Ton profil, tes idées, tes posts, tes photos et tes vidéos seront effacés de Program, pour de bon.
+              Tes posts déjà publiés restent sur Instagram.
+            </p>
+            {suppression !== "confirmer" && suppression !== "envoi" && <p className="m-0 text-sm font-bold text-[#9B2C2C]">{suppression}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn btn-ghost" disabled={suppression === "envoi"} onClick={() => setSuppression("")}>Annuler</button>
+              <button className="btn !bg-[#9B2C2C]" disabled={suppression === "envoi"} onClick={supprimerCompte}>
+                {suppression === "envoi" ? "Suppression…" : "Oui, supprimer"}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
     </Ecran>
   );
 }
