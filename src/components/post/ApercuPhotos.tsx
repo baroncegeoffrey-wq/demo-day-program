@@ -8,6 +8,7 @@ import type { Media } from "@/lib/posts";
 
 export function ApercuPhotos({ medias, compte, legende }: { medias: Media[]; compte: string; legende?: string }) {
   const [vue, setVue] = useState(0);
+  const [absentes, setAbsentes] = useState<string[]>([]); // fichiers introuvables
   const bande = useRef<HTMLDivElement>(null);
   const nom = compte.replace(/^@/, "");
   const n = medias.length;
@@ -21,10 +22,15 @@ export function ApercuPhotos({ medias, compte, legende }: { medias: Media[]; com
       <div className="relative">
         <div ref={bande} onScroll={(e) => setVue(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
           className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]">
-          {medias.map((m, i) => (
+          {medias.map((m, i) => (m.url && !absentes.includes(m.id) ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={m.id} src={m.url} alt={`Photo ${i + 1} sur ${n}`} draggable={false} className="aspect-[4/5] w-full flex-none snap-center bg-plum object-cover" />
-          ))}
+            <img key={m.id} src={m.url} alt={`Photo ${i + 1} sur ${n}`} draggable={false} onError={() => setAbsentes((x) => [...x, m.id])}
+              className="aspect-[4/5] w-full flex-none snap-center bg-plum object-cover" />
+          ) : (
+            <span key={m.id} className="grid aspect-[4/5] w-full flex-none snap-center place-items-center bg-soft px-8 text-center text-[14px] text-muted">
+              Cette photo n&apos;est plus disponible dans l&apos;app.
+            </span>
+          )))}
         </div>
         {n > 1 && <span className="absolute right-3 top-3 rounded-full bg-plum/75 px-2.5 py-1 text-[12px] font-bold text-cream">{vue + 1}/{n}</span>}
       </div>
