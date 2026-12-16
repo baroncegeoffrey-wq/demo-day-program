@@ -47,7 +47,7 @@ export async function appelerGemini(parts: unknown[], schema: unknown): Promise<
           console.warn(`Gemini (${modele}) refuse le schéma, nouvel essai sans :`, detail.slice(0, 300));
           // Si c'est le nombre d'images par seconde qu'il refuse, on lui laisse son réglage habituel
           const simples = /fps|video_?metadata/i.test(detail)
-            ? parts.map((p) => { const { video_metadata: _, ...reste } = p as Record<string, unknown>; return reste; }) : parts;
+            ? parts.map((p) => { const q = { ...(p as Record<string, unknown>) }; delete q.video_metadata; return q; }) : parts;
           const avecSchema = [...simples, { text: "Réponds UNIQUEMENT avec un objet JSON qui respecte ce schéma :\n" + JSON.stringify(schema) }];
           r = await envoyer({ responseMimeType: "application/json", temperature: 0.7 }, avecSchema);
         }
