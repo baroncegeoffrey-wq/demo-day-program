@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icone } from "@/components/ui/Icone";
 import type { Effet, Plan, Storyboard } from "../../../supabase/functions/_shared/aides";
 import type { Media } from "@/lib/posts";
+import { arretsMusique } from "@/lib/rythme";
 
 const CADRAGE: Record<string, string> = {
   tres_large: "de loin : tout le décor doit être dans l'image", large: "en entier, de la tête aux pieds", moyen: "à la taille (de la tête à la ceinture)",
@@ -83,8 +84,30 @@ const DIRE: Record<Effet["type"], (e: Effet) => string> = {
   arret: (e) => `image figée${e.noir_et_blanc ? " en noir et blanc" : ""}`,
   texte: (e) => `texte « ${e.texte} »`,
 };
-// Une image figée dure dans le Reel, mais pas au tournage
-const aFilmer = (p: Plan) => Math.max(1, Math.round(p.duree_s - (p.effets ?? []).filter((e) => e.type === "arret").reduce((s, e) => s + e.fin_s - e.debut_s, 0)));
+
+// Une seule prise : on joue la scène sur la musique de l'original, et l'app recale tout au montage
+function JouerSurLeSon({ source, arrets }: { source: string; arrets: { debut_s: number }[] }) {
+  const son = useRef<HTMLAudioElement>(null);
+  const [joue, setJoue] = useState(false);
+  return (
+    <div className="card flex flex-col gap-2 !p-3 text-[13px]">
+      <p className="m-0 font-extrabold text-plum">♪ Joue la scène sur la musique</p>
+      {arrets.length > 0 && <p className="m-0 text-muted">La musique s&apos;arrête puis repart à <b className="text-plum">{arrets.map((a) => mmss(a.debut_s)).join(", ")}</b>. C&apos;est là que la scène doit s&apos;interrompre (le raté, la pause, le regard).</p>}
+      <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-muted">
+        <li>Lance d&apos;abord l&apos;enregistrement.</li>
+        <li>Sur un <b className="text-plum">2e téléphone</b>, ouvre cette page et lance le son, fort.</li>
+        <li>Joue sur la musique, jusqu&apos;au bout du son.</li>
+      </ol>
+      <p className="m-0 text-muted">Au montage, garde « Le son de la vidéo d&apos;origine » : l&apos;app reconnaît la musique dans ta prise et cale tout dessus.</p>
+      <audio ref={son} src={source} preload="none" onEnded={() => setJoue(false)} onPause={() => setJoue(false)} onPlay={() => setJoue(true)} />
+      <button type="button" className="btn btn-ghost !min-h-11 !text-sm" onClick={() => {
+        const a = son.current;
+        if (!a) return;
+        if (joue) a.pause(); else { a.currentTime = 0; a.play().catch(() => {}); }
+      }}>{joue ? "■ Arrêter le son" : "▶ Lancer le son (sur le 2e téléphone)"}</button>
+    </div>
+  );
+}
 
 function AuMontage({ effets }: { effets: Effet[] }) {
   return (
@@ -132,6 +155,12 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
   const [vue, setVue] = useState<"original" | "toi">("original");
   const [grille, setGrille] = useState(true);
   const [t, setT] = useState(0);
+  const [arrets, setArrets] = useState<{ debut_s: number }[]>([]);
+  useEffect(() => {
+    let fini = false;
+    if (n === 1 && source) arretsMusique(source).then((a) => { if (!fini) setArrets(a); });
+    return () => { fini = true; };
+  }, [n, source]);
   const camera = useRef<HTMLInputElement>(null);
   const galerie = useRef<HTMLInputElement>(null);
   const ajoutes = plans.filter((q) => medias[q.numero]).length;
@@ -239,7 +268,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                   POSE[p.mouvement] ?? "Pose ton téléphone",
                   `Place-le ${ANGLE[p.angle] ?? "en face"}`,
                   `Cadre ${CADRAGE[p.cadrage] ?? "à la taille"}`,
-                  `Lance, fais l'action, et filme ${aFilmer(p) + 2} s (2 s de marge, on coupe au montage)`,
+                  `Lance, fais l'action, et filme ${n === 1 && source ? p.duree_s + 6 : p.duree_s + 2} s (avec de la marge, on coupe au montage)`,
                 ].map((g, k) => (
                   <li key={k} className="flex gap-2">
                     <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-soft text-[11px] font-extrabold text-lagoon">{k + 1}</span>
@@ -256,6 +285,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
               {p.texte_ecran && <p className="m-0"><b className="text-plum">Texte ajouté au montage :</b> <span className="text-muted">« {p.texte_ecran} »</span></p>}
               {p.astuce && <p className="m-0"><b className="text-plum">Astuce :</b> <span className="text-muted">{p.astuce}</span></p>}
             </div>
+            {n === 1 && source && !!p.effets?.length && <JouerSurLeSon source={source} arrets={arrets} />}
             {!!p.effets?.length && <AuMontage effets={p.effets} />}
           </section>
         );

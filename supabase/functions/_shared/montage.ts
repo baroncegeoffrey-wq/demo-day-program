@@ -380,7 +380,7 @@ export interface Morceau {
 }
 
 export function decouperPrise<P extends { texte_ecran: string | null; duree_s: number; vitesse?: number; debut_s?: number; effets?: Effet[] }>(
-  plan: P, dureeClip?: number | null, rythme?: Rythme | null,
+  plan: P, dureeClip?: number | null, rythme?: Rythme | null, synchro = false,
 ): (P | (Omit<P, keyof Morceau> & Morceau))[] {
   const effets = plan.effets ?? [];
   if (!effets.length) return [plan];
@@ -388,13 +388,15 @@ export function decouperPrise<P extends { texte_ecran: string | null; duree_s: n
   const gele = effets.filter((e) => e.type === "arret").reduce((s, e) => s + e.fin_s - e.debut_s, 0);
   // Sa prise est plus courte que l'original : tout se resserre dans la même proportion
   const filme = Math.max(0.5, plan.duree_s - gele) * vitesse;
-  const ratio = dureeClip && dureeClip - depart > 0.5 ? Math.min(1, (dureeClip - depart - 0.05) / filme) : 1;
+  // synchro : la scène a été jouée sur le son de l'original. On ne resserre rien et on ne décale rien :
+  // à la seconde 22 du Reel, on voit la seconde 22 de la scène. Si la prise est trop courte, le Reel s'arrête avec elle.
+  const ratio = synchro ? 1 : dureeClip && dureeClip - depart > 0.5 ? Math.min(1, (dureeClip - depart - 0.05) / filme) : 1;
   // Avec une musique : les effets tombent sur un temps
   const caler = (t: number) => {
     const u = t * ratio;
     return rythme && rythme.periode > 0.2 && u > 0.1 ? Math.max(0, rythme.phase + Math.round((u - rythme.phase) / rythme.periode) * rythme.periode) : u;
   };
-  const fin = plan.duree_s * ratio;
+  const fin = synchro && dureeClip && dureeClip - depart > 0.5 ? Math.min(plan.duree_s, (dureeClip - depart - 0.05) / vitesse) : plan.duree_s * ratio;
   const cales = effets.map((e) => ({ ...e, debut_s: Math.min(fin, caler(e.debut_s)), fin_s: e.fin_s >= plan.duree_s - 0.2 ? fin : Math.min(fin, caler(e.fin_s)) }))
     .filter((e) => e.fin_s - e.debut_s >= 0.2);
   const bornes = [0, ...cales.flatMap((e) => [e.debut_s, e.fin_s]), fin].sort((a, b) => a - b)
@@ -414,8 +416,80 @@ export function decouperPrise<P extends { texte_ecran: string | null; duree_s: n
       texte_ecran: texte, texte_pose: texte !== null && texte === texteAvant,
       recadrage: zoom ? { x: zoom.x, y: zoom.y, force: zoom.force } : null, fige: !!arret, noir_et_blanc: !!arret?.noir_et_blanc,
     };
-    if (!arret) clip += (b - a) * vitesse;
+    if (!arret || synchro) clip += (b - a) * vitesse;
     texteAvant = texte;
     return morceau;
   });
+}
+
+// ---------- Jouer la scène sur le son de l'original ----------
+// Exemple avec le champagne : la musique s'arrête à chaque raté, puis repart. Léa la lance fort sur un 2e téléphone et
+// joue la scène dessus. Son micro l'enregistre : on retrouve à quel moment de sa prise la musique démarre, et tout tombe juste.
+
+export const PAS_SON = 0.02; // une mesure toutes les 20 ms
+
+// L'énergie du son dans trois bandes (graves, médiums, aigus), une valeur toutes les 20 ms
+export function enveloppes(son: ArrayLike<number>, taux: number): number[][] {
+  const fenetre = Math.round(taux * PAS_SON), n = Math.floor(son.length / fenetre);
+  const a = Math.exp((-2 * Math.PI * 250) / taux), b = Math.exp((-2 * Math.PI * 2000) / taux);
+  const bandes: number[][] = [[], [], []];
+  let bas = 0, moyen = 0;
+  for (let i = 0; i < n; i++) {
+    const e = [0, 0, 0];
+    for (let j = i * fenetre; j < (i + 1) * fenetre; j++) {
+      bas = a * bas + (1 - a) * son[j];
+      moyen = b * moyen + (1 - b) * son[j];
+      e[0] += bas * bas; e[1] += (moyen - bas) ** 2; e[2] += (son[j] - moyen) ** 2;
+    }
+    e.forEach((x, k) => bandes[k].push(Math.sqrt(x / fenetre)));
+  }
+  return bandes;
+}
+
+// Les moments où la musique s'arrête (au moins 0,5 s), en secondes
+export function silences(bandes: number[][]): { debut_s: number; fin_s: number }[] {
+  const n = bandes[0].length, large = Math.round(0.1 / PAS_SON);
+  const fort = Array.from({ length: n }, (_, i) => Math.hypot(...bandes.map((x) => x[i])));
+  const lisse = fort.map((_, i) => { const l = fort.slice(Math.max(0, i - large), i + large + 1); return l.reduce((x, y) => x + y, 0) / l.length; });
+  const seuil = 0.35 * ([...lisse].sort((x, y) => x - y)[Math.floor(n * 0.6)] ?? 0);
+  const trous: { debut_s: number; fin_s: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    if (lisse[i] >= seuil) continue;
+    let j = i;
+    while (j < n && lisse[j] < seuil) j++;
+    const avant = trous[trous.length - 1];
+    if (avant && i * PAS_SON - avant.fin_s < 0.5) avant.fin_s = j * PAS_SON; else trous.push({ debut_s: i * PAS_SON, fin_s: j * PAS_SON });
+    i = j;
+  }
+  return trous.filter((t) => t.fin_s - t.debut_s >= 0.5 && t.debut_s > 0.3 && t.fin_s < n * PAS_SON - 0.3)
+    .map((t) => ({ debut_s: Math.round(t.debut_s * 10) / 10, fin_s: Math.round(t.fin_s * 10) / 10 }));
+}
+
+// À quel moment du clip l'original commence-t-il ? null si on ne le reconnaît pas (musique pas lancée, ou trop faible)
+export function trouverDecalage(clip: number[][], original: number[][]): number | null {
+  // Les variations comptent, pas le volume : le micro d'un téléphone n'entend pas comme le fichier d'origine
+  const variations = (b: number[]) => {
+    const l = b.map((x) => Math.log(x + 1e-4));
+    const v = l.map((x, i) => Math.max(-1.5, Math.min(1.5, x - l[Math.max(0, i - 3)])));
+    const m = v.reduce((x, y) => x + y, 0) / v.length;
+    return v.map((x) => x - m);
+  };
+  const c = clip.map(variations), o = original.map(variations);
+  const nc = c[0].length, no = o[0].length, minimum = Math.min(no, Math.round(5 / PAS_SON));
+  const scores: number[] = [];
+  for (let d = 0; d + minimum <= nc; d++) {
+    const n = Math.min(no, nc - d);
+    let total = 0;
+    for (let k = 0; k < c.length; k++) {
+      let xy = 0, xx = 0, yy = 0;
+      for (let i = 0; i < n; i++) { const x = c[k][d + i], y = o[k][i]; xy += x * y; xx += x * x; yy += y * y; }
+      total += xy / Math.sqrt(xx * yy + 1e-9);
+    }
+    scores.push(total / c.length);
+  }
+  if (!scores.length) return null;
+  const meilleur = scores.reduce((m, x, i) => (x > scores[m] ? i : m), 0);
+  // Le bon calage doit être net, et meilleur que tous les autres (une musique se répète) : sinon on préfère ne rien affirmer
+  const second = scores.reduce((m, x, i) => (Math.abs(i - meilleur) * PAS_SON > 0.15 && x > m ? x : m), -1);
+  return scores[meilleur] > 0.2 && scores[meilleur] - second > 0.04 ? Math.round(meilleur * PAS_SON * 100) / 100 : null;
 }

@@ -4,7 +4,7 @@
 // « attaques » (les moments où le son cogne : grosse caisse, claquement) et on en déduit le tempo.
 // Le montage met ensuite chaque coupe sur un temps (voir calerSurTemps).
 
-import { estimerTempo, type Rythme } from "../../supabase/functions/_shared/montage";
+import { enveloppes, estimerTempo, silences, trouverDecalage, type Rythme } from "../../supabase/functions/_shared/montage";
 
 const cache = new Map<string, Promise<Rythme | null>>();
 
@@ -77,4 +77,29 @@ export function dureeClip(url: string): Promise<number | null> {
     v.addEventListener("error", () => finir(null), { once: true });
     v.src = url;
   });
+}
+
+// Le son d'une vidéo, en trois bandes d'énergie (voir enveloppes). 60 s au plus : un Reel n'en fait pas davantage.
+const bandes = new Map<string, Promise<number[][] | null>>();
+function lireBandes(url: string): Promise<number[][] | null> {
+  if (!bandes.has(url)) bandes.set(url, (async () => {
+    const donnees = await (await fetch(url)).arrayBuffer();
+    // 16 000 mesures par seconde suffisent, et le calcul reste rapide sur un téléphone
+    const ctx = new OfflineAudioContext(1, 16000, 16000);
+    const son = await new Promise<AudioBuffer>((ok, ko) => ctx.decodeAudioData(donnees, ok, ko));
+    return enveloppes(son.getChannelData(0).subarray(0, 60 * son.sampleRate), son.sampleRate);
+  })().catch(() => null));
+  return bandes.get(url)!;
+}
+
+// Les moments où la musique de l'original s'arrête
+export async function arretsMusique(url: string) {
+  const b = await lireBandes(url);
+  return b ? silences(b) : [];
+}
+
+// Quand la musique de l'original démarre dans la prise de Léa (null : on ne l'entend pas)
+export async function calerSurOriginal(clip: string, original: string): Promise<number | null> {
+  const [c, o] = await Promise.all([lireBandes(clip), lireBandes(original)]);
+  return c && o ? trouverDecalage(c, o) : null;
 }

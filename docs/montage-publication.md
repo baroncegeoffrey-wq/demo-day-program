@@ -150,3 +150,15 @@ Exemple avec Léa : son plan de bougies filmé le soir est sombre et jaune. Il r
 - Remotion compressait chaque image en JPEG 80 avant la vidéo. On est à 96.
 - Un Reel de 11 s prenait 4 min sur une seule machine (mesuré sur Vercel le 16/12), pour une limite de 5 min. Le rendu est maintenant **partagé entre 2 à 5 machines**, plus une pour le son, puis recollé sans perte (`src/lib/assembler.ts`). Chaque Reel consomme donc plusieurs machines Vercel : on évite de « Remonter » pour rien.
 - Aucun effet ne rattrape une vidéo floue ou filmée dans le noir.
+
+## Mise à jour du 16/12 (après-midi) : jouer la scène sur la musique
+
+**Le problème.** Dans certains Reels, la musique s'arrête puis repart. Celui du champagne : elle se coupe à chaque raté. Si Léa joue la scène à son rythme, les coupures tombent à côté.
+
+**La solution.** Léa lance le son de l'original sur un 2e téléphone et joue la scène dessus.
+
+1. Le guide « À filmer » montre quand la musique s'arrête (`silences`) et donne un bouton pour la lancer.
+2. Au montage, l'app reconnaît la musique dans la prise et trouve quand elle démarre (`trouverDecalage`).
+3. Le montage commence à ce moment-là. Les zooms, l'arrêt sur image et le texte restent aux mêmes secondes que dans l'original (`decouperPrise` avec `synchro`).
+
+Si la musique ne s'entend pas dans la prise, l'app le dit. Cela ne sert que pour une prise unique avec « Le son de la vidéo d'origine ».
