@@ -24,6 +24,20 @@ export function lireAide(idee: { storyboard: string | null; composition_image: s
   }
 }
 
+// Ce qu'on dit quand une fonction Supabase échoue : son propre message s'il y en a un, sinon une phrase claire.
+// Jamais « Edge Function returned a non-2xx status code ».
+export async function messageErreur(error: unknown): Promise<string> {
+  const reponse = (error as { context?: unknown } | null)?.context;
+  if (reponse instanceof Response) {
+    const corps = await reponse.clone().json().catch(() => null);
+    if (typeof corps?.erreur === "string") return corps.erreur;
+    if ([504, 546].includes(reponse.status)) return "C'était trop long, la préparation s'est arrêtée. Réessaie dans une minute.";
+    if (reponse.status === 429 || reponse.status === 503) return "Il y a beaucoup de monde en ce moment. Réessaie dans une minute.";
+    return "Ça n'a pas marché de notre côté. Réessaie dans une minute.";
+  }
+  return "La connexion a coupé. Vérifie ton réseau et réessaie.";
+}
+
 // Demande à Gemini (via la fonction Supabase) de générer l'aide d'une idée gardée.
 // Compter 10 à 40 secondes : afficher un écran d'attente.
 export async function genererAide(supabase: SupabaseClient, ideeId: string, forcer = false): Promise<Aide> {
@@ -34,13 +48,7 @@ export async function genererAide(supabase: SupabaseClient, ideeId: string, forc
     ({ data, error } = await supabase.functions.invoke("generer-aides", { body: { idee_id: ideeId, forcer } }));
   }
   if (error) {
-    // La fonction renvoie { erreur } en JSON : on affiche ce message plutôt que « non-2xx status code »
-    const reponse = (error as { context?: unknown }).context;
-    if (reponse instanceof Response) {
-      const corps = await reponse.json().catch(() => null);
-      if (corps?.erreur) throw new Error(corps.erreur);
-    }
-    throw new Error(error.message);
+    throw new Error(await messageErreur(error));
   }
   if (data?.erreur) throw new Error(data.erreur);
   return data.aide as Aide;
@@ -57,12 +65,7 @@ export async function reecrireLegende(
     supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "legende", consigne, legende } }), tropLong,
   ]);
   if (error) {
-    const reponse = (error as { context?: unknown }).context;
-    if (reponse instanceof Response) {
-      const corps = await reponse.json().catch(() => null);
-      if (corps?.erreur) throw new Error(corps.erreur);
-    }
-    throw new Error(error.message);
+    throw new Error(await messageErreur(error));
   }
   if (!data?.legende) throw new Error("Gemini n'a pas proposé de légende. Réessaie.");
   return data;
@@ -77,12 +80,7 @@ export async function chercherIdees(supabase: SupabaseClient): Promise<{ idees_c
     ({ data, error } = await supabase.functions.invoke("chercher-idees", { body: {} }));
   }
   if (error) {
-    const reponse = (error as { context?: unknown }).context;
-    if (reponse instanceof Response) {
-      const corps = await reponse.json().catch(() => null);
-      if (corps?.erreur) throw new Error(corps.erreur);
-    }
-    throw new Error(error.message);
+    throw new Error(await messageErreur(error));
   }
   return { idees_creees: data?.idees_creees ?? 0, erreurs: data?.erreurs ?? {} };
 }

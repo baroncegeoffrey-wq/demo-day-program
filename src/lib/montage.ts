@@ -7,7 +7,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Post } from "@/lib/posts";
-import { FONCTION_AIDES } from "@/lib/aides";
+import { FONCTION_AIDES, messageErreur } from "@/lib/aides";
 import { normaliserReglages, type PlanPourRetouche, type Reglages } from "../../supabase/functions/_shared/montage";
 import type { Son } from "../../supabase/functions/_shared/publication";
 import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type ReelProps } from "@/components/reel/ReelComposition";
@@ -123,14 +123,7 @@ export function audioChoisi(son: Son | null, debutOriginal = 0): Audio {
     : { id: "aucun", titre: "Sans musique", integre: true };
 }
 
-async function erreurDe(error: unknown): Promise<Error> {
-  const reponse = (error as { context?: unknown }).context;
-  if (reponse instanceof Response) {
-    const corps = await reponse.json().catch(() => null);
-    if (corps?.erreur) return new Error(corps.erreur);
-  }
-  return new Error((error as Error).message ?? String(error));
-}
+const erreurDe = async (e: unknown) => new Error(await messageErreur(e));
 
 // Les réglages enregistrés dans post.montage, et la date de leur dernière modification
 export function lireReglages(montage: unknown): { reglages: Reglages; maj: string | null } {

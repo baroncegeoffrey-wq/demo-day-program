@@ -201,7 +201,7 @@ function AideIdee() {
         <ChoixMusique audio={audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={vueReel === "musique"} />
       )}
       {idee && aide?.type === "video" && etat === "pret" && vueReel === "storyboard" && (
-        <StoryboardViewer sonChoisi={audio?.id ?? null} storyboard={aide} urlPost={idee.url_post} source={source} apercu={apercu} medias={medias} envoi={envoi}
+        <StoryboardViewer sonChoisi={audio?.id ?? null} storyboard={aide} urlPost={idee.url_post} source={source} sansVideo={sourceAudible !== null && !source} apercu={apercu} medias={medias} envoi={envoi}
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
       {idee && aide?.type === "photo" && etat === "pret" && (
