@@ -382,8 +382,16 @@ function PostEcran() {
 
       <label className="flex flex-col gap-1.5">
         <span className="flex justify-between text-[15px] font-extrabold">Ta légende <span className="text-[13px] font-semibold text-muted">proposée, à ta façon</span></span>
-        <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4} disabled={reecriture !== null}
-          className={`champ !min-h-28 resize-y py-3 leading-snug ${reecriture ? "animate-pulse" : ""}`} />
+        <span className="relative block">
+          <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4} disabled={reecriture !== null}
+            className="champ !min-h-28 w-full resize-y py-3 leading-snug" />
+          {reecriture !== null && (
+            <span role="status" className="absolute inset-0 flex items-center justify-center gap-3 rounded-2xl bg-paper/90 text-[15px] font-extrabold text-lagoon">
+              <span aria-hidden className="h-6 w-6 animate-spin rounded-full border-[3px] border-line border-t-lagoon" />
+              L&apos;IA réécrit ta légende…
+            </span>
+          )}
+        </span>
       </label>
       <div className="-mt-2 flex flex-col gap-1.5">
         <span className="text-xs font-extrabold text-muted">✦ Réécrire avec l&apos;IA</span>
@@ -391,7 +399,7 @@ function PostEcran() {
           {[["plus_court", "Plus court"], ["plus_drole", "Plus drôle"], ["question", "Avec une question"], ["plus_pro", "Plus pro"]].map(([c, l]) => (
             <button key={c} disabled={reecriture !== null} onClick={() => reecrire(c)}
               className={`chip chip-o !min-h-9 !px-3 !text-[13px] ${reecriture === c ? "!border-lagoon !text-lagoon" : ""}`}>
-              {reecriture === c ? "…" : l}
+              {l}
             </button>
           ))}
         </div>

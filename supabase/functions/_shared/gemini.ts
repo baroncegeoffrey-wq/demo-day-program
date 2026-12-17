@@ -107,3 +107,41 @@ export async function appelerGemini(parts: unknown[], schema: unknown, { tempera
   if (vide && abandonnes.size === GEMINI_MODELES.length) throw new GeminiVide("Gemini n'a renvoyé aucun texte (contenu bloqué ou réponse vide).");
   throw new GeminiSature(derniere);
 }
+
+// Dépose un fichier (la vidéo du post source) chez Gemini, une seule fois, et rend son lien (gardé 48 h par Google).
+// Avant, la vidéo partait en texte dans chaque demande : la fonction dépassait son temps de calcul (erreur 546).
+// Exemple : 12 Mo de vidéo, 2 demandes et 1 modèle de secours = 48 Mo de texte à fabriquer. Maintenant : 12 Mo envoyés une fois.
+export async function deposerFichier(octets: Uint8Array<ArrayBuffer>, mime: string, attenteMs = 30_000): Promise<string | null> {
+  const API = "https://generativelanguage.googleapis.com";
+  const fin = Date.now() + attenteMs;
+  const signal = () => AbortSignal.timeout(Math.max(1_000, fin - Date.now()));
+  try {
+    const depart = await fetch(`${API}/upload/v1beta/files`, {
+      method: "POST", signal: signal(),
+      headers: {
+        "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json", "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": String(octets.byteLength), "X-Goog-Upload-Header-Content-Type": mime,
+      },
+      body: JSON.stringify({ file: { display_name: "source" } }),
+    });
+    const adresse = depart.headers.get("x-goog-upload-url");
+    await depart.body?.cancel();
+    if (!depart.ok || !adresse) throw new Error(`dépôt refusé (${depart.status})`);
+    const envoi = await fetch(adresse, {
+      method: "POST", signal: signal(), headers: { "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize" }, body: octets,
+    });
+    if (!envoi.ok) throw new Error(`envoi refusé (${envoi.status})`);
+    let fichier = (await envoi.json())?.file as { name?: string; uri?: string; state?: string } | undefined;
+    // Une vidéo est préparée quelques secondes par Google avant d'être lisible
+    while (fichier?.state === "PROCESSING" && Date.now() < fin - 1_500) {
+      await new Promise((ok) => setTimeout(ok, 1_500));
+      const r = await fetch(`${API}/v1beta/${fichier.name}`, { headers: { "x-goog-api-key": GEMINI_API_KEY }, signal: signal() });
+      if (r.ok) fichier = await r.json(); else await r.body?.cancel();
+    }
+    if (!fichier?.uri || (fichier.state && fichier.state !== "ACTIVE")) throw new Error(`fichier pas prêt (${fichier?.state ?? "?"})`);
+    return fichier.uri;
+  } catch (e) {
+    console.warn("Gemini : dépôt de la vidéo impossible,", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
