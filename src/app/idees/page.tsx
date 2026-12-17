@@ -24,7 +24,7 @@ import { Ecran, Vide } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { Feuille } from "@/components/ui/Feuille";
 import { supabase, type Idee } from "@/lib/supabase";
-import { chercherIdees, genererAide, lireAide } from "@/lib/aides";
+import { chercherIdees, genererAide, lireAide, titreIdee } from "@/lib/aides";
 import { jourLong, nombre } from "@/lib/format";
 import { Miniature } from "./ApercuIdee";
 import { CarteSwipe } from "./CarteSwipe";
@@ -60,7 +60,12 @@ function semaine(): { cle: string; date: Date }[] {
 }
 
 type Etape = "preparation" | "a_filmer" | "en_cours" | "programme" | "publie";
-interface Gardee { idee: Idee; etape: Etape; datePost: string | null }
+// Le message de Gemini saturé est long (4 lignes) : on le dit en 2 lignes pour garder la semaine à l'écran
+function messageCourt(e: string): string {
+  return /IA qui trie/.test(e) ? "Le tri des idées est saturé chez Google. Tes idées sont gardées : réessaie dans quelques minutes." : e;
+}
+
+interface Gardee { idee: Idee; etape: Etape; datePost: string | null; postId: string | null }
 
 // Ce qu'on peut faire d'ici sur une idée de la semaine. On ne touche qu'à idee, jamais aux posts ni aux médias :
 // - sans post : changer de jour et retirer ;
@@ -110,12 +115,13 @@ function Idees() {
     const sb = supabase();
     const [{ data: i }, { data: p }] = await Promise.all([
       sb.from("idee").select("*").eq("statut", "gardee"),
-      sb.from("post").select("idee_id, statut, date_publication"),
+      sb.from("post").select("id, idee_id, statut, date_publication"),
     ]);
     const cles = new Set(jours.map((j) => j.cle));
-    const lignes = (p ?? []) as { idee_id: string; statut: string; date_publication: string | null }[];
+    const lignes = (p ?? []) as { id: string; idee_id: string; statut: string; date_publication: string | null }[];
     const posts = new Map(lignes.map((x) => [x.idee_id, x.statut]));
     const dates = new Map(lignes.map((x) => [x.idee_id, x.date_publication]));
+    const ids = new Map(lignes.map((x) => [x.idee_id, x.id]));
     // Une idée sans jour dont le brouillon a déjà une date : elle prend le jour de cette date (on ne touche pas au post).
     // Une fois le jour écrit, elle n'est plus « sans jour » : ça ne se fait qu'une fois par idée.
     // Exemple : « Le cadeau ultime pour maman », gardée le 15/12, brouillon daté du 16/12 → jour_prevu = 2026-12-16.
@@ -130,7 +136,7 @@ function Idees() {
       .map((idee) => {
         const post = posts.get(idee.id);
         const etape: Etape = post === "publie" ? "publie" : post === "programme" ? "programme" : post ? "en_cours" : lireAide(idee) ? "a_filmer" : "preparation";
-        return { idee, etape, datePost: dates.get(idee.id) ?? null };
+        return { idee, etape, datePost: dates.get(idee.id) ?? null, postId: ids.get(idee.id) ?? null };
       })
       .sort((a, b) => (a.idee.jour_prevu ?? "9").localeCompare(b.idee.jour_prevu ?? "9"));
   }, [jours]);
@@ -157,7 +163,7 @@ function Idees() {
     if (error) { setErreur(error.message); return; }
     if (statut === "gardee") {
       if (gardees.length + 1 >= rythme) setVientDeRemplir(true); // la dernière place : message après le choix du jour
-      setGardees((g) => [...g, { idee: { ...idee, statut: "gardee" }, etape: "preparation", datePost: null }]);
+      setGardees((g) => [...g, { idee: { ...idee, statut: "gardee" }, etape: "preparation", datePost: null, postId: null }]);
       setAPlanifier(idee); // étape « Planifier »
       genererAide(supabase(), idee.id)
         .then(() => lireGardees().then(setGardees))
@@ -219,7 +225,13 @@ function Idees() {
     <Ecran>
       <h1 className="text-[24px] leading-tight">Tes idées <em>de la semaine</em></h1>
 
-      {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
+      {/* Message court sur 2 lignes au plus, refermable : la semaine reste visible au-dessus de la barre du bas */}
+      {erreur && (
+        <div role="alert" className="flex items-start gap-2 rounded-2xl border border-plum/20 bg-plum/5 py-1.5 pl-3 pr-1 text-[13px] leading-snug">
+          <p className="m-0 line-clamp-2 flex-1 py-1" title={erreur}>{messageCourt(erreur)}</p>
+          <button type="button" onClick={() => setErreur(null)} aria-label="Fermer le message" className="grid h-8 w-8 flex-none place-items-center text-muted">✕</button>
+        </div>
+      )}
       {idees === null && !erreur && <Chargement texte="On cherche ce qui marche dans ta niche..." />}
 
       {/* Semaine pleine : plus de pile ni de ✕ / ♥ */}
@@ -275,7 +287,7 @@ function Idees() {
             );
             return duJour[0]
               ? <button key={j.cle} type="button" onClick={() => setChoix({ liste: duJour, i: 0 })}
-                  aria-label={`${j.date.toLocaleDateString("fr-FR", { weekday: "long" })} : ${duJour[0].idee.titre}`} className="flex flex-col items-center gap-1">{contenu}</button>
+                  aria-label={`${j.date.toLocaleDateString("fr-FR", { weekday: "long" })} : ${titreIdee(duJour[0].idee)}`} className="flex flex-col items-center gap-1">{contenu}</button>
               : <div key={j.cle} className="flex flex-col items-center gap-1">{contenu}</div>;
           })}
         </div>
@@ -289,7 +301,7 @@ function Idees() {
                   className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-lagoon bg-paper p-1.5 pr-3 text-left">
                   <Miniature idee={x.idee} className="h-14 w-8" />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <b className="truncate text-[14px]">{x.idee.titre}</b>
+                    <b className="truncate text-[14px]">{titreIdee(x.idee)}</b>
                     <span className="text-[12px] font-extrabold text-lagoon">Jour à choisir ›</span>
                   </span>
                 </button>
@@ -319,7 +331,7 @@ function Idees() {
           {choix.liste.length > 1 && (
             <div className="flex gap-2">
               {choix.liste.map((x, k) => (
-                <button key={x.idee.id} type="button" aria-label={x.idee.titre} onClick={() => setChoix({ liste: choix.liste, i: k })}
+                <button key={x.idee.id} type="button" aria-label={titreIdee(x.idee)} onClick={() => setChoix({ liste: choix.liste, i: k })}
                   className={`rounded-lg p-0.5 ${k === choix.i ? "ring-2 ring-lagoon" : "opacity-60"}`}>
                   <Miniature idee={x.idee} className="h-12 w-7" />
                 </button>
@@ -329,7 +341,7 @@ function Idees() {
           <div className="flex gap-3">
             <Miniature idee={g.idee} className="h-24 w-[54px]" />
             <div className="flex min-w-0 flex-col gap-1">
-              <b className="line-clamp-3 font-titre text-lg leading-tight">{g.idee.titre}</b>
+              <b className="line-clamp-3 font-titre text-lg leading-tight">{titreIdee(g.idee)}</b>
               <span className="text-sm font-bold capitalize text-muted">{g.idee.jour_prevu ? jourLong(`${g.idee.jour_prevu}T12:00:00`) : "Jour à choisir"}</span>
               <Link href={`/idees/${g.idee.id}`} className="lien self-start text-sm">Ouvrir le guide ›</Link>
             </div>
@@ -354,7 +366,7 @@ function Idees() {
           )}
           {d?.retirer && <button type="button" className="btn btn-ghost" onClick={() => retirer([g.idee.id]).then(() => setChoix(null))}>Retirer de ma semaine</button>}
           {d && !d.changer && g.etape !== "publie" && (
-            <Link href={g.etape === "en_cours" ? "/creer" : "/calendrier"} className="btn btn-ghost">
+            <Link href={g.etape === "en_cours" ? (g.postId ? `/posts/${g.postId}` : "/creer") : "/calendrier"} className="btn btn-ghost">
               {g.etape === "en_cours" ? "Aller dans Créer" : "Aller au calendrier"} <Icone nom="fleche" taille={18} />
             </Link>
           )}
@@ -376,7 +388,7 @@ function Idees() {
       {/* « Pourquoi on te la propose » : s'ouvre en touchant le titre */}
       <Feuille ouverte={pourquoi && !!carte} onFermer={() => setPourquoi(false)} titre="Pourquoi on te la propose">
         {carte && <>
-          <p className="m-0 font-titre text-lg leading-tight">{carte.titre}</p>
+          <p className="m-0 font-titre text-lg leading-tight">{titreIdee(carte)}</p>
           <p className="insight m-0">{enClair(carte)}</p>
           {ratio(carte) && <p className="m-0 text-sm text-muted">×{Math.round(ratio(carte)!)} sa moyenne chez {carte.compte_source}.</p>}
         </>}

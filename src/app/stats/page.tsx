@@ -75,6 +75,10 @@ function StatsInstagram() {
 
   const p = PERIODES.find((x) => x.id === periode)!;
   const b = bilan(stats, periode);
+  // Nos 24 posts ne remontent pas jusqu'au début de la période : la phrase dit ce qu'on a vraiment lu
+  const texte = !b.coupee ? p.texte
+    : periode === "mois" ? (b.cases > 1 ? `ces ${b.cases} dernières semaines` : "cette semaine")
+    : `depuis le ${b.depuis.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
   const cartes: { t: string; c: Chiffre; v: string }[] = [
     b.vues ? { t: "Vues", c: b.vues, v: nombre(b.vues.valeur) } : null,
     b.interactions ? { t: "J'aime + commentaires", c: b.interactions, v: nombre(b.interactions.valeur) } : null,
@@ -105,7 +109,7 @@ function StatsInstagram() {
       </div>
 
       {b.posts === 0 ? (
-        <p className="insight m-0">Aucun post publié {p.texte}. Les chiffres apparaissent dès ton prochain post.</p>
+        <p className="insight m-0">Aucun post publié {texte}. Les chiffres apparaissent dès ton prochain post.</p>
       ) : cartes.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <div className={`grid gap-2 ${cartes.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -118,7 +122,7 @@ function StatsInstagram() {
             ))}
           </div>
           <p className="m-0 text-[12px] text-muted">
-            {b.posts > 1 ? `Tes ${b.posts} posts publiés ${p.texte}, comparés` : `Ton post publié ${p.texte}, comparé`} à la période d&apos;avant quand on l&apos;a.
+            {b.posts > 1 ? `Tes ${b.posts} posts publiés ${texte}, comparés` : `Ton post publié ${texte}, comparé`} à la période d&apos;avant quand on l&apos;a.
           </p>
         </div>
       )}
@@ -162,7 +166,7 @@ function StatsInstagram() {
               <a key={x.id} href={x.lien ?? undefined} target="_blank" rel="noreferrer"
                 className={`relative block overflow-hidden rounded-2xl bg-plum ${i === 0 ? "col-span-2 aspect-[4/3]" : "aspect-[4/5]"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {x.image && <img src={x.image} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />}
+                {x.image && <img src={x.image} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_30%]" />}
                 <span className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-cream font-serif text-lg italic text-plum">{i + 1}</span>
                 <span className="absolute inset-x-0 bottom-0 flex flex-col bg-gradient-to-t from-plum/90 to-transparent px-3 pb-3 pt-10 text-cream">
                   <b className={`font-titre leading-tight ${i === 0 ? "text-2xl" : "text-base"}`}>

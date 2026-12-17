@@ -13,6 +13,7 @@
 import { useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { Icone } from "@/components/ui/Icone";
 import type { Idee } from "@/lib/supabase";
+import { titreIdee } from "@/lib/aides";
 import { Couverture, Miniature } from "./ApercuIdee";
 
 type Action = "gardee" | "ecartee";
@@ -120,8 +121,8 @@ export function CarteSwipe({ idees, rang, total, pleine, chiffres, onAction, onP
             <span>Ta version</span><span className="!text-muted">{rang} / {total}</span>
           </p>
           {/* Un toucher sur le titre : « Pourquoi on te la propose » */}
-          <button type="button" onClick={onPourquoi} className="text-left" aria-label={`${carte.titre}. Pourquoi on te la propose`}>
-            <h2 className="line-clamp-2 text-[16px] leading-tight">{carte.titre} <span className="text-lagoon">ⓘ</span></h2>
+          <button type="button" onClick={onPourquoi} className="text-left" aria-label={`${titreIdee(carte)}. Pourquoi on te la propose`}>
+            <h2 className="line-clamp-2 text-[16px] leading-tight">{titreIdee(carte)} <span className="text-lagoon">ⓘ</span></h2>
           </button>
           <p className="m-0 truncate text-[13px] font-bold text-muted">{chiffres(carte)}</p>
         </article>

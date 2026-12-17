@@ -55,16 +55,18 @@ export function FaireConnaissance({ onAnalyser }: { onAnalyser: (instagram: stri
     else setEtat({ t: "erreur", message: corps?.erreur ?? "Instagram ne répond pas. Réessaie dans un instant." });
   }, []);
 
-  // Préremplissage : ce qu'elle a déjà donné. Le site dans une requête à part (la colonne peut ne pas exister encore).
+  // Préremplissage : ce qu'elle a déjà donné (compte, rythme, site), en une seule lecture de sa ligne.
+  // « * » lit toutes les colonnes qui existent : pas d'erreur si site_web manquait encore.
+  // Le site ne remplace jamais ce qu'elle aurait déjà commencé à taper.
+  // Ex. Naali revient sur /niche : @naali_fr se reconnecte, rythme 3, site « naali.fr ».
   useEffect(() => {
-    const sb = supabase();
-    sb.from("creatrice").select("compte_instagram, posts_par_semaine").maybeSingle().then(({ data }) => {
-      if (data?.posts_par_semaine) setRythme(Math.min(7, Math.max(1, data.posts_par_semaine)));
-      const n = data?.compte_instagram ? nettoyer(data.compte_instagram) : "";
+    supabase().from("creatrice").select("*").maybeSingle().then(({ data, error }) => {
+      if (error) { console.warn("Préremplissage du profil impossible :", error.message); return; }
+      const ligne = (data ?? {}) as { compte_instagram?: string | null; posts_par_semaine?: number | null; site_web?: string | null };
+      if (ligne.posts_par_semaine) setRythme(Math.min(7, Math.max(1, ligne.posts_par_semaine)));
+      if (ligne.site_web) setSite((s) => s || ligne.site_web!);
+      const n = ligne.compte_instagram ? nettoyer(ligne.compte_instagram) : "";
       if (n) { setNom(n); connecter(n); }
-    });
-    sb.from("creatrice").select("site_web").maybeSingle().then(({ data, error }) => {
-      if (!error && data?.site_web) setSite(data.site_web as string);
     });
   }, [connecter]);
 

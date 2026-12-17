@@ -46,6 +46,12 @@ export async function lireStats(sb: SupabaseClient, compte: string): Promise<Sta
 // ---------- Les calculs ----------
 
 const moyenne = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+// La médiane : un seul Reel viral (789 k) ne fausse plus tout. Ex. [800, 900, 1 000, 1 200, 789 000] → 1 000
+const mediane = (xs: number[]) => {
+  if (!xs.length) return null;
+  const t = [...xs].sort((a, b) => a - b), m = Math.floor(t.length / 2);
+  return t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2;
+};
 const avecVues = (posts: PostInsta[]) => posts.filter((p): p is PostInsta & { vues: number } => typeof p.vues === "number");
 const ilYa = (jours: number) => Date.now() - jours * 86_400_000;
 const temps = (p: PostInsta) => (p.date ? new Date(p.date).getTime() : 0);
@@ -79,12 +85,14 @@ export const derniersJours = (posts: PostInsta[], jours: number, decalage = 0) =
 // Ses posts du plus récent au plus ancien
 const recents = (posts: PostInsta[]) => [...posts].sort((a, b) => temps(b) - temps(a));
 
-// Vues moyennes de ses 7 derniers posts comparées aux 7 d'avant (les posts sans vues ne comptent pas).
+// Vues MÉDIANES de ses 7 derniers posts comparées à celles des 7 d'avant (les posts sans vues ne comptent pas).
+// La médiane, et pas la moyenne : un seul Reel viral à 789 k dans les 7 d'avant donnait « −91 % » pour rien.
 // Ne dépend pas du calendrier : un compte qui n'a pas publié depuis 3 semaines a quand même ses 7 derniers posts.
 // null si l'un des deux groupes n'a aucun post avec des vues.
 export function evolutionDerniersPosts(posts: PostInsta[], n = 7): number | null {
   const r = recents(posts);
-  const a = vuesMoyennes(r.slice(0, n)), b = vuesMoyennes(r.slice(n, 2 * n));
+  const med = (xs: PostInsta[]) => mediane(avecVues(xs).map((p) => p.vues));
+  const a = med(r.slice(0, n)), b = med(r.slice(n, 2 * n));
   return a !== null && b ? (a - b) / b : null;
 }
 
@@ -99,11 +107,13 @@ export function derniersPosts(posts: PostInsta[], n = 7): { id: string; date: st
 // Le nombre de posts des 30 derniers jours (même 0)
 export const postsCeMois = (posts: PostInsta[]) => derniersJours(posts, 30).length;
 
-// « Tes Reels font 2,1× plus de vues que tes photos » : seulement si les deux existent et que l'écart est net
+// « Tes Reels font 2,1× plus de vues que tes photos » : médianes des vues, au moins 2 posts de chaque format,
+// et un écart net (×1,3). Sinon rien : un seul Reel viral ne suffit pas à conclure.
 export function reelsContrePhotos(posts: PostInsta[]): { phrase: string; fois: number; gagnant: "reel" | "photo" } | null {
   const v = avecVues(posts);
-  const r = moyenne(v.filter((p) => p.format === "reel").map((p) => p.vues));
-  const ph = moyenne(v.filter((p) => p.format !== "reel").map((p) => p.vues));
+  const med = (xs: number[]) => (xs.length >= 2 ? mediane(xs) : null);
+  const r = med(v.filter((p) => p.format === "reel").map((p) => p.vues));
+  const ph = med(v.filter((p) => p.format !== "reel").map((p) => p.vues));
   if (!r || !ph) return null;
   const fois = r >= ph ? r / ph : ph / r;
   if (fois < 1.3) return null;
@@ -113,24 +123,32 @@ export function reelsContrePhotos(posts: PostInsta[]): { phrase: string; fois: n
     : { phrase: `Tes photos font ${f}× plus de vues que tes Reels.`, fois, gagnant: "photo" };
 }
 
-// Son meilleur jour de publication (moyenne des vues par jour de la semaine, au moins 2 jours différents)
+// Son meilleur jour de publication : la médiane des vues de ce jour-là contre sa médiane habituelle.
+// Seulement les jours qui ont au moins 2 posts avec des vues, et un écart net (×1,3). Sinon null.
+// Ex. : mardi = 1 seul Reel viral → ce jour ne compte pas ; mardi = [3 000, 4 200] contre 1 000 d'habitude → « ×3,6 ».
 export function meilleurJour(posts: PostInsta[]): { jour: string; fois: number } | null {
   const v = avecVues(posts).filter((p) => p.date);
+  const base = mediane(v.map((p) => p.vues));
+  if (!base) return null;
   const parJour = new Map<number, number[]>();
   for (const p of v) { const j = new Date(p.date!).getDay(); parJour.set(j, [...(parJour.get(j) ?? []), p.vues]); }
-  if (parJour.size < 2) return null;
-  const base = moyenne(v.map((p) => p.vues))!;
-  const [j, vues] = [...parJour.entries()].sort((a, b) => moyenne(b[1])! - moyenne(a[1])!)[0];
-  const fois = moyenne(vues)! / base;
-  if (fois < 1.3 || vues.length < 2) return null;
-  const nom = new Date(2026, 0, 4 + j).toLocaleDateString("fr-FR", { weekday: "long" }); // 4 janvier 2026 = dimanche
-  return { jour: nom, fois };
+  const jours = [...parJour.entries()].filter(([, vues]) => vues.length >= 2).map(([j, vues]) => ({ j, fois: mediane(vues)! / base }));
+  if (jours.length < 2) return null;
+  const meilleur = jours.sort((a, b) => b.fois - a.fois)[0];
+  if (meilleur.fois < 1.3) return null;
+  const nom = new Date(2026, 0, 4 + meilleur.j).toLocaleDateString("fr-FR", { weekday: "long" }); // 4 janvier 2026 = dimanche
+  return { jour: nom, fois: meilleur.fois };
 }
 
-// Un titre court pour un post : la 1re phrase de sa légende
+// Un titre court pour un post : la 1re phrase de sa légende. Si elle fait moins de 3 mots
+// ou n'a que des emojis (« Désolé », « 🫢⚠️ »), on écrit plutôt « Reel du 8 déc. » (ou « Photo du… »).
 export function titreCourt(p: PostInsta): string {
-  const t = p.legende.split(/[\n.!?]/)[0].replace(/#\S+/g, "").trim();
-  if (!t) return p.format === "reel" ? "Reel" : p.format === "carrousel" ? "Carrousel" : "Photo";
+  const t = p.legende.split(/[\n.!?]/)[0].replace(/[#@]\S+/g, "").trim();
+  const mots = t.split(/\s+/).filter((m) => /\p{L}/u.test(m)).length;
+  if (mots < 3) {
+    const type = p.format === "reel" ? "Reel" : p.format === "carrousel" ? "Carrousel" : "Photo";
+    return p.date ? `${type} du ${dateCourte(p.date)}` : type;
+  }
   return t.length > 42 ? t.slice(0, 40).trimEnd() + "…" : t;
 }
 
@@ -149,7 +167,12 @@ const somme = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) : nul
 const interactions = (p: PostInsta) => (p.jaime === null && p.commentaires === null ? null : (p.jaime ?? 0) + (p.commentaires ?? 0));
 
 export interface Chiffre { valeur: number; evolution: number | null }
-export interface Bilan { posts: number; vues: Chiffre | null; interactions: Chiffre | null; engagement: Chiffre | null }
+// posts : le nombre de posts de la période affichée. coupee : la période a été raccourcie parce que nos 24 posts
+// ne remontent pas jusqu'à son début (cases = le nombre de jours ou de semaines gardés, depuis = son premier jour).
+export interface Bilan {
+  posts: number; vues: Chiffre | null; interactions: Chiffre | null; engagement: Chiffre | null;
+  coupee: boolean; cases: number; depuis: Date;
+}
 
 // Les chiffres d'une liste de posts. null quand la donnée n'existe pas (aucun Reel avec des vues, abonnés inconnus ou à 0)
 function chiffres(s: StatsInsta, posts: PostInsta[]) {
@@ -162,46 +185,78 @@ function chiffres(s: StatsInsta, posts: PostInsta[]) {
 // Pas d'évolution quand la période est à 0 : « −100 % » ferait peur pour rien
 const evol = (a: number | null, b: number | null | undefined) => (a && b ? (a - b) / b : null);
 
-// Le bilan de la période, comparé à la période d'avant seulement si on a bien tous ses posts :
-// les 24 posts lus couvrent la période d'avant si le compte en a moins de 24, ou si le plus ancien est plus vieux qu'elle.
-export function bilan(s: StatsInsta, periode: Periode): Bilan {
-  const n = JOURS_PERIODE[periode];
-  const maintenant = derniersJours(s.posts, n);
-  const avant = derniersJours(s.posts, n, n);
-  const couvre = s.posts.length < 24 || s.posts.some((p) => p.date && temps(p) < ilYa(2 * n));
-  const a = chiffres(s, maintenant);
-  const b = couvre && avant.length ? chiffres(s, avant) : null;
-  const c = (x: number | null, y: number | null | undefined): Chiffre | null => (x === null ? null : { valeur: x, evolution: evol(x, y) });
-  return { posts: maintenant.length, vues: c(a.vues, b?.vues), interactions: c(a.inter, b?.inter), engagement: c(a.eng, b?.eng) };
+// Jusqu'où remontent les posts lus : la fonction en lit 24 au plus. Avec 24 posts, ceux d'avant le plus ancien
+// n'ont pas été lus ; avec moins de 24, on a tout le compte (null = aucune limite).
+function luDepuis(s: StatsInsta): number | null {
+  if (s.posts.length < 24) return null;
+  const t = s.posts.filter((p) => p.date).map(temps);
+  return t.length ? Math.min(...t) : null;
 }
 
-// Les barres du graphique : les vues des posts publiés ce jour-là (Semaine : 7 jours) ou cette semaine-là (Mois : du lundi au dimanche).
-// vues = null quand aucun post de la case n'a de vues (pas de post, ou seulement des photos).
+// Les cases de la période : Jour = les 24 dernières heures, Semaine = les 7 derniers jours (un par jour),
+// Mois = les semaines du lundi au dimanche qui touchent les 28 derniers jours (4 ou 5).
+// On ne garde que les cases couvertes en entier par les posts lus : jamais une semaine vide qui n'a pas été lue.
+// Ex. : 24 posts depuis le 20/11, onglet Mois le 17/12 → semaines du 23/11, 30/11, 07/12, 14/12 ; pas celle du 16/11.
+interface Case { cle: string; libelle: string; de: Date; a: Date }
+function cases(s: StatsInsta, periode: Periode): { liste: Case[]; coupee: boolean } {
+  const auJour = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const aujourdHui = auJour(new Date());
+  const toutes: Case[] = [];
+  if (periode === "jour") {
+    toutes.push({ cle: "jour", libelle: "", de: new Date(ilYa(1)), a: new Date(Date.now() + 1) });
+  } else {
+    const debut = new Date(aujourdHui); debut.setDate(debut.getDate() - (JOURS_PERIODE[periode] - 1));
+    if (periode === "semaine") {
+      for (let i = 0; i < 7; i++) {
+        const de = new Date(debut); de.setDate(de.getDate() + i);
+        const a = new Date(de); a.setDate(a.getDate() + 1);
+        const libelle = `${de.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")} ${de.getDate()}`;
+        toutes.push({ cle: de.toISOString(), libelle, de, a });
+      }
+    } else {
+      const lundi = new Date(debut); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+      for (let de = lundi; de <= aujourdHui; ) {
+        const a = new Date(de); a.setDate(a.getDate() + 7);
+        toutes.push({ cle: de.toISOString(), libelle: `sem. ${de.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}`, de: de < debut ? debut : de, a });
+        de = a;
+      }
+    }
+  }
+  const lu = luDepuis(s);
+  if (lu === null || periode === "jour") return { liste: toutes, coupee: false };
+  const gardees = toutes.filter((c) => c.de.getTime() >= lu);
+  // Les posts lus ne couvrent même pas une case entière : on garde la plus récente
+  return { liste: gardees.length ? gardees : toutes.slice(-1), coupee: gardees.length < toutes.length };
+}
+
+const dans = (posts: PostInsta[], de: number, a: number) => posts.filter((p) => p.date && temps(p) >= de && temps(p) < a);
+
+// Le bilan de la période, comparé à la période d'avant (même durée, juste avant) seulement si on a tous ses posts
+// et au moins 3 posts de chaque côté. Avec 1 ou 2 posts, « −100 % » ou « +400 % » ne veut rien dire.
+export function bilan(s: StatsInsta, periode: Periode): Bilan {
+  const { liste, coupee } = cases(s, periode);
+  const de = liste[0].de.getTime(), a = liste[liste.length - 1].a.getTime();
+  const maintenant = dans(s.posts, de, a);
+  const avant = dans(s.posts, de - (a - de), de);
+  const lu = luDepuis(s);
+  const couvre = !coupee && (lu === null || lu <= de - (a - de));
+  const x = chiffres(s, maintenant);
+  const y = couvre && maintenant.length >= 3 && avant.length >= 3 ? chiffres(s, avant) : null;
+  const c = (v: number | null, w: number | null | undefined): Chiffre | null => (v === null ? null : { valeur: v, evolution: evol(v, w) });
+  return {
+    posts: maintenant.length, vues: c(x.vues, y?.vues), interactions: c(x.inter, y?.inter), engagement: c(x.eng, y?.eng),
+    coupee, cases: liste.length, depuis: liste[0].de,
+  };
+}
+
+// Les barres du graphique : les vues des posts publiés ce jour-là (Semaine) ou cette semaine-là (Mois),
+// seulement sur les cases couvertes par les posts lus. vues = null quand aucun post de la case n'a de vues.
 export interface Barre { cle: string; libelle: string; vues: number | null; posts: number }
 export function barres(s: StatsInsta, periode: Periode): Barre[] {
   if (periode === "jour") return [];
-  const auJour = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const aujourdHui = auJour(new Date());
-  const debut = new Date(aujourdHui); debut.setDate(debut.getDate() - (JOURS_PERIODE[periode] - 1));
-  const cases: { cle: string; libelle: string; de: Date; a: Date }[] = [];
-  if (periode === "semaine") {
-    for (let i = 0; i < 7; i++) {
-      const de = new Date(debut); de.setDate(de.getDate() + i);
-      const a = new Date(de); a.setDate(a.getDate() + 1);
-      const libelle = `${de.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")} ${de.getDate()}`;
-      cases.push({ cle: de.toISOString(), libelle, de, a });
-    }
-  } else {
-    const lundi = new Date(debut); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
-    for (let de = lundi; de <= aujourdHui; ) {
-      const a = new Date(de); a.setDate(a.getDate() + 7);
-      cases.push({ cle: de.toISOString(), libelle: `sem. ${de.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}`, de: de < debut ? debut : de, a });
-      de = a;
-    }
-  }
-  return cases.map(({ cle, libelle, de, a }) => {
-    const dedans = s.posts.filter((p) => p.date && temps(p) >= de.getTime() && temps(p) < a.getTime());
-    return { cle, libelle, posts: dedans.length, vues: somme(avecVues(dedans).map((p) => p.vues)) };
+  return cases(s, periode).liste.map(({ cle, libelle, de, a }) => {
+    const d = dans(s.posts, de.getTime(), a.getTime());
+    return { cle, libelle, posts: d.length, vues: somme(avecVues(d).map((p) => p.vues)) };
   });
 }
 
