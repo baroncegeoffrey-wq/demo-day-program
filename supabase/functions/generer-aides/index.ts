@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
     const { data: cr } = await admin.from("creatrice").select("nom_marque, activite, cible, ton").eq("id", idee.creatrice_id).maybeSingle();
     const marque = { nom_marque: cr?.nom_marque ?? null, activite: cr?.activite ?? null, cible: cr?.cible ?? null, ton: cr?.ton ?? null, niche: null, territoire_marque: null };
     try {
-      const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE);
+      const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE, { rapide: true, budgetMs: 40_000 });
       return repondre(200, normaliserLegende(lireJson(brut)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
     if (!consigne) return repondre(400, { erreur: "Dis ce que tu veux changer." });
     const plans = (Array.isArray(corps.plans) ? corps.plans : []).slice(0, 8);
     try {
-      const brut = await appelerGemini([{ text: construirePromptRetouche(consigne, normaliserReglages(corps.reglages), plans, corps.musique ?? null) }], SCHEMA_RETOUCHE);
+      const brut = await appelerGemini([{ text: construirePromptRetouche(consigne, normaliserReglages(corps.reglages), plans, corps.musique ?? null) }], SCHEMA_RETOUCHE, { rapide: true, budgetMs: 40_000 });
       return repondre(200, normaliserRetouche(lireJson(brut)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
