@@ -21,6 +21,11 @@ import type { Idee } from "@/lib/supabase";
 
 type Resultat = ResultatNiche;
 
+// L'analyse passe par la copie de test (30 comptes candidats, seuil de taille, 12 comptes au plus).
+// Pas de repli vers analyser-compte en ligne : si la copie manque, on le dit clairement.
+const FONCTION_NICHE = "analyser-compte-dev";
+const MANQUE = "L'analyse de niche n'est pas encore installée (fonction analyser-compte-dev introuvable). Préviens l'équipe.";
+
 const ETAPES = ["On lit ton compte Instagram", "Gemini cherche ta niche et des comptes à suivre", "On vérifie chaque compte sur Instagram", "On enregistre ton univers"];
 const ETAPES_IDEES = ["On regarde leurs derniers Reels", "On garde ceux qui font mieux que d'habitude", "Gemini trie ce que tu peux refaire"];
 
@@ -72,10 +77,10 @@ function Niche() {
     lireStats(sb, compte).then(setStats);
     sb.from("idee").select("*").in("statut", ["proposee", "gardee"]).then(({ data }) => setIdees((data ?? []) as Idee[]));
     const appeler = async (body: Record<string, unknown>) => {
-      const { data, error } = await sb.functions.invoke("analyser-compte", { body });
+      const { data, error } = await sb.functions.invoke(FONCTION_NICHE, { body });
       let msg = data?.erreur as string | undefined;
       const rep = (error as { context?: unknown } | null)?.context;
-      if (!msg && rep instanceof Response) msg = (await rep.json().catch(() => null))?.erreur;
+      if (!msg && rep instanceof Response) msg = (await rep.json().catch(() => null))?.erreur ?? (rep.status === 404 ? MANQUE : undefined);
       if (error || msg) throw new Error(msg ?? "L'analyse n'a pas marché. Réessaie dans une minute.");
       return data;
     };
@@ -104,7 +109,9 @@ function Niche() {
     setErreur(null); setEtape(0); setPhase("idees");
     try {
       // La liste à jour (sans les comptes retirés) est enregistrée par le serveur (univers_marque est en lecture seule pour l'app)
-      await supabase().functions.invoke("analyser-compte", { body: { garder: res.comptes.map((c) => c.compte) } });
+      const { error: eG } = await supabase().functions.invoke(FONCTION_NICHE, { body: { garder: res.comptes.map((c) => c.compte) } });
+      const rep = (eG as { context?: unknown } | null)?.context;
+      if (rep instanceof Response && rep.status === 404) throw new Error(MANQUE);
       const r = await chercherIdees(supabase());
       router.push(r.idees_creees > 0 ? "/idees" : "/accueil");
     } catch (e) {

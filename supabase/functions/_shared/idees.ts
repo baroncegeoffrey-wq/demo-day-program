@@ -40,12 +40,13 @@ export interface IdeeCandidate {
 
 export interface Options {
   nb: number;               // combien d'idées en tout
-  maxParCompte?: number;    // pour ne pas avoir 8 idées du même compte
+  maxParCompte?: number;    // pour ne pas avoir 8 idées du même compte (4 par défaut)
   maxAgeJours?: number;     // on ignore les posts trop vieux
   maintenant?: Date;
   photosSeulement?: boolean; // que des photos et carrousels (pour en garder quelques-uns chaque semaine)
   reelsSeulement?: boolean; // par défaut : que des Reels ; false en repli, pour ajouter photos et carrousels
   minRatio?: number;        // par défaut 1 : au moins aussi bien que la moyenne du compte
+  exclure?: Set<string>;    // les posts (url_post) qu'elle a déjà gardés ou écartés : jamais reproposés
 }
 
 // Les posts qu'une petite marque ne peut pas refaire pour gagner en visibilité : concours, promos, annonces
@@ -107,8 +108,18 @@ function mesure(m: MediaBD): { valeur: number; unite: "vues" | "interactions" } 
   return null;
 }
 
+// Variété : 4 idées au plus par compte, à tous les passages et dans la liste finale (Reels + photos).
+// Ex. : sans cette limite, 8 idées sur 15 venaient de @aurelie.canzoneri.
+export const MAX_PAR_COMPTE = 4;
+
+// Garde l'ordre, et pas plus de max idées d'un même compte
+export function limiterParCompte<T extends { compte_source: string }>(idees: T[], max = MAX_PAR_COMPTE): T[] {
+  const n = new Map<string, number>();
+  return idees.filter((i) => { const k = (n.get(i.compte_source) ?? 0) + 1; n.set(i.compte_source, k); return k <= max; });
+}
+
 export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
-  const maxParCompte = o.maxParCompte ?? 4;
+  const maxParCompte = o.maxParCompte ?? MAX_PAR_COMPTE;
   const minRatio = o.minRatio ?? 1;
   const maxAge = (o.maxAgeJours ?? 120) * 86_400_000;
   const maintenant = (o.maintenant ?? new Date()).getTime();
@@ -122,6 +133,8 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
       const med = mediane(groupe.map((e) => e.x!.valeur));
       if (med <= 0) continue;
       for (const { m, x } of groupe) {
+        // Déjà gardé ou écarté : on le retire AVANT de choisir, pour que les places aillent à des idées nouvelles
+        if (o.exclure?.has(m.permalink!)) continue;
         if (m.timestamp && maintenant - Date.parse(m.timestamp) > maxAge) continue;
         if (o.photosSeulement ? formatDuMedia(m) === "reel" : (o.reelsSeulement ?? true) && formatDuMedia(m) !== "reel") continue;
         // Un Reel sans fichier vidéo ne se regarde pas dans le guide pour filmer : on ne le propose pas
@@ -161,10 +174,11 @@ export function choisirIdees(comptes: CompteBD[], o: Options): IdeeCandidate[] {
   return choisis;
 }
 
-// Combien d'idées proposer : trois fois son rythme de publication, entre 12 et 15
+// Combien d'idées proposer : au moins 15, trois fois son rythme de publication au-delà (21 au plus)
+// Ex. Naali, 3 posts par semaine : 15 idées ; 7 posts par semaine : 21.
 export function nbIdees(postsParSemaine: number | null | undefined): number {
   const p = Number(postsParSemaine) || 4;
-  return Math.min(15, Math.max(12, p * 3)); // assez de choix pour en garder plusieurs par semaine
+  return Math.min(21, Math.max(15, p * 3)); // assez de choix pour en garder plusieurs par semaine
 }
 
 // ---------- Le tri par Gemini : reproductible par une petite marque ? quel concept ? ----------
@@ -272,8 +286,9 @@ export function appliquerTri(candidats: CandidatTri[], brut: unknown, nb: number
     const { legende: _l, ...idee } = c as CandidatTri;
     garde.push({ ...idee, titre: titre.slice(0, 80), pourquoi_proposee: raison ? `${raison}. ${c.pourquoi_proposee}` : c.pourquoi_proposee });
   }
-  const reels = garde.filter((i) => i.format === "reel");
-  const autres = garde.filter((i) => i.format !== "reel");
+  const varie = limiterParCompte(garde);
+  const reels = varie.filter((i) => i.format === "reel");
+  const autres = varie.filter((i) => i.format !== "reel");
   const nbPhotos = Math.min(autres.length, Math.max(Math.round(nb * PART_PHOTOS), nb - reels.length));
   return melanger(reels.slice(0, nb - nbPhotos), autres.slice(0, nbPhotos));
 }

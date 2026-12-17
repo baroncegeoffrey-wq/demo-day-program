@@ -17,7 +17,7 @@
 // Secrets : META_ACCESS_TOKEN, INSTAGRAM_USER_ID (obligatoires), META_GRAPH_VERSION, GEMINI_API_KEY (facultatifs)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { appliquerTri, choisirIdees, nbVerdicts, construirePromptTri, lundiDe, nbIdees, SCHEMA_TRI, type CandidatTri, type CompteBD, type IdeeCandidate } from "../_shared/idees.ts";
+import { appliquerTri, choisirIdees, limiterParCompte, nbVerdicts, construirePromptTri, lundiDe, nbIdees, SCHEMA_TRI, type CandidatTri, type CompteBD, type IdeeCandidate } from "../_shared/idees.ts";
 import { appelerGemini, GEMINI_API_KEY } from "../_shared/gemini.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -126,19 +126,23 @@ Deno.serve(async (req) => {
 
     // 3. Choisir (deux fois plus de candidats que nécessaire : Gemini va en écarter)
     const nb = nbIdees(creatrice?.posts_par_semaine);
+    // Les posts qu'elle a déjà gardés ou écartés ne reviennent jamais : sinon les meilleurs places
+    // reviennent aux mêmes posts à chaque recherche, l'enregistrement les ignore, et c'est « Rien de nouveau ».
+    const { data: dejaVues } = await admin.from("idee").select("url_post").eq("creatrice_id", creatriceId).in("statut", ["gardee", "ecartee"]);
+    const exclure = new Set((dejaVues ?? []).map((x) => x.url_post as string));
     const legendes = new Map(comptes.flatMap((c) => c.media.map((m) => [m.permalink ?? "", m.caption ?? ""] as const)));
     // D'abord les Reels ; s'il n'y en a pas assez dans la niche, on prend tous les formats
     // Gemini en écarte une partie : on lui en donne le double. Pas assez ? on élargit petit à petit.
-    let choix = choisirIdees(comptes, { nb: nb * 2 });
-    if (choix.length < nb * 1.5) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240 });
-    if (choix.length < nb) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxParCompte: 7, maxAgeJours: 240, reelsSeulement: false });
+    let choix = choisirIdees(comptes, { nb: nb * 2, exclure });
+    if (choix.length < nb * 1.5) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxAgeJours: 240, exclure });
+    if (choix.length < nb) choix = choisirIdees(comptes, { nb: nb * 2, minRatio: 0.6, maxAgeJours: 240, reelsSeulement: false, exclure });
     // Et quelques photos ou carrousels : une photo se fait en 5 minutes, et garde le rythme de la semaine
-    const photos = choisirIdees(comptes, { nb: Math.ceil(nb / 2), minRatio: 0.8, maxParCompte: 3, maxAgeJours: 240, photosSeulement: true });
+    const photos = choisirIdees(comptes, { nb: Math.ceil(nb / 2), minRatio: 0.8, maxParCompte: 3, maxAgeJours: 240, photosSeulement: true, exclure });
     choix = [...choix, ...photos.filter((p) => !choix.some((c) => c.url_post === p.url_post))];
     const candidats: CandidatTri[] = choix.map((c) => ({ ...c, legende: legendes.get(c.url_post) }));
 
     // 4. Le tri par Gemini : seules les idées qu'il valide sont proposées (moins d'idées plutôt que des mauvaises)
-    let idees: IdeeCandidate[] = candidats.slice(0, nb).map(({ legende: _l, ...c }) => c);
+    let idees: IdeeCandidate[] = limiterParCompte(candidats).slice(0, nb).map(({ legende: _l, ...c }) => c);
     let tri = "sans";
     if (GEMINI_API_KEY && candidats.length) {
       try {

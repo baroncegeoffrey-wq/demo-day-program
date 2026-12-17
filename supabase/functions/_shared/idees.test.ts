@@ -1,6 +1,6 @@
 // Tests de la recherche d'idées : node --experimental-strip-types supabase/functions/_shared/idees.test.ts
 import assert from "node:assert/strict";
-import { estNonReproductible, appliquerTri, choisirIdees, nbVerdicts, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
+import { estNonReproductible, appliquerTri, choisirIdees, limiterParCompte, nbVerdicts, chiffre, construirePromptTri, formatDuMedia, lundiDe, mediane, nbIdees, titreDepuisLegende, type CompteBD } from "./idees.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -76,7 +76,30 @@ test("photos : mesure en interactions", () => {
 });
 
 test("nombre d'idées selon le rythme", () => {
-  assert.equal(nbIdees(1), 12); assert.equal(nbIdees(4), 12); assert.equal(nbIdees(5), 15); assert.equal(nbIdees(7), 15); assert.equal(nbIdees(null), 12);
+  assert.equal(nbIdees(1), 15); assert.equal(nbIdees(3), 15); assert.equal(nbIdees(5), 15); assert.equal(nbIdees(6), 18);
+  assert.equal(nbIdees(7), 21); assert.equal(nbIdees(null), 15);
+});
+
+test("4 idées au plus par compte, par défaut", () => {
+  // 10 Reels qui font tous mieux que la médiane d'un compte (les 5 premiers bas tirent la médiane vers le bas)
+  const media = [...Array.from({ length: 5 }, (_, i) => reel(`bas${i}`, 100)), ...Array.from({ length: 10 }, (_, i) => reel(`haut${i}`, 1000 + i))];
+  assert.equal(choisirIdees([{ username: "a", media }], { nb: 20, maintenant }).length, 4);
+  assert.equal(choisirIdees([{ username: "a", media }], { nb: 20, maintenant, maxParCompte: 7 }).length, 7);
+});
+
+test("liste finale : 4 idées au plus par compte, Reels et photos compris, ordre gardé", () => {
+  const i = (compte: string, n: number) => ({ compte_source: compte, url_post: `${compte}${n}` });
+  const l = [i("@aurelie", 1), i("@aurelie", 2), i("@b", 1), i("@aurelie", 3), i("@aurelie", 4), i("@aurelie", 5), i("@b", 2), i("@aurelie", 6)];
+  assert.deepEqual(limiterParCompte(l).map((x) => x.url_post), ["@aurelie1", "@aurelie2", "@b1", "@aurelie3", "@aurelie4", "@b2"]);
+});
+
+test("les posts déjà gardés ou écartés sont exclus avant le choix : leurs places vont à des idées nouvelles", () => {
+  const media = [reel("bas1", 100), reel("bas2", 100), reel("TOP1", 5000), reel("TOP2", 4000), reel("NEUF", 900)];
+  const sans = choisirIdees([{ username: "a", media }], { nb: 2, maintenant }).map((x) => x.url_post.split("/").at(-2));
+  assert.deepEqual(sans, ["TOP1", "TOP2"]);
+  const exclure = new Set(["https://www.instagram.com/reel/TOP1/", "https://www.instagram.com/reel/TOP2/"]);
+  const avec = choisirIdees([{ username: "a", media }], { nb: 2, maintenant, exclure }).map((x) => x.url_post.split("/").at(-2));
+  assert.ok(avec.includes("NEUF") && !avec.includes("TOP1") && !avec.includes("TOP2"));
 });
 
 console.log(`\n${ok} tests OK`);
@@ -145,7 +168,7 @@ test("un Reel sans fichier vidéo (musique sous licence) n'est pas proposé ; un
 });
 
 test("quelques photos chaque semaine : un quart au plus quand il y a assez de Reels, réparties au milieu", () => {
-  const c = (u: string, format: "reel" | "photo" | "carrousel") => ({ url_post: u, compte_source: "@a", format, nb_jaime: 1, nb_vues: 1, titre: "t", pourquoi_proposee: "p", score: 1 });
+  const c = (u: string, format: "reel" | "photo" | "carrousel") => ({ url_post: u, compte_source: "@" + u, format, nb_jaime: 1, nb_vues: 1, titre: "t", pourquoi_proposee: "p", score: 1 });
   const reels = Array.from({ length: 20 }, (_, i) => c("R" + i, "reel")), photos = Array.from({ length: 6 }, (_, i) => c("P" + i, i % 2 ? "photo" : "carrousel"));
   const oui = (l: { url_post: string }[]) => ({ idees: l.map((x) => ({ url_post: x.url_post, reproductible: true, titre: "Ma bague au soleil", pourquoi: "Belle lumière" })) });
   const r = appliquerTri([...reels, ...photos], oui([...reels, ...photos]), 12).map((x) => x.url_post);
