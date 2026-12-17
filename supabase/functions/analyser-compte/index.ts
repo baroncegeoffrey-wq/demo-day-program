@@ -128,32 +128,41 @@ async function gagnes7Jours(username: string): Promise<number | null> {
 
 // Gemini avec la recherche Google (pour proposer de vrais comptes) ; sans recherche si elle est refusée
 async function demanderGemini(prompt: string): Promise<string> {
-  // Une fonction Supabase a 150 s : si un modèle ne répond pas, on passe au suivant sans l'attendre deux fois
+  // Dès qu'un modèle coince (saturé, muet, réponse inutilisable), on passe au suivant. Si tous coincent, un second tour.
+  // Une fonction Supabase a 150 s : on garde une marge.
   const fin = Date.now() + 130_000;
   let derniere = "";
-  for (const modele of MODELES) {
-    for (const avecRecherche of [true, false]) {
-      const reste = fin - Date.now();
-      if (reste < 8_000) break;
-      try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, {
-          method: "POST",
-          headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            ...(avecRecherche ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: "application/json" } }),
-          }),
-          signal: AbortSignal.timeout(Math.min(avecRecherche ? 55_000 : 30_000, reste)),
-        });
-        if (!r.ok) { derniere = `${modele} ${r.status} : ${(await r.text()).slice(0, 200)}`; continue; }
-        const j = await r.json();
-        const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-        if (t.includes("{")) return t;
-        derniere = `${modele} : réponse sans JSON`;
-      } catch (e) {
-        derniere = `${modele} : ${e instanceof Error ? e.message : e}`;
-        console.warn("analyser-compte, modèle suivant :", derniere);
-        break;
+  for (const tour of [1, 2]) {
+    if (tour === 2) await new Promise((ok) => setTimeout(ok, 3_000));
+    for (const modele of MODELES) {
+      // Avec la recherche Google d'abord ; si elle est refusée (quota à part), le même modèle sans elle
+      for (const avecRecherche of [true, false]) {
+        const reste = fin - Date.now();
+        if (reste < 8_000) break;
+        let passerAuSuivant = true;
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, {
+            method: "POST",
+            headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              ...(avecRecherche ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: "application/json" } }),
+            }),
+            signal: AbortSignal.timeout(Math.min(avecRecherche ? 55_000 : 30_000, reste)),
+          });
+          if (r.ok) {
+            const j = await r.json();
+            const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+            try { lireJson(t); return t; } catch { derniere = `${modele} : réponse sans JSON lisible`; }
+          } else {
+            derniere = `${modele} ${r.status} : ${(await r.text()).slice(0, 200)}`;
+            passerAuSuivant = r.status >= 500;
+          }
+        } catch (e) {
+          derniere = `${modele} : ${e instanceof Error ? e.message : e}`;
+        }
+        console.warn("analyser-compte, Gemini coince :", derniere);
+        if (passerAuSuivant) break;
       }
     }
   }
