@@ -6,7 +6,7 @@
 // Les hashtags sont rangés à la fin de post.description, comme sur Instagram :
 //   « Le duel de l'échauffement, vous votez pour qui ?\n\n#sportencouple #tenuesassorties ... »
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Protege, Chargement } from "@/components/Protege";
@@ -17,7 +17,9 @@ import { MonteurReel } from "@/components/reel/MonteurReel";
 import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
-import { audioChoisi, cheminReel, enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
+import { audioChoisi, chercherCoupes, cheminReel, enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
+import { passagesEnPlans, type Passage } from "../../../../supabase/functions/_shared/coupes";
+import { CoupesPrise } from "@/components/reel/CoupesPrise";
 import { appliquerReglages, calerSurTemps, decouperPrise, priseTropCourte, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
 import { analyserRythme, aDuSon, calerSurOriginal, dureeClip } from "@/lib/rythme";
 import type { Effet } from "../../../../supabase/functions/_shared/aides";
@@ -172,22 +174,63 @@ function PostEcran() {
   const calagesPrets = !surOriginal || prises.split("\n").filter(Boolean).every((s) => s in calages);
   const musiquePasEntendue = surOriginal && prises.split("\n").filter(Boolean).some((s) => calages[s] === null);
 
+  // Une seule prise (l'original n'a qu'un plan) : Program regarde SA vidéo et coupe à chaque changement d'exercice.
+  // L'analyse se fait une fois par vidéo, puis reste dans post.montage.coupes. En échec, on monte comme avant.
+  const prise = aide?.type === "video" && aide.plans.length === 1 ? medias.find((m) => m.ordre === aide.plans[0].numero && m.type === "video") : undefined;
+  const priseId = prise?.id ?? null, priseUrl = prise?.url ?? null;
+  const [dureePrise, setDureePrise] = useState<number | null>(null);
+  const [analyseCoupes, setAnalyseCoupes] = useState<"en_cours" | "fait" | "echec">("en_cours");
+  const coupes = priseId && reglages.coupes?.clip === priseId ? reglages.coupes.passages : null;
+  const coupesFaites = coupes !== null;
+  const passages = (coupes?.length ?? 0) > 1 || coupes?.some((c) => !c.garde) ? coupes : null;
+  const statutPost = post?.statut ?? null, postId = post?.id ?? null;
+  const analyserPrise = useCallback(async (actuels: Reglages) => {
+    if (!priseId || !priseUrl || !postId) return;
+    setAnalyseCoupes("en_cours");
+    try {
+      const d = await dureeClip(priseUrl);
+      if (!d) throw new Error("durée illisible");
+      setDureePrise(d);
+      const trouves = d < 4 ? [] : await chercherCoupes(supabase(), priseId, d); // moins de 4 s : rien à couper
+      const r = { ...actuels, coupes: { clip: priseId, passages: trouves } };
+      const maj = await enregistrerReglages(supabase(), postId, r);
+      setReglages(r); setMajMontage(maj); setAnalyseCoupes("fait");
+    } catch (e) { console.warn("Coupes non trouvées :", e); setAnalyseCoupes("echec"); }
+  }, [priseId, priseUrl, postId]);
+  const analyseLancee = useRef<string | null>(null);
+  useEffect(() => {
+    if (!priseId || !priseUrl || statutPost !== "brouillon" || analyseLancee.current === priseId) return;
+    analyseLancee.current = priseId;
+    const t = setTimeout(() => {
+      if (coupesFaites) { setAnalyseCoupes("fait"); dureeClip(priseUrl).then(setDureePrise); } else analyserPrise(reglages);
+    }, 0);
+    return () => { clearTimeout(t); analyseLancee.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priseId, priseUrl, statutPost]);
+  async function validerCoupes(liste: Passage[]) {
+    if (!post || !priseId) return;
+    const r = { ...reglages, coupes: { clip: priseId, passages: liste } };
+    try { const maj = await enregistrerReglages(supabase(), post.id, r); setReglages(r); setMajMontage(maj); setAnalyseCoupes("fait"); }
+    catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+  }
+
   // Prise bien plus courte que l'original : on a resserré les coupes, on le dit
-  const priseCourte = surOriginal && plansBase.some((p) => p.src && p.effets?.length && priseTropCourte({ ...p, debut_s: calages[p.src] || 0 }, dureesClips[p.src]));
+  const priseCourte = !passages && surOriginal && plansBase.some((p) => p.src && p.effets?.length && priseTropCourte({ ...p, debut_s: calages[p.src] || 0 }, dureesClips[p.src]));
 
   const plansReel: PlanReel[] = useMemo(() => {
     const p = appliquerReglages(plansBase, reglages);
+    if (passages && p.length === 1) return passagesEnPlans(p[0], passages, rythme ? (d) => calerSurTemps(d, rythme) : undefined) as PlanReel[];
     const durees = rythme && p.length ? calerSurTemps(p.map((x) => x.duree_s), rythme) : p.map((x) => x.duree_s);
     return p.flatMap((x, i) => (x.effets?.length
       ? decouperPrise(surOriginal ? { ...x, debut_s: (x.src && calages[x.src]) || 0 } : x, x.src ? dureesClips[x.src] : null, i === 0 ? rythme : null, surOriginal)
       : [{ ...x, duree_s: durees[i] ?? x.duree_s }])) as PlanReel[];
-  }, [plansBase, reglages, rythme, dureesClips, calages, surOriginal]);
+  }, [plansBase, reglages, rythme, dureesClips, calages, surOriginal, passages]);
   const tousFilmes = plansBase.length > 0 && plansBase.every((p) => p.src);
   // Son de l'original choisi mais muet (musique retirée par Instagram) : on redemande un son
   const originalMuet = audio?.id === "original" && sourceAudible === false;
   const datePrevueOk = quand ? dateAVenir(new Date(quand)) : false;
   const sonAChoisir = (!audio || originalMuet) && tousFilmes;
-  const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets;
+  const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets || (!!prise && statutPost === "brouillon" && analyseCoupes === "en_cours");
   const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
 
   // « Texte plus gros, enlève le ralenti » : Gemini change les réglages, on les enregistre, le Reel se remonte
@@ -204,8 +247,9 @@ function PostEcran() {
         };
       });
       const r = await retoucher(supabase(), idee.id, consigne, reglages, plansPourGemini, audio?.titre ?? null);
-      const maj = await enregistrerReglages(supabase(), post.id, r.reglages);
-      setReglages(r.reglages); setMajMontage(maj); setReponse(r.reponse);
+      const nouveaux = { ...r.reglages, coupes: reglages.coupes }; // la retouche ne connaît pas les coupes : on les garde
+      const maj = await enregistrerReglages(supabase(), post.id, nouveaux);
+      setReglages(nouveaux); setMajMontage(maj); setReponse(r.reponse);
       if (r.musique) setRechercheSon(r.musique);
     } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
     finally { setRetouche(false); }
@@ -374,10 +418,14 @@ function PostEcran() {
       ) : (<>
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
         reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
+      {prise?.url && statutPost === "brouillon" && (analyseCoupes === "en_cours" || dureePrise !== null) && (
+        <CoupesPrise src={prise.url} duree={dureePrise ?? 0} passages={coupes ?? []} analyse={analyseCoupes} occupe={retouche}
+          surAnalyser={() => analyserPrise(reglages)} surValider={validerCoupes} />
+      )}
       {priseCourte && (
         <p className="insight m-0 text-[13px]"><b>Ta vidéo est bien plus courte que l&apos;original.</b> On a resserré les coupes pour qu&apos;elles rentrent toutes. Pour un montage calé sur la musique, filme la scène en entier.</p>
       )}
-      {musiquePasEntendue && !priseCourte && (
+      {musiquePasEntendue && !priseCourte && !passages && (
         <p className="insight m-0 text-[13px]"><b>On n&apos;entend pas la musique dans ta prise.</b> Les zooms et l&apos;arrêt sur image peuvent tomber à côté. Refilme en lançant le son fort sur un 2e téléphone, ou choisis un autre son.</p>
       )}
       {sonAChoisir && (

@@ -6,6 +6,7 @@
 //   { reglages: { texte: "grand", ..., plans: [{ numero: 3, vitesse: 1 }] }, reponse: "Texte agrandi, ralenti retiré." }
 
 import type { Effet } from "./aides.ts";
+import { normaliserCoupes, type Coupes } from "./coupes.ts";
 
 export const TAILLES = ["petit", "moyen", "grand"] as const;
 export const STYLES_TEXTE = ["capcut", "bulle", "minimal"] as const;
@@ -36,6 +37,7 @@ export interface Reglages {
   son_video: number;           // volume du son des clips, 0 à 100
   style?: StyleMontage;        // absent : choisi d'après la niche
   plans: ReglagePlan[];
+  coupes?: Coupes;             // une prise découpée par exercice (voir coupes.ts)
 }
 
 export const REGLAGES_DEFAUT: Reglages = {
@@ -62,6 +64,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     if (q.retire === true) r.retire = true;
     return r;
   }).filter((p): p is ReglagePlan => p !== null);
+  const coupes = normaliserCoupes(o.coupes);
   const couleur = typeof o.couleur === "string" && /^#[0-9a-f]{6}$/i.test(o.couleur) ? o.couleur : REGLAGES_DEFAUT.couleur;
   return {
     texte: choix(o.texte, TAILLES, REGLAGES_DEFAUT.texte),
@@ -74,6 +77,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     son_video: Math.round(borne(o.son_video, 0, 100) ?? REGLAGES_DEFAUT.son_video),
     ...((STYLES_MONTAGE as readonly string[]).includes(o.style as string) ? { style: o.style as StyleMontage } : {}),
     plans,
+    ...(coupes ? { coupes } : {}),
   };
 }
 

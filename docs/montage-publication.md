@@ -187,3 +187,17 @@ Exemple avec Léa : pour le champagne, elle prend « Le son de la vidéo d'origi
 ## Mise à jour du 17/12 : une prise bien plus courte que l'original
 
 Avec le son de l'original, les effets tombent aux mêmes secondes que dans la vidéo d'origine. Si Léa ne filme que 8 s sur 31, ils tombaient tous après la fin : le Reel sortait sans une seule coupe. Maintenant, si la prise fait moins de 60 % de l'original et rate le dernier effet (`priseTropCourte`), les coupes se resserrent pour rentrer toutes, et l'app le dit. Elles ne tombent alors plus pile sur la musique.
+
+## Mise à jour du 17/12 : une prise, plusieurs exercices
+
+Quand l'original n'a qu'un plan, la créatrice filme d'une traite. L'app coupe maintenant **à chaque changement d'exercice** dans sa vidéo à elle.
+
+1. La fonction `couper-prise` envoie sa vidéo à Gemini, qui rend un passage par exercice, sans les temps morts.
+2. Le résultat est rangé dans `post.montage.coupes` (une analyse par vidéo, pas plus).
+3. `passagesEnPlans` (`_shared/coupes.ts`) en fait des plans : durée totale proche de l'original, coupes posées sur la musique.
+4. Le bloc « Tes coupes » (`CoupesPrise.tsx`) permet d'enlever un passage, de bouger un bord ou de « Couper ici » à la main.
+
+Si la fonction n'est pas installée ou ne répond pas, le Reel se monte comme avant et la coupe à la main reste possible.
+Avec plusieurs passages, les zooms et arrêts sur image de l'original ne sont pas posés.
+
+**Installer la fonction** : `python3 scripts/fichier-unique.py couper-prise`, puis coller `dist/couper-prise.ts` dans Supabase (Edge Functions, nouvelle fonction nommée `couper-prise`). Elle utilise le secret `GEMINI_API_KEY` déjà en place.
