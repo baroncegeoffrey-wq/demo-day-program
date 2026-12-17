@@ -192,16 +192,17 @@ function PostEcran() {
     if (!priseId || !priseUrl || !postId) return;
     setAnalyseCoupes("en_cours");
     try {
-      const d = await dureeClip(priseUrl);
-      if (!d) throw new Error("durée illisible");
-      setDureePrise(d);
+      // Certains téléphones n'arrivent pas à lire la durée : on analyse quand même, sans elle
+      const d = (await dureeClip(priseUrl)) ?? 0;
+      if (d) setDureePrise(d);
       // Moins de 4 s : rien à couper. Sinon Program regarde les deux vidéos : la sienne (les exercices) et l'original (le rythme)
-      const trouves = d < 4 ? { passages: [], rythme: [] } : await chercherCoupes(supabase(), priseId, d, videoSource);
+      const trouves = d > 0 && d < 4 ? { passages: [], rythme: [] } : await chercherCoupes(supabase(), priseId, d, videoSource);
+      if (!d) setDureePrise(trouves.passages.at(-1)?.fin_s ?? 0);
       const coupes: Coupes = { clip: priseId, passages: trouves.passages, ...(trouves.rythme.length ? { rythme: trouves.rythme } : {}), ...(actuels.coupes?.duree ? { duree: actuels.coupes.duree } : {}) };
       const r = { ...actuels, coupes };
       const maj = await enregistrerReglages(supabase(), postId, r);
       setReglages(r); setMajMontage(maj); setAnalyseCoupes("fait");
-    } catch (e) { console.warn("Coupes non trouvées :", e); setAnalyseCoupes("echec"); }
+    } catch (e) { console.warn("Coupes non trouvées :", e); setDureePrise((x) => x ?? 0); setAnalyseCoupes("echec"); }
   }, [priseId, priseUrl, postId, videoSource]);
   // On attend la vidéo d'origine, mais pas plus de 20 s : sans elle, on coupe quand même
   useEffect(() => { const t = setTimeout(() => setSourcePrete(true), 20_000); return () => clearTimeout(t); }, []);
