@@ -86,3 +86,26 @@ export function configurationAudio(audio: unknown): string | null {
   const vol = (x: unknown, d: number) => Math.round(Math.min(100, Math.max(0, typeof x === "number" ? x : d)));
   return JSON.stringify({ audio_id: id, audio_volume: vol(a.volume_son, 80), video_volume: vol(a.volume_video, 40) });
 }
+
+// La date de publication doit être à venir, avec une marge : la publication passe toutes les 5 minutes,
+// une date passée (ou dans 2 minutes) ferait partir le post tout de suite.
+export const MARGE_PUBLICATION_MS = 10 * 60_000;
+
+export function dateAVenir(date: Date, maintenant: Date = new Date()): boolean {
+  return !Number.isNaN(date.getTime()) && date.getTime() >= maintenant.getTime() + MARGE_PUBLICATION_MS;
+}
+
+// Une date passée devient la prochaine à venir, à la même heure (heure du téléphone).
+// Exemple : un brouillon de Léa prévu mardi 16/12 à 18 h, ouvert jeudi 17/12 à 10 h : jeudi 17/12 à 18 h.
+// Ouvert jeudi à 19 h : vendredi 18/12 à 18 h. Une date déjà à venir ne bouge pas.
+export function prochaineDateAVenir(date: Date, maintenant: Date = new Date()): Date {
+  if (Number.isNaN(date.getTime())) {
+    const d = new Date(maintenant); d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0);
+    return d;
+  }
+  if (dateAVenir(date, maintenant)) return date;
+  const d = new Date(maintenant);
+  d.setHours(date.getHours(), date.getMinutes(), 0, 0);
+  while (!dateAVenir(d, maintenant)) d.setDate(d.getDate() + 1);
+  return d;
+}

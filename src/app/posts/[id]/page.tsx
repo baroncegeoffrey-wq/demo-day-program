@@ -25,6 +25,7 @@ import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, lireSource, reecrireLegende } from "@/lib/aides";
 import { estPostPhoto, lireMedias, type Media, type Post } from "@/lib/posts";
+import { dateAVenir, prochaineDateAVenir } from "../../../../supabase/functions/_shared/publication";
 import { ApercuPhotos } from "@/components/post/ApercuPhotos";
 
 export default function PagePost() {
@@ -96,7 +97,9 @@ function PostEcran() {
       setCompte(c?.compte_instagram || (c?.nom_marque ? "@" + c.nom_marque.toLowerCase() : "@toi"));
       setLegende(l || aide?.legende_suggeree || "");
       setTags(t.length ? t : (aide?.hashtags ?? []).slice(0, 5));
-      setQuand(versChamp(post.date_publication));
+      // Un brouillon ancien a une date passée : on propose la prochaine date à venir, à la même heure
+      const prevue = new Date(post.date_publication);
+      setQuand(versChamp((post.statut === "publie" ? prevue : prochaineDateAVenir(prevue)).toISOString()));
       const r = lireReglages(post.montage);
       setReglages(r.reglages); setMajMontage(r.maj);
       setAudio((post.audio as Audio | null) ?? null);
@@ -179,6 +182,7 @@ function PostEcran() {
   const tousFilmes = plansBase.length > 0 && plansBase.every((p) => p.src);
   // Son de l'original choisi mais muet (musique retirée par Instagram) : on redemande un son
   const originalMuet = audio?.id === "original" && sourceAudible === false;
+  const datePrevueOk = quand ? dateAVenir(new Date(quand)) : false;
   const sonAChoisir = (!audio || originalMuet) && tousFilmes;
   const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets;
   const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
@@ -236,6 +240,8 @@ function PostEcran() {
 
   async function programmer() {
     if (!post) return;
+    // Une date passée ferait partir le post dans les 5 minutes : on refuse
+    if (!dateAVenir(new Date(quand))) { setErreur("Cette date est passée. Choisis une date à venir."); return; }
     setEnvoi(true); setErreur(null);
     // Des photos à la place d'un Reel déjà monté : on retire l'ancien Reel, sinon c'est lui qui partirait
     if (photo) {
@@ -425,7 +431,9 @@ function PostEcran() {
 
       <label className="flex flex-col gap-1.5">
         <span className="text-[15px] font-extrabold">Quand le publier</span>
-        <input type="datetime-local" value={quand} onChange={(e) => setQuand(e.target.value)} className="champ" />
+        <input type="datetime-local" value={quand} min={versChamp(new Date().toISOString())}
+          onChange={(e) => { setQuand(e.target.value); setErreur(null); }} className="champ" />
+        {quand && !datePrevueOk && <span className="text-[13px] font-bold text-[#B3261E]">Cette date est passée. Choisis une date à venir.</span>}
       </label>
 
       {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
@@ -435,7 +443,7 @@ function PostEcran() {
       {/* Tant que la musique n'est pas choisie, le Reel n'est pas monté : on ne programme pas encore,
           et le bouton du bas ne cache plus la carte des sons */}
       <div className={`${sonAChoisir ? "hidden" : "sticky"} bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5`}>
-        <button className="btn" disabled={envoi || !legende.trim() || !quand || (photo && !medias.length)} onClick={programmer}>
+        <button className="btn" disabled={envoi || !legende.trim() || !quand || !datePrevueOk || (photo && !medias.length)} onClick={programmer}>
           {envoi ? "Un instant…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
         </button>
         {post.statut !== "brouillon" && (
