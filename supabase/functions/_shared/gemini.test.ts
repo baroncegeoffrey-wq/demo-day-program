@@ -36,14 +36,43 @@ await appelerGemini([], {}, { rapide: true, budgetMs: 40_000 });
 assert.deepEqual(appels, ["gemini-3.5-flash-lite"]);
 assert.equal(delais[0], 12_000);
 
-// 4. Tous muets : une erreur claire, jamais d'attente sans fin
+// 4. Tous muets : un tour complet, puis une erreur claire (jamais d'attente sans fin)
 appels.length = 0;
 repond = (_m, s) => muet(s);
-await assert.rejects(() => appelerGemini([], {}, { rapide: true, budgetMs: 40_000 }), GeminiSature);
-assert.equal(appels.length, 4);
+await assert.rejects(() => appelerGemini([], {}, { rapide: true, budgetMs: 5_000 }), GeminiSature);
+assert.equal(new Set(appels).size, 4);
 
-// 5. La pause se termine
+// 5. Saturé, à sec, introuvable ou vide : chaque fois le modèle suivant, sans insister
+for (const panne of [503, 500, 429, 404, 403, "vide", "coupure"] as const) {
+  const { appelerGemini: neuf } = await import("./gemini.ts?" + panne); // module neuf : aucune pause en mémoire
+  appels.length = 0;
+  repond = (m) => m !== "gemini-3.6-flash" ? ok()
+    : panne === "coupure" ? Promise.reject(new TypeError("réseau"))
+    : Promise.resolve(panne === "vide" ? Response.json({ candidates: [] }) : new Response("{}", { status: panne }));
+  assert.equal(await neuf([], {}), "{}", String(panne));
+  assert.deepEqual(appels, ["gemini-3.6-flash", "gemini-3.5-flash"], String(panne));
+}
+
+// 6. Tous saturés au premier tour, puis l'un revient : on l'a au second tour
+{
+  const { appelerGemini: neuf } = await import("./gemini.ts?retour");
+  appels.length = 0;
+  repond = () => (appels.length <= 4 ? Promise.resolve(new Response("{}", { status: 503 })) : ok());
+  assert.equal(await neuf([], {}), "{}");
+  assert.equal(appels.length, 5);
+}
+
+// 7. Clé refusée : on le dit tout de suite, changer de modèle n'y ferait rien
+{
+  const { appelerGemini: neuf } = await import("./gemini.ts?cle");
+  appels.length = 0;
+  repond = () => Promise.resolve(new Response("API key invalid", { status: 401 }));
+  await assert.rejects(() => neuf([], {}), /refuse la clé/);
+  assert.equal(appels.length, 1);
+}
+
+// 8. La pause se termine
 assert.deepEqual(ordreModeles(["a", "b-lite"], new Map([["a", 10]]), 5), ["b-lite", "a"]);
 assert.deepEqual(ordreModeles(["a", "b-lite"], new Map([["a", 10]]), 11), ["a", "b-lite"]);
 clearInterval(garde);
-console.log("5 tests Gemini OK");
+console.log("8 tests Gemini OK");
