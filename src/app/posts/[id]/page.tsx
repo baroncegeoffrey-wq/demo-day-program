@@ -18,7 +18,7 @@ import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
 import { audioChoisi, chercherCoupes, cheminReel, enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
-import { passagesEnPlans, type Passage } from "../../../../supabase/functions/_shared/coupes";
+import { passagesEnPlans, type Coupes, type Passage } from "../../../../supabase/functions/_shared/coupes";
 import { CoupesPrise } from "@/components/reel/CoupesPrise";
 import { appliquerReglages, calerSurTemps, decouperPrise, priseTropCourte, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
 import { analyserRythme, aDuSon, calerSurOriginal, dureeClip } from "@/lib/rythme";
@@ -75,6 +75,7 @@ function PostEcran() {
   const [reponse, setReponse] = useState<string | null>(null);
   const [rechercheSon, setRechercheSon] = useState<string | null>(null);
   const [videoSource, setVideoSource] = useState<string | null>(null); // la vidéo d'origine (pour son son)
+  const [sourcePrete, setSourcePrete] = useState(false); // on a fini de chercher la vidéo d'origine (trouvée ou non)
   const [rythme, setRythme] = useState<Rythme | null>(null);
   const [sourceAudible, setSourceAudible] = useState<boolean | null>(null); // null : on vérifie
   const [style, setStyle] = useState<StyleMontage>("dynamique");
@@ -106,9 +107,10 @@ function PostEcran() {
       setReglages(r.reglages); setMajMontage(r.maj);
       setAudio((post.audio as Audio | null) ?? null);
       if (i) lireSource(sb, (i as Idee).id).then((s) => {
-        setVideoSource(s.video);
+        setVideoSource(s.video); setSourcePrete(true);
         if (s.video) aDuSon(s.video).then(setSourceAudible); else setSourceAudible(false);
-      }).catch(() => setSourceAudible(false));
+      }).catch(() => { setSourceAudible(false); setSourcePrete(true); });
+      else setSourcePrete(true);
     })();
   }, [id]);
 
@@ -193,25 +195,29 @@ function PostEcran() {
       const d = await dureeClip(priseUrl);
       if (!d) throw new Error("durée illisible");
       setDureePrise(d);
-      const trouves = d < 4 ? [] : await chercherCoupes(supabase(), priseId, d); // moins de 4 s : rien à couper
-      const r = { ...actuels, coupes: { clip: priseId, passages: trouves } };
+      // Moins de 4 s : rien à couper. Sinon Program regarde les deux vidéos : la sienne (les exercices) et l'original (le rythme)
+      const trouves = d < 4 ? { passages: [], rythme: [] } : await chercherCoupes(supabase(), priseId, d, videoSource);
+      const coupes: Coupes = { clip: priseId, passages: trouves.passages, ...(trouves.rythme.length ? { rythme: trouves.rythme } : {}), ...(actuels.coupes?.duree ? { duree: actuels.coupes.duree } : {}) };
+      const r = { ...actuels, coupes };
       const maj = await enregistrerReglages(supabase(), postId, r);
       setReglages(r); setMajMontage(maj); setAnalyseCoupes("fait");
     } catch (e) { console.warn("Coupes non trouvées :", e); setAnalyseCoupes("echec"); }
-  }, [priseId, priseUrl, postId]);
+  }, [priseId, priseUrl, postId, videoSource]);
+  // On attend la vidéo d'origine, mais pas plus de 20 s : sans elle, on coupe quand même
+  useEffect(() => { const t = setTimeout(() => setSourcePrete(true), 20_000); return () => clearTimeout(t); }, []);
   const analyseLancee = useRef<string | null>(null);
   useEffect(() => {
-    if (!priseId || !priseUrl || !enEdition || analyseLancee.current === priseId) return;
+    if (!priseId || !priseUrl || !enEdition || (!coupesFaites && !sourcePrete) || analyseLancee.current === priseId) return;
     analyseLancee.current = priseId;
     const t = setTimeout(() => {
       if (coupesFaites) { setAnalyseCoupes("fait"); dureeClip(priseUrl).then(setDureePrise); } else analyserPrise(reglages);
     }, 0);
     return () => { clearTimeout(t); analyseLancee.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [priseId, priseUrl, enEdition]);
-  async function validerCoupes(liste: Passage[]) {
+  }, [priseId, priseUrl, enEdition, sourcePrete]);
+  async function validerCoupes(liste: Passage[], duree = reglages.coupes?.duree) {
     if (!post || !priseId) return;
-    const r = { ...reglages, coupes: { clip: priseId, passages: liste } };
+    const r = { ...reglages, coupes: { ...reglages.coupes, clip: priseId, passages: liste, duree } };
     try { const maj = await enregistrerReglages(supabase(), post.id, r); setReglages(r); setMajMontage(maj); setAnalyseCoupes("fait"); }
     catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
   }
@@ -221,7 +227,9 @@ function PostEcran() {
 
   const plansReel: PlanReel[] = useMemo(() => {
     const p = appliquerReglages(plansBase, reglages);
-    if (passages && p.length === 1) return passagesEnPlans(p[0], passages, rythme ? (d) => calerSurTemps(d, rythme) : undefined) as PlanReel[];
+    if (passages && p.length === 1) return passagesEnPlans(p[0], passages, rythme ? (d) => calerSurTemps(d, rythme) : undefined,
+      // Une durée demandée à la voix passe devant le rythme de l'original
+      { duree: reglages.coupes?.duree, rythme: reglages.plans.some((x) => x.duree_s) ? undefined : reglages.coupes?.rythme }) as PlanReel[];
     const durees = rythme && p.length ? calerSurTemps(p.map((x) => x.duree_s), rythme) : p.map((x) => x.duree_s);
     return p.flatMap((x, i) => (x.effets?.length
       ? decouperPrise(surOriginal ? { ...x, debut_s: (x.src && calages[x.src]) || 0 } : x, x.src ? dureesClips[x.src] : null, i === 0 ? rythme : null, surOriginal)
@@ -422,7 +430,8 @@ function PostEcran() {
         reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
       {prise?.url && enEdition && (analyseCoupes === "en_cours" || dureePrise !== null) && (
         <CoupesPrise src={prise.url} duree={dureePrise ?? 0} passages={coupes ?? []} analyse={analyseCoupes} occupe={retouche}
-          surAnalyser={() => analyserPrise(reglages)} surValider={validerCoupes} />
+          dureeOriginal={plansBase[0]?.duree_s ?? 0} dureeReel={reglages.coupes?.duree ?? "original"}
+          surAnalyser={() => analyserPrise(reglages)} surValider={validerCoupes} surDuree={(d) => validerCoupes(coupes ?? [], d)} />
       )}
       {priseCourte && (
         <p className="insight m-0 text-[13px]"><b>Ta vidéo est bien plus courte que l&apos;original.</b> On a resserré les coupes pour qu&apos;elles rentrent toutes. Pour un montage calé sur la musique, filme la scène en entier.</p>

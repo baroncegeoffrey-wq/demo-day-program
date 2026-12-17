@@ -201,3 +201,20 @@ Si la fonction n'est pas installée ou ne répond pas, le Reel se monte comme av
 Avec plusieurs passages, les zooms et arrêts sur image de l'original ne sont pas posés.
 
 **Installer la fonction** : `python3 scripts/fichier-unique.py couper-prise`, puis coller `dist/couper-prise.ts` dans Supabase (Edge Functions, nouvelle fonction nommée `couper-prise`). Elle utilise le secret `GEMINI_API_KEY` déjà en place.
+
+## Mise à jour du 17/12 (soir) : suivre le rythme de l'original
+
+Pour une vidéo filmée d'une traite, `couper-prise` regarde maintenant **deux** vidéos en même temps :
+
+| Vidéo | Ce qu'on en tire | Rangé dans `post.montage.coupes` |
+|---|---|---|
+| Celle de la créatrice | Un passage par exercice, sans les temps morts, avec son énergie (1 calme, 2 normal, 3 intense) | `passages` |
+| Le Reel d'inspiration | Son rythme : un créneau (durée, énergie) à chaque changement de mouvement, même s'il est filmé en un seul plan | `rythme` |
+
+Ensuite, `associer` (`_shared/coupes.ts`) donne à chaque créneau un moment de la vidéo. C'est du calcul, pas de l'IA : même entrée, même résultat. Ses règles : garder l'ordre de la vidéo, n'oublier aucun exercice, rapprocher les énergies. Si le rythme n'est pas trouvé, la durée est partagée entre les exercices.
+
+**La durée du Reel** (`coupes.duree`) : « Comme l'original » (par défaut) ou « Tout garder » (tous les exercices en entier, sans les temps morts ; le son est relancé s'il est plus court).
+
+Exemple : Geoffrey filme 43 s, l'original en dure 19. « Comme l'original » fait 19 s, piochées du début à la fin de sa vidéo. « Tout garder » fait environ 31 s.
+
+La fonction ne télécharge l'original que depuis les serveurs vidéo d'Instagram (`cdninstagram.com`, `fbcdn.net`).

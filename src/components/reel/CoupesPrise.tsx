@@ -10,14 +10,17 @@ import { couperIci, PASSAGE_MIN, type Passage } from "../../../supabase/function
 
 const temps = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
-export function CoupesPrise({ src, duree, passages, analyse, occupe, surAnalyser, surValider }: {
+export function CoupesPrise({ src, duree, passages, analyse, occupe, dureeOriginal, dureeReel, surAnalyser, surValider, surDuree }: {
   src: string;
   duree: number;
   passages: Passage[];
   analyse: "en_cours" | "fait" | "echec";
   occupe: boolean;
+  dureeOriginal: number;
+  dureeReel: "original" | "tout";
   surAnalyser: () => void;
   surValider: (p: Passage[]) => void;
+  surDuree: (d: "original" | "tout") => void; // change la durée du Reel et le remonte
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [brouillon, setBrouillon] = useState<Passage[] | null>(null); // null : rien de modifié
@@ -25,6 +28,7 @@ export function CoupesPrise({ src, duree, passages, analyse, occupe, surAnalyser
   const [t, setT] = useState(0);
   const liste = brouillon ?? passages;
   const gardes = liste.filter((p) => p.garde).length;
+  const utile = passages.length > 1 ? passages.filter((p) => p.garde).reduce((s, p) => s + p.fin_s - p.debut_s, 0) : 0; // sans les temps morts
 
   function changer(i: number, champ: Partial<Passage>) {
     setBrouillon(liste.map((p, k) => (k === i ? { ...p, ...champ } : p)));
@@ -52,6 +56,16 @@ export function CoupesPrise({ src, duree, passages, analyse, occupe, surAnalyser
         <p className="m-0 text-sm"><span className="block font-extrabold">Tes coupes</span><span className="text-muted">{resume}</span></p>
         <button type="button" className="lien flex-none text-sm" onClick={() => { setOuvert(!ouvert); setBrouillon(null); }}>{ouvert ? "Fermer" : "Modifier"}</button>
       </div>
+      {!ouvert && utile > dureeOriginal + 1 && (
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Durée du Reel">
+          {([["original", "Comme l'original", dureeOriginal], ["tout", "Tout garder", utile]] as const).map(([d, nom, s]) => (
+            <button key={d} type="button" aria-pressed={dureeReel === d} disabled={occupe} onClick={() => { if (dureeReel !== d) surDuree(d); }}
+              className={`min-h-12 rounded-2xl border px-2 text-sm font-extrabold ${dureeReel === d ? "border-plum bg-plum text-white" : "border-line bg-paper"}`}>
+              {nom}<span className="block text-[12px] font-semibold opacity-75">environ {Math.round(s)} s</span>
+            </button>
+          ))}
+        </div>
+      )}
       {ouvert && (
         <>
           <video ref={video} src={src} controls playsInline muted preload="metadata" onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}

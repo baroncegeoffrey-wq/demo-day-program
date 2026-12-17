@@ -1,20 +1,24 @@
 // Program : fonction Supabase « couper-prise »
 // Regarde la vidéo que la créatrice a filmée d'une traite et rend les passages : un par exercice, sans les temps morts.
 //
-// Appel : POST /functions/v1/couper-prise   corps : { "media_id": "<uuid>", "duree_s": 41.2 }
+// Appel : POST /functions/v1/couper-prise   corps : { "media_id": "<uuid>", "duree_s": 41.2, "source_url": "https://….cdninstagram.com/…" }
 //   avec le jeton de la créatrice connectée : seulement ses vidéos. N'enregistre rien : l'app range le résultat
 //   dans post.montage.coupes, et la créatrice peut le corriger.
-//   -> { passages: [{ debut_s, fin_s, nom, garde }] }
+//   source_url (facultatif) : la vidéo du Reel d'inspiration. On en lit seulement le rythme. En échec : rythme vide.
+//   -> { passages: [{ debut_s, fin_s, nom, garde, energie }], rythme: [{ duree_s, energie }] }
 //
 // Secret : GEMINI_API_KEY (le même que generer-aides).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { appelerGemini, deposerFichier, GEMINI_API_KEY, GeminiSature } from "../_shared/gemini.ts";
-import { construirePromptCoupes, normaliserPassages, SCHEMA_COUPES } from "../_shared/coupes.ts";
+import { construirePromptCoupes, construirePromptRythme, type Creneau, normaliserPassages, normaliserRythme, SCHEMA_COUPES } from "../_shared/coupes.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const TAILLE_MAX = 50 * 1024 * 1024;
+const TAILLE_MAX_SOURCE = 25 * 1024 * 1024; // les deux vidéos sont en mémoire en même temps
+// Seulement les serveurs vidéo d'Instagram : la fonction ne télécharge pas n'importe quelle adresse
+const HOTES_SOURCE = [/\.cdninstagram\.com$/, /\.fbcdn\.net$/];
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -24,12 +28,35 @@ const CORS = {
 const repondre = (statut: number, corps: unknown) =>
   new Response(JSON.stringify(corps), { status: statut, headers: { ...CORS, "Content-Type": "application/json" } });
 
+// Le rythme du Reel d'inspiration. Ne bloque jamais le découpage : en échec, liste vide.
+async function lireRythme(adresse: string | undefined): Promise<Creneau[]> {
+  try {
+    const u = new URL(adresse ?? "");
+    if (u.protocol !== "https:" || !HOTES_SOURCE.some((h) => h.test(u.hostname))) return [];
+    const r = await fetch(u, { signal: AbortSignal.timeout(15_000), redirect: "error" });
+    const mime = (r.headers.get("content-type") ?? "").split(";")[0];
+    if (!r.ok || !mime.startsWith("video/") || Number(r.headers.get("content-length") ?? "0") > TAILLE_MAX_SOURCE) { await r.body?.cancel(); return []; }
+    const octets = new Uint8Array(await r.arrayBuffer());
+    if (octets.byteLength > TAILLE_MAX_SOURCE) return [];
+    const uri = await deposerFichier(octets, mime, 40_000);
+    if (!uri) return [];
+    return normaliserRythme(lireJson(await appelerGemini(
+      [{ file_data: { mime_type: mime, file_uri: uri }, video_metadata: { fps: 5 } }, { text: construirePromptRythme() }],
+      SCHEMA_COUPES, { temperature: 0, budgetMs: 55_000 },
+    )));
+  } catch (e) {
+    console.warn("couper-prise, rythme de l'original :", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+const lireJson = (brut: string): unknown => JSON.parse(brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, ""));
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!GEMINI_API_KEY) return repondre(500, { erreur: "La clé de l'IA n'est pas installée." });
 
-  let corps: { media_id?: string; duree_s?: number };
+  let corps: { media_id?: string; duree_s?: number; source_url?: string };
   try { corps = await req.json(); } catch { return repondre(400, { erreur: "Corps JSON attendu : { media_id }." }); }
   if (!corps.media_id) return repondre(400, { erreur: "media_id manquant." });
   const duree = Number(corps.duree_s) > 0 ? Number(corps.duree_s) : null;
@@ -46,6 +73,7 @@ Deno.serve(async (req) => {
   if (media.type !== "video") return repondre(400, { erreur: "Ce plan est une photo." });
 
   try {
+    const rythmeEnCours = lireRythme(corps.source_url); // en même temps que le reste, pour ne pas attendre deux fois
     // Un lien temporaire plutôt que download() : la vidéo (jusqu'à 50 Mo) n'est qu'une seule fois en mémoire
     const { data: lien } = await admin.storage.from("medias").createSignedUrl(media.fichier, 300);
     const r = lien?.signedUrl ? await fetch(lien.signedUrl, { signal: AbortSignal.timeout(30_000) }) : null;
@@ -59,8 +87,11 @@ Deno.serve(async (req) => {
       [{ file_data: { mime_type: mime, file_uri: uri }, video_metadata: { fps: 4 } }, { text: construirePromptCoupes(duree) }],
       SCHEMA_COUPES, { temperature: 0, budgetMs: 70_000 },
     );
-    const texte = brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
-    return repondre(200, { passages: normaliserPassages(JSON.parse(texte), duree) });
+    const passages = normaliserPassages(lireJson(brut), duree);
+    const rythme = await rythmeEnCours;
+    // Pour vérifier que la vidéo a été vue jusqu'au bout (Supabase > Edge Functions > Logs)
+    console.log(`couper-prise : ${passages.length} passages, dernier à ${passages.at(-1)?.fin_s ?? 0} s sur ${duree ?? "?"} s ; original : ${rythme.length} créneaux`);
+    return repondre(200, { passages, rythme });
   } catch (e) {
     console.warn("couper-prise :", e instanceof Error ? e.message : e);
     return repondre(e instanceof GeminiSature ? 503 : 502, { erreur: "L'analyse de ta vidéo n'a pas marché. Réessaie dans une minute." });

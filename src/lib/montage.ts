@@ -11,7 +11,7 @@ import { FONCTION_AIDES, messageErreur, sansNomIA } from "@/lib/aides";
 import { normaliserReglages, type PlanPourRetouche, type Reglages } from "../../supabase/functions/_shared/montage";
 import type { Son } from "../../supabase/functions/_shared/publication";
 import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type ReelProps } from "@/components/reel/ReelComposition";
-import { normaliserPassages, type Passage } from "../../supabase/functions/_shared/coupes";
+import { normaliserPassages, normaliserRythme, type Creneau, type Passage } from "../../supabase/functions/_shared/coupes";
 
 export const cheminReel = (post: Pick<Post, "id" | "creatrice_id">) => `${post.creatrice_id}/${post.id}/reel.mp4`;
 
@@ -150,11 +150,11 @@ export async function retoucher(sb: SupabaseClient, ideeId: string, consigne: st
 
 // Une prise filmée d'une traite : où couper ? (fonction couper-prise : l'IA regarde la vidéo de la créatrice)
 // Si la fonction n'est pas installée ou ne répond pas en 2 minutes, on lève une erreur : le montage se fait alors sans coupe.
-export async function chercherCoupes(sb: SupabaseClient, mediaId: string, duree: number): Promise<Passage[]> {
+export async function chercherCoupes(sb: SupabaseClient, mediaId: string, duree: number, source: string | null): Promise<{ passages: Passage[]; rythme: Creneau[] }> {
   const tropLong = new Promise<never>((_, non) => setTimeout(() => non(new Error("trop long")), 120_000));
-  const { data, error } = await Promise.race([sb.functions.invoke("couper-prise", { body: { media_id: mediaId, duree_s: duree } }), tropLong]);
+  const { data, error } = await Promise.race([sb.functions.invoke("couper-prise", { body: { media_id: mediaId, duree_s: duree, ...(source ? { source_url: source } : {}) } }), tropLong]);
   if (error) throw await erreurDe(error);
-  return normaliserPassages(data, duree);
+  return { passages: normaliserPassages(data, duree), rythme: normaliserRythme(data?.rythme) };
 }
 
 // Les sons Instagram : tendance (sans recherche), ou une recherche

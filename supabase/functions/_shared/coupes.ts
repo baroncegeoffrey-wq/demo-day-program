@@ -10,15 +10,26 @@ export interface Passage {
   fin_s: number;
   nom: string;     // « Squats »
   garde: boolean;  // false : enlevé du Reel
+  energie?: Energie;
 }
+
+// 1 = calme (pause tenue, geste lent), 2 = normal, 3 = intense (saut, accélération)
+export type Energie = 1 | 2 | 3;
+
+// Le rythme du Reel d'inspiration : un créneau par changement de mouvement (pas par plan de caméra).
+// Exemple : un Reel de 19 s filmé d'une traite = 6 créneaux (3 s calme, 2 s intense, 4 s normal...).
+export interface Creneau { duree_s: number; energie: Energie }
 
 export interface Coupes {
   clip: string;         // l'id du média découpé : si elle refilme, on recommence
   passages: Passage[];  // moins de 2 passages : rien à couper
+  rythme?: Creneau[];   // le rythme de l'original (absent : pas trouvé, on répartit la durée)
+  duree?: "original" | "tout"; // durée du Reel : celle de l'original (par défaut), ou tous les passages en entier
 }
 
 export const PASSAGE_MIN = 0.8;
-const PASSAGES_MAX = 12;
+const PASSAGES_MAX = 20;
+const CRENEAU_MIN = 0.6; // la règle du montage : jamais moins de 0,6 s par plan
 const arrondi = (x: number) => Math.round(x * 100) / 100;
 
 export const SCHEMA_COUPES = {
@@ -28,8 +39,8 @@ export const SCHEMA_COUPES = {
       type: "array",
       items: {
         type: "object",
-        properties: { debut_s: { type: "number" }, fin_s: { type: "number" }, nom: { type: "string" } },
-        required: ["debut_s", "fin_s", "nom"],
+        properties: { debut_s: { type: "number" }, fin_s: { type: "number" }, nom: { type: "string" }, energie: { type: "integer", enum: [1, 2, 3] } },
+        required: ["debut_s", "fin_s", "nom", "energie"],
       },
     },
   },
@@ -46,9 +57,39 @@ export function construirePromptCoupes(duree: number | null): string {
     "- Les répétitions d'un même exercice qui s'enchaînent sont UN SEUL passage. Ne coupe pas entre deux répétitions.",
     "- Le même exercice repris plus loin, après un autre, est un nouveau passage.",
     "- S'il n'y a qu'une seule action du début à la fin, ou une petite scène jouée qui se suit, rends un seul passage. N'invente jamais un changement.",
-    duree ? `La vidéo dure ${duree.toFixed(1)} secondes : aucun temps ne dépasse cette valeur.` : "",
+    "- « energie » : 1 = calme (position tenue, geste lent), 2 = normal, 3 = intense (saut, vitesse, effort explosif).",
+    duree ? `La vidéo dure exactement ${duree.toFixed(1)} secondes. Regarde-la JUSQU'À LA FIN, sans t'arrêter en route : aucun temps ne dépasse cette valeur.` : "Regarde la vidéo jusqu'à la fin.",
     "Réponds en JSON uniquement.",
   ].filter(Boolean).join("\n");
+}
+
+export function construirePromptRythme(): string {
+  return [
+    "Tu es monteur vidéo. Voici un Reel qui a bien marché. Décris son RYTHME, pour qu'on puisse monter une autre vidéo sur le même tempo.",
+    "« passages » : la vidéo ENTIÈRE, de 0 à la dernière seconde, découpée à chaque changement visible : nouveau plan, zoom, changement de mouvement ou d'exercice. Même si tout est filmé en un seul plan, un nouveau mouvement est un nouveau passage.",
+    "- Les passages se suivent sans trou : « debut_s » d'un passage = « fin_s » du précédent. En secondes depuis le début, au dixième. Jamais au format minutes:secondes.",
+    "- « nom » : le mouvement ou l'action, 1 à 3 mots.",
+    "- « energie » : 1 = calme (position tenue, geste lent), 2 = normal, 3 = intense (saut, vitesse, effort explosif).",
+    "- Ne coupe pas entre deux répétitions identiques.",
+    "Réponds en JSON uniquement.",
+  ].join("\n");
+}
+
+const lireEnergie = (x: unknown): Energie => (x === 1 || x === 3 ? x : 2);
+
+// Le rythme de l'original. Moins de 2 créneaux : rien à suivre. Les trop courts sont fondus dans le précédent.
+export function normaliserRythme(brut: unknown): Creneau[] {
+  const liste = Array.isArray(brut) ? brut : Array.isArray((brut as { passages?: unknown } | null)?.passages) ? (brut as { passages: unknown[] }).passages : [];
+  const r: Creneau[] = [];
+  for (const x of liste) {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const d = o.duree_s !== undefined ? Number(o.duree_s) : Number(o.fin_s) - Number(o.debut_s);
+    if (!Number.isFinite(d) || d <= 0) continue;
+    const avant = r[r.length - 1];
+    if (avant && (d < CRENEAU_MIN || r.length >= PASSAGES_MAX)) avant.duree_s = arrondi(avant.duree_s + d);
+    else r.push({ duree_s: arrondi(Math.min(d, 40)), energie: lireEnergie(o.energie) });
+  }
+  return r.length > 1 ? r : [];
 }
 
 // Remet les passages au propre : dans la vidéo, dans l'ordre, sans se chevaucher, assez longs pour se voir
@@ -62,6 +103,7 @@ export function normaliserPassages(brut: unknown, duree?: number | null): Passag
     return {
       debut_s: arrondi(Math.max(0, Math.min(a, max))), fin_s: arrondi(Math.max(0, Math.min(b, max))),
       nom: (typeof o.nom === "string" ? o.nom.trim().slice(0, 30) : "") || "Passage", garde: o.garde !== false,
+      ...(o.energie !== undefined ? { energie: lireEnergie(o.energie) } : {}),
     };
   }).filter((p): p is Passage => p !== null).sort((x, y) => x.debut_s - y.debut_s);
   const resultat: Passage[] = [];
@@ -75,7 +117,9 @@ export function normaliserPassages(brut: unknown, duree?: number | null): Passag
 
 export function normaliserCoupes(brut: unknown): Coupes | undefined {
   const o = (brut && typeof brut === "object" ? brut : {}) as Record<string, unknown>;
-  return typeof o.clip === "string" && o.clip ? { clip: o.clip, passages: normaliserPassages(o.passages) } : undefined;
+  if (typeof o.clip !== "string" || !o.clip) return undefined;
+  const rythme = normaliserRythme(o.rythme);
+  return { clip: o.clip, passages: normaliserPassages(o.passages), ...(rythme.length ? { rythme } : {}), ...(o.duree === "tout" ? { duree: "tout" as const } : {}) };
 }
 
 // « Couper ici » : coupe en deux le passage qui contient ce moment. Sans passage, on part de la vidéo entière.
@@ -102,21 +146,68 @@ export function partagerDuree(longueurs: number[], cible: number): number[] {
   return longueurs.map((x) => Math.min(x, Math.max(plafond, 1.5)));
 }
 
+// Associe chaque créneau de l'original à un passage de la vidéo. C'est du calcul, pas de l'IA : même entrée, même résultat.
+// Les règles : on garde l'ordre de la vidéo, on n'oublie aucun exercice, et l'énergie doit se ressembler.
+// Exemple : 6 créneaux et 4 exercices : deux exercices longs prennent 2 créneaux chacun (deux moments différents).
+// Rend, pour chaque créneau, le numéro du passage.
+export function associer(longueurs: number[], energies: Energie[], creneaux: Creneau[]): { passage: number; duree_s: number }[] {
+  const m = longueurs.length;
+  // Moins de créneaux que d'exercices : on coupe le plus long en deux, jusqu'à ce que chaque exercice ait sa place
+  const c = creneaux.map((x) => ({ ...x }));
+  while (c.length < m) {
+    const i = c.reduce((b, x, k) => (x.duree_s > c[b].duree_s ? k : b), 0);
+    const moitie = c[i].duree_s / 2;
+    c.splice(i, 1, { ...c[i], duree_s: moitie }, { ...c[i], duree_s: moitie });
+  }
+  const n = c.length;
+  // cout(j, a, b) : le passage j prend les créneaux a à b-1. On paie l'écart d'énergie, et très cher ce qui ne rentre pas.
+  const cout = (j: number, a: number, b: number) => {
+    let total = 0, ecart = 0;
+    for (let i = a; i < b; i++) { total += c[i].duree_s; ecart += Math.abs(c[i].energie - energies[j]) * c[i].duree_s; }
+    return ecart + Math.max(0, total - longueurs[j]) * 10 + (b - a - 1) * 0.1;
+  };
+  const prix = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(Infinity));
+  const depuis = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  prix[0][0] = 0;
+  for (let j = 1; j <= m; j++) for (let b = j; b <= n - (m - j); b++) for (let a = j - 1; a < b; a++) {
+    const p = prix[j - 1][a] + cout(j - 1, a, b);
+    if (p < prix[j][b]) { prix[j][b] = p; depuis[j][b] = a; }
+  }
+  const r = c.map((x) => ({ passage: 0, duree_s: x.duree_s }));
+  for (let j = m, b = n; j > 0; j--) { const a = depuis[j][b]; for (let i = a; i < b; i++) r[i].passage = j - 1; b = a; }
+  return r;
+}
+
 // Les passages deviennent des plans du montage. caler : pose chaque coupe sur un temps de la musique (facultatif).
+// Avec le rythme de l'original, chaque plan prend la durée d'un créneau. Sans lui, on partage la durée entre les passages.
 export function passagesEnPlans<P extends { duree_s: number; texte_ecran: string | null; vitesse?: number; effets?: unknown }>(
-  plan: P, passages: Passage[], caler: (durees: number[]) => number[] = (d) => d,
+  plan: P, passages: Passage[], caler: (durees: number[]) => number[] = (d) => d, { rythme, duree }: Pick<Coupes, "rythme" | "duree"> = {},
 ): (P & { debut_s: number; role: "accroche" | "coeur" | "chute" })[] {
   const gardes = passages.filter((p) => p.garde);
+  if (!gardes.length) return [];
   const vitesse = plan.vitesse ?? 1;
   const longueurs = gardes.map((p) => (p.fin_s - p.debut_s) / vitesse);
-  const durees = caler(partagerDuree(longueurs, plan.duree_s));
-  return gardes.map((p, i) => {
-    const duree = Math.min(longueurs[i], Math.max(0.5, durees[i] ?? longueurs[i]));
-    return {
-      ...plan, effets: undefined, duree_s: arrondi(duree),
-      debut_s: arrondi(p.debut_s + ((longueurs[i] - duree) * vitesse) / 2), // le cœur de l'exercice, pas son démarrage
-      texte_ecran: i === 0 ? plan.texte_ecran : null,
-      role: i === 0 ? "accroche" as const : i === gardes.length - 1 ? "chute" as const : "coeur" as const,
-    };
+  const choix = duree === "tout" ? longueurs.map((d, i) => ({ passage: i, duree_s: d }))
+    : rythme && rythme.length > 1 ? associer(longueurs, gardes.map((p) => p.energie ?? 2), rythme)
+    : partagerDuree(longueurs, plan.duree_s).map((d, i) => ({ passage: i, duree_s: d }));
+  const calees = caler(choix.map((x) => x.duree_s));
+  const plans: (P & { debut_s: number; role: "accroche" | "coeur" | "chute" })[] = [];
+  gardes.forEach((p, j) => {
+    let durees = choix.flatMap((x, i) => (x.passage === j ? [Math.max(0.5, calees[i] ?? x.duree_s)] : []));
+    // Trop long pour ce passage : on resserre. Un moment deviendrait trop court pour se voir : on l'enlève.
+    const serrer = (l: number[]) => { const somme = l.reduce((t, x) => t + x, 0); return somme > longueurs[j] ? l.map((x) => (x * longueurs[j]) / somme) : l; };
+    while (durees.length > 1 && Math.min(...serrer(durees)) < 0.5) durees.splice(durees.indexOf(Math.min(...durees)), 1);
+    durees = serrer(durees);
+    // Plusieurs moments du même exercice : répartis du début à la fin. Un seul : le cœur de l'exercice, pas son démarrage.
+    const vide = Math.max(0, longueurs[j] - durees.reduce((s, x) => s + x, 0)) / (durees.length + 1);
+    let t = vide;
+    for (const d of durees) {
+      plans.push({ ...plan, effets: undefined, duree_s: arrondi(d), debut_s: arrondi(p.debut_s + t * vitesse), texte_ecran: null, role: "coeur" });
+      t += d + vide;
+    }
   });
+  return plans.map((x, i) => ({
+    ...x, texte_ecran: i === 0 ? plan.texte_ecran : null,
+    role: i === 0 ? "accroche" as const : i === plans.length - 1 ? "chute" as const : "coeur" as const,
+  }));
 }
