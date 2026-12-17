@@ -245,7 +245,8 @@ Deno.serve(async (req) => {
     const p = await lireCompte(c.compte, false);
     return p ? { compte: p.username, abonnes: p.abonnes ?? 0, nb_posts: p.nb_posts ?? 0, raison: c.raison } : null;
   }));
-  const comptes = choisirComptes(verifs.filter((v): v is NonNullable<typeof v> => v !== null), moi ?? profil?.username ?? null);
+  // Seuil de taille : 1 000 abonnés ou 5 % des siens (voir choisirComptes)
+  const comptes = choisirComptes(verifs.filter((v): v is NonNullable<typeof v> => v !== null), moi ?? profil?.username ?? null, profil?.abonnes ?? null);
 
   // 4. Enregistrement
   const { error: eU2 } = await admin.from("univers_marque").upsert({

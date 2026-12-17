@@ -56,9 +56,11 @@ export function construirePromptNiche(profil: ProfilInstagram | null, descriptio
     REGLE_FRANCAIS,
     "",
     "## Règles pour les candidats",
-    "- 15 comptes Instagram RÉELS et actifs, que tu as vérifiés avec la recherche Google. N'invente jamais un nom de compte.",
-    "- Des comptes professionnels (marques, créateurs, commerces) de la MÊME niche ou d'une niche voisine, qui publient des Reels.",
-    "- Mélange : 5 grosses références, 5 comptes moyens, 5 petits comptes proches de sa taille (plus faciles à imiter).",
+    "- 30 comptes Instagram qui EXISTENT VRAIMENT et publient encore, que tu as vérifiés avec la recherche Google. Recopie leur nom exact. Ne devine jamais un nom de compte, n'en invente jamais un : mieux vaut moins de comptes que des comptes faux.",
+    "- La MÊME niche qu'elle (ou une niche très proche), en français de préférence.",
+    "- En priorité : des créateurs et des marques qui parlent face caméra, font des tutos, des avant/après, des routines ou des recettes, avec LEUR PROPRE SON (voix, ambiance) plutôt qu'une musique à la mode.",
+    "- Des comptes professionnels (marques, créateurs, commerces) qui publient des Reels régulièrement.",
+    "- Surtout des comptes moyens et gros (plus de 10 000 abonnés), et quelques comptes un peu plus petits qu'elle.",
     "- Le nom exact du compte, avec @, sans lien.",
   ].filter((l) => l !== "").join("\n");
 }
@@ -81,28 +83,42 @@ export function normaliserNiche(brut: unknown): AnalyseNiche {
     if (!compte || vus.has(compte)) return [];
     vus.add(compte);
     return [{ compte, raison: texte(q.raison).slice(0, 120) }];
-  }).slice(0, 20);
+  }).slice(0, 30);
   return {
     nom_marque: texte(o.nom_marque), activite: texte(o.activite), cible: texte(o.cible), ton: texte(o.ton),
     niche: texte(o.niche, "à préciser"), territoire_marque: texte(o.territoire_marque, "à préciser"), candidats,
   };
 }
 
-// Les comptes vérifiés : on garde ceux qui publient (au moins 9 posts), 8 au plus, sans la créatrice elle-même
-// Gemini liste d'abord les grosses marques : on mélange les tailles pour que la créatrice
-// voie surtout des comptes proches d'elle (plus faciles à imiter), et 2 gros au plus.
-// Ex. pour Léa : 3 petits ateliers, 3 comptes moyens, 2 grandes références.
+// Les comptes vérifiés : on garde ceux qui publient (au moins 9 posts), 12 au plus, sans la créatrice elle-même.
+// Seuil de taille : le plus grand de 1 000 abonnés ou 5 % de ses abonnés (un compte de 124 abonnés n'apprend rien
+// à Naali, qui en a 138 000 : son seuil est 6 900). S'il en reste moins de 3, on garde quand même les 3 plus gros.
+// On prend surtout des moyens et des gros. Ex. pour Léa (2 400 abonnés, seuil 1 000) :
+// 6 comptes moyens, 4 grandes références, 2 petits ateliers.
 export const SEUIL_GROS = 300_000;
 export const SEUIL_PETIT = 30_000;
-export function choisirComptes(verifies: { compte: string; abonnes: number; nb_posts: number; raison: string }[], soi: string | null, max = 8) {
+export const MAX_COMPTES = 12;
+export const seuilAbonnes = (mesAbonnes: number | null | undefined) => Math.max(1000, Math.round((mesAbonnes ?? 0) * 0.05));
+
+export function choisirComptes(
+  verifies: { compte: string; abonnes: number; nb_posts: number; raison: string }[], soi: string | null,
+  mesAbonnes: number | null = null, max = MAX_COMPTES,
+) {
   const actifs = verifies.filter((v) => v.nb_posts >= 9 && v.compte !== soi);
-  const petits = actifs.filter((v) => v.abonnes < SEUIL_PETIT);
-  const moyens = actifs.filter((v) => v.abonnes >= SEUIL_PETIT && v.abonnes < SEUIL_GROS);
-  const gros = actifs.filter((v) => v.abonnes >= SEUIL_GROS);
+  const seuil = seuilAbonnes(mesAbonnes);
+  let assez = actifs.filter((v) => v.abonnes >= seuil);
+  if (assez.length < 3) {
+    // Jamais une niche vide : les 3 plus gros, même sous le seuil
+    const plusGros = [...actifs].sort((a, b) => b.abonnes - a.abonnes).slice(0, 3);
+    assez = [...assez, ...plusGros.filter((v) => !assez.includes(v))].slice(0, Math.max(3, assez.length));
+  }
+  const petits = assez.filter((v) => v.abonnes < SEUIL_PETIT);
+  const moyens = assez.filter((v) => v.abonnes >= SEUIL_PETIT && v.abonnes < SEUIL_GROS);
+  const gros = assez.filter((v) => v.abonnes >= SEUIL_GROS);
   const choix: typeof actifs = [];
   const prendre = (liste: typeof actifs, n: number) => { for (const v of liste) { if (n <= 0 || choix.length >= max) break; if (!choix.includes(v)) { choix.push(v); n--; } } };
-  prendre(petits, 3); prendre(moyens, 3); prendre(gros, 2);
-  // pas assez de petits ou de moyens : on complète avec les autres, les gros en dernier
-  prendre(moyens, max); prendre(petits, max); prendre(gros, max);
+  prendre(moyens, 6); prendre(gros, 4); prendre(petits, 2);
+  // pas assez dans une taille : on complète avec les autres, les moyens d'abord
+  prendre(moyens, max); prendre(gros, max); prendre(petits, max);
   return choix;
 }

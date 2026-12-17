@@ -1,6 +1,6 @@
 // Tests de « Trouve ma niche » : node --experimental-strip-types supabase/functions/_shared/niche.test.ts
 import assert from "node:assert/strict";
-import { choisirComptes, construirePromptNiche, nettoyerCompte, normaliserNiche } from "./niche.ts";
+import { choisirComptes, construirePromptNiche, nettoyerCompte, normaliserNiche, seuilAbonnes } from "./niche.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -18,22 +18,51 @@ test("analyse : doublons et comptes invalides retirés", () => {
   assert.equal(normaliserNiche({}).niche, "à préciser");
 });
 
-test("choix : comptes actifs, sans soi-même, 8 au plus", () => {
-  const v = Array.from({ length: 12 }, (_, i) => ({ compte: `c${i}`, abonnes: 1000, nb_posts: i < 2 ? 3 : 50, raison: "" }));
-  const c = choisirComptes([{ compte: "moi", abonnes: 1, nb_posts: 99, raison: "" }, ...v], "moi");
-  assert.equal(c.length, 8);
-  assert.ok(!c.some((x) => x.compte === "moi" || x.compte === "c0"));
+const g = (n: string, a: number, posts = 50) => ({ compte: n, abonnes: a, nb_posts: posts, raison: "" });
+
+test("choix : comptes actifs, sans soi-même, 12 au plus", () => {
+  const v = Array.from({ length: 16 }, (_, i) => g(`c${i}`, 50_000, i < 2 ? 3 : 50));
+  const c = choisirComptes([g("moi", 900_000), ...v], "moi");
+  assert.equal(c.length, 12);
+  assert.ok(!c.some((x) => x.compte === "moi" || x.compte === "c0" || x.compte === "c1"));
 });
 
-test("choix : mélange des tailles, 2 gros au plus quand il y a mieux", () => {
-  const g = (n: string, a: number) => ({ compte: n, abonnes: a, nb_posts: 50, raison: "" });
-  const v = [g("gymshark", 8_900_000), g("lulu", 5_000_000), g("alo", 4_000_000), g("nike", 9_000_000), g("gros5", 1_000_000),
-    g("m1", 80_000), g("m2", 50_000), g("m3", 120_000), g("p1", 4_000), g("p2", 12_000), g("p3", 900), g("p4", 2_000)];
-  const c = choisirComptes(v, null).map((x) => x.compte);
-  assert.equal(c.length, 8);
-  assert.deepEqual(c, ["p1", "p2", "p3", "m1", "m2", "m3", "gymshark", "lulu"]);
-  const seulsGros = choisirComptes([g("a", 1e6), g("b", 2e6), g("c", 3e6)], null);
-  assert.equal(seulsGros.length, 3);
+test("seuil : 1 000 abonnés au moins pour un petit compte", () => {
+  // Léa, 2 400 abonnés : seuil 1 000
+  assert.equal(seuilAbonnes(2400), 1000);
+  const c = choisirComptes([g("a", 999), g("b", 1000), g("c", 5000), g("d", 40_000)], null, 2400).map((x) => x.compte);
+  assert.deepEqual(c.sort(), ["b", "c", "d"]);
+});
+
+test("seuil : 5 % de ses abonnés pour un gros compte", () => {
+  // Naali, 138 000 abonnés : seuil 6 900. @atelier_cabanon (124), @maison_fika (417), @respire (513) sont écartés.
+  assert.equal(seuilAbonnes(138_000), 6900);
+  const v = [g("atelier_cabanon", 124), g("maison_fika", 417), g("respire", 513), g("moyen1", 6900), g("moyen2", 80_000), g("gros1", 500_000), g("petit", 6899)];
+  const c = choisirComptes(v, "naali_fr", 138_000).map((x) => x.compte);
+  assert.deepEqual(c.sort(), ["gros1", "moyen1", "moyen2"]);
+});
+
+test("moins de 3 comptes au-dessus du seuil : on garde les 3 plus gros", () => {
+  const c = choisirComptes([g("a", 124), g("b", 417), g("c", 513), g("d", 50), g("e", 20_000)], null, 138_000).map((x) => x.compte);
+  assert.deepEqual(c.sort(), ["b", "c", "e"]);
+  assert.equal(choisirComptes([g("a", 124)], null, 138_000).length, 1);
+});
+
+test("choix : surtout des moyens et des gros", () => {
+  const v = [...Array.from({ length: 6 }, (_, i) => g(`p${i}`, 5_000)), ...Array.from({ length: 6 }, (_, i) => g(`m${i}`, 50_000)),
+    ...Array.from({ length: 6 }, (_, i) => g(`g${i}`, 1_000_000))];
+  const c = choisirComptes(v, null, 2400).map((x) => x.compte);
+  assert.equal(c.length, 12);
+  assert.equal(c.filter((x) => x.startsWith("m")).length, 6);
+  assert.equal(c.filter((x) => x.startsWith("g")).length, 4);
+  assert.equal(c.filter((x) => x.startsWith("p")).length, 2);
+});
+
+test("prompt : 30 comptes réels, face caméra, la phrase de correction gardée", () => {
+  const p = construirePromptNiche(null, "CORRECTION : je vends des tisanes");
+  assert.ok(p.includes("30 comptes") && p.includes("EXISTENT VRAIMENT") && p.includes("face caméra") && p.includes("je vends des tisanes"));
+  const beaucoup = normaliserNiche({ candidats: Array.from({ length: 40 }, (_, i) => ({ compte: `compte_${i}` })) });
+  assert.equal(beaucoup.candidats.length, 30);
 });
 
 test("prompt : compte illisible géré", () => {
