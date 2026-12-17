@@ -184,8 +184,8 @@ function PostEcran() {
   const coupesFaites = coupes !== null;
   const passages = (coupes?.length ?? 0) > 1 || coupes?.some((c) => !c.garde) ? coupes : null;
   const postId = post?.id ?? null;
-  // Brouillon, ou post programmé qu'on est en train de modifier (ex. une vidéo refilmée après coup)
-  const enEdition = post?.statut === "brouillon" || (post?.statut === "programme" && modifier);
+  // Tant que le post n'est pas en ligne. Programmé aussi : cet écran remonte le Reel si elle a refilmé.
+  const enEdition = !!post && post.statut !== "publie";
   const analyserPrise = useCallback(async (actuels: Reglages) => {
     if (!priseId || !priseUrl || !postId) return;
     setAnalyseCoupes("en_cours");
