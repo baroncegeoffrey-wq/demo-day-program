@@ -33,7 +33,7 @@ export default function PageAccueil() {
 interface PostCourt { id: string; idee_id: string; date_publication: string; statut: string; idee: { titre: string; storyboard: string | null; composition_image: string | null } | null }
 interface Action { surtitre: string; titre: string; texte: string; bouton: string; lien: string }
 interface PostSemaine { id: string; idee_id: string; date_publication: string; statut: string; idee: Idee | null }
-interface Ligne { cle: string; quand: Date; heure: boolean; idee: Idee; statut: "programme" | "a_filmer" | "a_photographier"; lien: string }
+interface Ligne { cle: string; quand: Date; heure: boolean; idee: Idee; statut: "publie" | "programme" | "a_filmer" | "a_photographier"; lien: string }
 
 // Le lundi de cette semaine (00:00) et le lundi suivant
 function bornesSemaine() {
@@ -298,14 +298,14 @@ function Accueil() {
         const lignes: Ligne[] = [
           ...semaine.filter((p) => p.idee).map((p) => ({
             cle: p.id, quand: new Date(p.date_publication), heure: true, idee: p.idee!, lien: `/posts/${p.id}`,
-            statut: (p.statut === "programme" || p.statut === "publie" ? "programme" : p.idee!.format === "reel" ? "a_filmer" : "a_photographier") as Ligne["statut"],
+            statut: (p.statut === "programme" || p.statut === "publie" ? p.statut : p.idee!.format === "reel" ? "a_filmer" : "a_photographier") as Ligne["statut"],
           })),
           ...gardees.filter((i) => i.jour_prevu && i.jour_prevu >= iso(lundi) && i.jour_prevu < iso(lundiSuivant) && !avecPost.has(i.id)).map((i) => ({
             cle: i.id, quand: new Date(`${i.jour_prevu}T12:00:00`), heure: false, idee: i, lien: `/idees/${i.id}`,
             statut: (i.format === "reel" ? "a_filmer" : "a_photographier") as Ligne["statut"],
           })),
         ].sort((x, y) => x.quand.getTime() - y.quand.getTime());
-        const programmes = lignes.filter((l) => l.statut === "programme").length;
+        const programmes = lignes.filter((l) => l.statut === "programme" || l.statut === "publie").length;
         return (
           <Bloc surtitre={`Ta semaine · ${dates}`} titre="Tes prochains posts" lien="/calendrier" texteLien="Voir mon calendrier"
             pastille={lignes.length ? <Pastille>{programmes} sur {rythme ?? lignes.length} programmé{programmes > 1 ? "s" : ""}</Pastille> : <Pastille>Vide</Pastille>}>
@@ -320,8 +320,8 @@ function Accueil() {
                       </span>
                       <Miniature idee={l.idee} className="h-14 w-10" />
                       <span className="line-clamp-2 min-w-0 flex-1 text-[14px] font-bold leading-snug">{titreIdee(l.idee)}</span>
-                      <span className={`flex-none rounded-full px-2 py-0.5 text-[11px] font-extrabold ${l.statut === "programme" ? "bg-lagoon text-white" : "bg-[#F6EBCF] text-plum"}`}>
-                        {l.statut === "programme" ? "✓ Programmé" : l.statut === "a_filmer" ? "À filmer" : "À photographier"}
+                      <span className={`flex-none rounded-full px-2 py-0.5 text-[11px] font-extrabold ${l.statut === "programme" || l.statut === "publie" ? "bg-lagoon text-white" : "bg-[#F6EBCF] text-plum"}`}>
+                        {l.statut === "publie" ? "✓ Publié" : l.statut === "programme" ? "✓ Programmé" : l.statut === "a_filmer" ? "À filmer" : "À photographier"}
                       </span>
                     </Link>
                   </li>

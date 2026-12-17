@@ -169,7 +169,7 @@ export function NicheDecryptee({ res, stats, idees, erreur, onRetirer, onIdees, 
                   <span className="absolute left-2 top-2 rounded-full bg-cream/95 px-2 py-0.5 text-[11px] font-extrabold text-plum">{fois(ratioIdee(i)!)} sa normale</span>
                   {i.nb_vues ? <span className="absolute inset-x-0 bottom-0 rounded-b-2xl bg-gradient-to-t from-plum/85 to-transparent px-2 pb-2 pt-6 font-titre text-[20px] font-semibold text-white">{nombre(i.nb_vues)} <span className="text-[11px] font-bold">vues</span></span> : null}
                 </span>
-                <span className="text-[12px] font-extrabold text-lagoon">@{i.compte_source}</span>
+                <span className="text-[12px] font-extrabold text-lagoon">@{i.compte_source.replace(/^@/, "")}</span>
                 <span className="line-clamp-2 text-[13px] font-bold leading-snug">{i.titre}</span>
                 {raisonIdee(i) && (
                   <>
