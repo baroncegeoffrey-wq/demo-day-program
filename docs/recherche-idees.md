@@ -90,3 +90,21 @@ Un compte qui ne marche pas n'empêche pas les autres d'être lus : il apparaît
 | Pas de recherche par mot-clé | Il faut donner la liste des comptes | Les demander à la créatrice à l'inscription (écran à faire) |
 | Le jeton Meta expire | Tous les comptes en erreur : « le token Meta a expiré » | Le renouveler dans les secrets Supabase |
 | Pas d'ambiance détectée | `idee.ambiance` reste vide | Plus tard : demander à Gemini de la deviner |
+
+## À faire après le Démo Day : écarter les comptes trop petits
+
+**Le constat (recette du 17/12, compte Naali, 138 k abonnés).** La niche a proposé @respire (513 abonnés, sans doute pas le bon compte), @maison_fika (417) et @atelier_cabanon (124). Les idées sont donc venues surtout d'un seul compte, avec environ 22 j'aime chacune.
+
+**Où ça se décide.**
+- Le choix des comptes suivis : `choisirComptes` dans `supabase/functions/_shared/niche.ts`, appelé par `analyser-compte` (la version en ligne, utilisée par l'écran niche). Aujourd'hui, la seule condition est d'avoir au moins 9 posts : un compte de 124 abonnés compte comme « petit ».
+- Les idées : `choisirIdees` dans `supabase/functions/_shared/idees.ts` (`chercher-idees-dev`). Un post est gardé s'il fait plusieurs fois la médiane de **son** compte : c'est relatif, donc 22 j'aime sur un tout petit compte peuvent passer.
+
+**La règle proposée.** Dans `choisirComptes`, écarter les comptes qui ont moins que le plus grand de ces deux seuils :
+- 1 000 abonnés ;
+- 5 % des abonnés de la créatrice.
+
+S'il reste moins de 3 comptes, garder quand même les 3 plus gros, pour ne jamais laisser la niche vide.
+
+Exemples : pour Naali (138 k abonnés), le seuil est 6 900 abonnés. Pour Léa (Atelier Léa, 2 400 abonnés), c'est 1 000.
+
+**Attention au déploiement.** Ce changement touche `analyser-compte`, la fonction en ligne. Il faudra soit la redéployer, soit faire appeler `analyser-compte-dev` par l'écran niche (même fichier).

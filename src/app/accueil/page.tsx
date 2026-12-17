@@ -5,7 +5,7 @@
 //   [Ta prochaine action]  ← calculée : filmer le post de demain, finir un post, swiper, ou chercher des idées
 //   Cette semaine : 6 idées tirées de ce qui marche dans ta niche  [Voir mes idées]
 //   À préparer : 3   |   Prochain post : jeudi 18:00
-//   TON COMPTE · TES 7 DERNIERS POSTS   @atelierlea, +12 % de vues (7 derniers posts contre les 7 d'avant), 4 tuiles, une barre par post
+//   TON COMPTE · TES 7 DERNIERS POSTS   @atelierlea, +12 % de vues (médianes : 7 derniers posts contre les 7 d'avant), 4 tuiles, une barre par post
 //   CE QUI A LE MIEUX MARCHÉ            ses 4 posts les plus vus parmi les 24 derniers, et une phrase (Reels contre photos)
 // Ces blocs ne dépendent pas du calendrier : un compte qui n'a pas publié depuis 3 semaines les voit en entier.
 //   TA SEMAINE                     ses prochains posts (jour, heure, à filmer / programmé)
@@ -57,10 +57,11 @@ function Bloc({ surtitre, pastille, titre, lien, texteLien, children }: {
 }) {
   return (
     <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-paper p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      {/* Le titre n'est jamais coupé : s'il n'y a pas la place, la pastille passe en dessous */}
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <div className="min-w-0 max-w-full">
           <p className="eyebrow">{surtitre}</p>
-          <p className="m-0 mt-0.5 truncate font-serif text-[26px] italic leading-tight text-plum">{titre}</p>
+          <p className="m-0 mt-0.5 break-words font-serif text-[26px] italic leading-tight text-plum">{titre}</p>
         </div>
         {pastille}
       </div>
@@ -69,8 +70,9 @@ function Bloc({ surtitre, pastille, titre, lien, texteLien, children }: {
     </section>
   );
 }
-const Pastille = ({ children, fonce = false }: { children: ReactNode; fonce?: boolean }) => (
-  <span className={`flex-none rounded-full px-2.5 py-1 text-[12px] font-extrabold ${fonce ? "bg-lagoon text-white" : "bg-soft text-lagoon"}`}>{children}</span>
+// fonce : une hausse (lagon plein). baisse : prune clair, jamais en vert.
+const Pastille = ({ children, fonce = false, baisse = false }: { children: ReactNode; fonce?: boolean; baisse?: boolean }) => (
+  <span className={`flex-none rounded-full px-2.5 py-1 text-[12px] font-extrabold ${baisse ? "bg-plum/10 text-plum" : fonce ? "bg-lagoon text-white" : "bg-soft text-lagoon"}`}>{children}</span>
 );
 
 function jourDe(date: string): string {
@@ -220,7 +222,7 @@ function Accueil() {
         ].filter((x): x is Tuile => !!x);
         return (
           <Bloc surtitre="Ton compte · tes 7 derniers posts" titre={compte.startsWith("@") ? compte : "@" + compte} lien="/stats" texteLien="Voir toutes mes stats"
-            pastille={evo !== null ? <Pastille fonce={evo >= 0}>{evo >= 0 ? "+" : "−"}{Math.abs(Math.round(evo * 100))} % de vues</Pastille> : undefined}>
+            pastille={evo !== null ? <Pastille fonce={evo >= 0} baisse={evo < 0}>{evo >= 0 ? "+" : "−"}{Math.abs(Math.round(evo * 100))} % de vues</Pastille> : undefined}>
             <div className="grid grid-cols-2 gap-2">
               {tuiles.map((x) => {
                 const classe = `flex flex-col rounded-2xl p-3 ${x.fonce ? "bg-[#2B1B3D] text-cream" : "bg-cream"}`;

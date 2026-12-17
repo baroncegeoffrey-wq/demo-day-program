@@ -24,7 +24,7 @@ import { Ecran, Vide } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { Feuille } from "@/components/ui/Feuille";
 import { supabase, type Idee } from "@/lib/supabase";
-import { chercherIdees, genererAide, lireAide } from "@/lib/aides";
+import { chercherIdees, genererAide, lireAide, titreIdee } from "@/lib/aides";
 import { jourLong, nombre } from "@/lib/format";
 import { Miniature } from "./ApercuIdee";
 import { CarteSwipe } from "./CarteSwipe";
@@ -275,7 +275,7 @@ function Idees() {
             );
             return duJour[0]
               ? <button key={j.cle} type="button" onClick={() => setChoix({ liste: duJour, i: 0 })}
-                  aria-label={`${j.date.toLocaleDateString("fr-FR", { weekday: "long" })} : ${duJour[0].idee.titre}`} className="flex flex-col items-center gap-1">{contenu}</button>
+                  aria-label={`${j.date.toLocaleDateString("fr-FR", { weekday: "long" })} : ${titreIdee(duJour[0].idee)}`} className="flex flex-col items-center gap-1">{contenu}</button>
               : <div key={j.cle} className="flex flex-col items-center gap-1">{contenu}</div>;
           })}
         </div>
@@ -289,7 +289,7 @@ function Idees() {
                   className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-lagoon bg-paper p-1.5 pr-3 text-left">
                   <Miniature idee={x.idee} className="h-14 w-8" />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <b className="truncate text-[14px]">{x.idee.titre}</b>
+                    <b className="truncate text-[14px]">{titreIdee(x.idee)}</b>
                     <span className="text-[12px] font-extrabold text-lagoon">Jour à choisir ›</span>
                   </span>
                 </button>
@@ -319,7 +319,7 @@ function Idees() {
           {choix.liste.length > 1 && (
             <div className="flex gap-2">
               {choix.liste.map((x, k) => (
-                <button key={x.idee.id} type="button" aria-label={x.idee.titre} onClick={() => setChoix({ liste: choix.liste, i: k })}
+                <button key={x.idee.id} type="button" aria-label={titreIdee(x.idee)} onClick={() => setChoix({ liste: choix.liste, i: k })}
                   className={`rounded-lg p-0.5 ${k === choix.i ? "ring-2 ring-lagoon" : "opacity-60"}`}>
                   <Miniature idee={x.idee} className="h-12 w-7" />
                 </button>
@@ -329,7 +329,7 @@ function Idees() {
           <div className="flex gap-3">
             <Miniature idee={g.idee} className="h-24 w-[54px]" />
             <div className="flex min-w-0 flex-col gap-1">
-              <b className="line-clamp-3 font-titre text-lg leading-tight">{g.idee.titre}</b>
+              <b className="line-clamp-3 font-titre text-lg leading-tight">{titreIdee(g.idee)}</b>
               <span className="text-sm font-bold capitalize text-muted">{g.idee.jour_prevu ? jourLong(`${g.idee.jour_prevu}T12:00:00`) : "Jour à choisir"}</span>
               <Link href={`/idees/${g.idee.id}`} className="lien self-start text-sm">Ouvrir le guide ›</Link>
             </div>
@@ -376,7 +376,7 @@ function Idees() {
       {/* « Pourquoi on te la propose » : s'ouvre en touchant le titre */}
       <Feuille ouverte={pourquoi && !!carte} onFermer={() => setPourquoi(false)} titre="Pourquoi on te la propose">
         {carte && <>
-          <p className="m-0 font-titre text-lg leading-tight">{carte.titre}</p>
+          <p className="m-0 font-titre text-lg leading-tight">{titreIdee(carte)}</p>
           <p className="insight m-0">{enClair(carte)}</p>
           {ratio(carte) && <p className="m-0 text-sm text-muted">×{Math.round(ratio(carte)!)} sa moyenne chez {carte.compte_source}.</p>}
         </>}
