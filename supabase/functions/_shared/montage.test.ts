@@ -144,6 +144,12 @@ test("son : sans la musique dans la prise, on ne devine pas", () => {
   assert.equal(trouverDecalage(enveloppes(clip, TAUX), enveloppes(original, TAUX)), null);
 });
 
+test("prise jouée sur le son mais coupée en route : les coupes se resserrent, elles ne disparaissent pas", () => {
+  const entiere = decouperPrise(champagne, 40, null, true), courte = decouperPrise(champagne, 8, null, true) as Extract<ReturnType<typeof decouperPrise>[number], { prise: true }>[];
+  assert.equal(courte.length, entiere.length);
+  assert.ok(courte.some((x) => x.recadrage) && courte.some((x) => x.fige));
+  assert.ok(courte.every((x) => x.debut_s <= 8));
+});
 test("prise jouée sur le son : rien ne se décale, même après l'arrêt sur image", () => {
   const m = decouperPrise({ ...champagne, debut_s: 4 }, 40, null, true) as Extract<ReturnType<typeof decouperPrise>[number], { prise: true }>[];
   let t = 0;

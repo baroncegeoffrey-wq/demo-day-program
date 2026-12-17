@@ -6,6 +6,7 @@
 //   { reglages: { texte: "grand", ..., plans: [{ numero: 3, vitesse: 1 }] }, reponse: "Texte agrandi, ralenti retiré." }
 
 import type { Effet } from "./aides.ts";
+import { normaliserCoupes, type Coupes } from "./coupes.ts";
 
 export const TAILLES = ["petit", "moyen", "grand"] as const;
 export const STYLES_TEXTE = ["capcut", "bulle", "minimal"] as const;
@@ -36,6 +37,7 @@ export interface Reglages {
   son_video: number;           // volume du son des clips, 0 à 100
   style?: StyleMontage;        // absent : choisi d'après la niche
   plans: ReglagePlan[];
+  coupes?: Coupes;             // une prise découpée par exercice (voir coupes.ts)
 }
 
 export const REGLAGES_DEFAUT: Reglages = {
@@ -62,6 +64,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     if (q.retire === true) r.retire = true;
     return r;
   }).filter((p): p is ReglagePlan => p !== null);
+  const coupes = normaliserCoupes(o.coupes);
   const couleur = typeof o.couleur === "string" && /^#[0-9a-f]{6}$/i.test(o.couleur) ? o.couleur : REGLAGES_DEFAUT.couleur;
   return {
     texte: choix(o.texte, TAILLES, REGLAGES_DEFAUT.texte),
@@ -74,6 +77,7 @@ export function normaliserReglages(brut: unknown): Reglages {
     son_video: Math.round(borne(o.son_video, 0, 100) ?? REGLAGES_DEFAUT.son_video),
     ...((STYLES_MONTAGE as readonly string[]).includes(o.style as string) ? { style: o.style as StyleMontage } : {}),
     plans,
+    ...(coupes ? { coupes } : {}),
   };
 }
 
@@ -379,12 +383,24 @@ export interface Morceau {
   noir_et_blanc: boolean;
 }
 
+// La prise est-elle trop courte pour rester calée sur le son de l'original ? Oui si elle fait moins de 60 % de l'original
+// et s'arrête avant le dernier effet. Juste un peu courte (ex. 20 s sur 30), on garde le calage : le Reel s'arrête avec elle.
+export function priseTropCourte(plan: { duree_s: number; vitesse?: number; debut_s?: number; effets?: Effet[] }, dureeClip?: number | null): boolean {
+  if (!dureeClip || !plan.effets?.length) return false;
+  const filme = (dureeClip - (plan.debut_s ?? 0) - 0.05) / (plan.vitesse ?? 1);
+  return filme < plan.duree_s * 0.6 && filme < Math.max(...plan.effets.map((e) => e.debut_s)) + 0.2;
+}
+
 export function decouperPrise<P extends { texte_ecran: string | null; duree_s: number; vitesse?: number; debut_s?: number; effets?: Effet[] }>(
-  plan: P, dureeClip?: number | null, rythme?: Rythme | null, synchro = false,
+  plan: P, dureeClip?: number | null, rythme?: Rythme | null, surLeSon = false,
 ): (P | (Omit<P, keyof Morceau> & Morceau))[] {
   const effets = plan.effets ?? [];
   if (!effets.length) return [plan];
   const vitesse = plan.vitesse ?? 1, depart = plan.debut_s ?? 0;
+  // Jouée sur le son de l'original, mais trop courte pour atteindre le dernier effet (ex. 8 s filmées sur 31) :
+  // posés à leur seconde d'origine, les effets tomberaient après la fin et le Reel sortirait sans une seule coupe.
+  // On préfère alors tout resserrer, même si les coupes ne tombent plus pile sur la musique.
+  const synchro = surLeSon && !priseTropCourte(plan, dureeClip);
   const gele = effets.filter((e) => e.type === "arret").reduce((s, e) => s + e.fin_s - e.debut_s, 0);
   // Sa prise est plus courte que l'original : tout se resserre dans la même proportion
   const filme = Math.max(0.5, plan.duree_s - gele) * vitesse;
