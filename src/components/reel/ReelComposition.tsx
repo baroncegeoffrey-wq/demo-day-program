@@ -163,7 +163,7 @@ export function ReelComposition({ plans, compte, serveur, reglages = REGLAGES_DE
       {/* Style émotion : un voile chaud et doux, comme une lumière de fin de journée */}
       {detail.lumiere && <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 40%, rgba(255,200,150,.10), rgba(60,20,10,.28) 100%)", mixBlendMode: "soft-light", pointerEvents: "none" }} />}
       {reglages.lumiere !== "aucune" && <Lumiere image={detail.image} force={reglages.lumiere === "forte" ? 1.7 : 1} />}
-      {musique ? <Musique src={musique} debut={musique_debut_s ?? 0} /> : null}
+      {musique ? <Musique src={musique} debut={musique_debut_s ?? 0} boucle={reglages.coupes?.duree === "tout"} /> : null}
     </AbsoluteFill>
   );
 }
@@ -341,10 +341,11 @@ function TexteEcran({ texte, role, reglages, pose }: { texte: string; role: Plan
 
 // La fin : le nom de la marque, pour qu'on se souvienne d'où vient le Reel
 // La musique : arrive en douceur et s'éteint sur la dernière demi-seconde
-function Musique({ src, debut }: { src: string; debut: number }) {
+// boucle : « Tout garder » dure plus longtemps que le son de l'original, on le relance au lieu de finir en silence
+function Musique({ src, debut, boucle }: { src: string; debut: number; boucle?: boolean }) {
   const { durationInFrames } = useVideoConfig();
   return (
-    <Audio src={source(src)} trimBefore={debut > 0 ? Math.round(debut * FPS) : undefined} volume={(f) => 0.8 * interpolate(f, [0, 8, durationInFrames - 15, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
+    <Audio src={source(src)} loop={boucle} trimBefore={debut > 0 ? Math.round(debut * FPS) : undefined} volume={(f) => 0.8 * interpolate(f, [0, 8, durationInFrames - 15, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
   );
 }
 

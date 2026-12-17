@@ -7,7 +7,7 @@
     "build": "node scripts/bundle-remotion.mjs && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types supabase/functions/_shared/aides.test.ts && node --experimental-strip-types supabase/functions/_shared/idees.test.ts && node --experimental-strip-types supabase/functions/_shared/publication.test.ts && node --experimental-strip-types supabase/functions/_shared/montage.test.ts && node --experimental-strip-types supabase/functions/_shared/niche.test.ts && node --experimental-strip-types supabase/functions/_shared/gemini.test.ts",
+    "test": "node --experimental-strip-types supabase/functions/_shared/aides.test.ts && node --experimental-strip-types supabase/functions/_shared/idees.test.ts && node --experimental-strip-types supabase/functions/_shared/publication.test.ts && node --experimental-strip-types supabase/functions/_shared/montage.test.ts && node --experimental-strip-types supabase/functions/_shared/coupes.test.ts && node --experimental-strip-types supabase/functions/_shared/niche.test.ts && node --experimental-strip-types supabase/functions/_shared/gemini.test.ts",
     "bundle-remotion": "node scripts/bundle-remotion.mjs"
   },
   "dependencies": {
