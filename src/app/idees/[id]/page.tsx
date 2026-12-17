@@ -150,7 +150,7 @@ function AideIdee() {
     ? new Date(`${idee.jour_prevu}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" })
     : undefined;
   const regenerer = aide && etat === "pret" && (
-    <button onClick={() => { if (confirm(video ? "Refaire le plan de tournage avec Gemini ? Tes clips déjà ajoutés restent." : "Refaire les conseils photo avec Gemini ? Tes photos déjà ajoutées restent.")) generer(true); }}
+    <button onClick={() => { if (confirm(video ? "Refaire le plan de tournage ? Tes clips déjà ajoutés restent." : "Refaire les conseils photo ? Tes photos déjà ajoutées restent.")) generer(true); }}
       aria-label={video ? "Refaire le plan de tournage" : "Refaire les conseils photo"} title={video ? "Refaire le plan de tournage" : "Refaire les conseils photo"}
       className="grid h-11 w-11 place-items-center rounded-full border border-line bg-paper text-lagoon">
       <Icone nom="recharger" taille={20} />
@@ -168,7 +168,7 @@ function AideIdee() {
           <span className="grid h-20 w-20 animate-pulse place-items-center rounded-full border-[1.5px] border-lagoon bg-soft text-lagoon">
             <Icone nom="camera" taille={30} />
           </span>
-          <h2 className="text-2xl">Gemini regarde <em>l&apos;original</em></h2>
+          <h2 className="text-2xl">Program regarde <em>l&apos;original</em></h2>
           <p className="m-0 max-w-72 text-muted">Il repère ce qui fait marcher ce post et l&apos;adapte à ta marque, {video ? "plan par plan" : "image par image"}. Compte 10 à 40 secondes.</p>
         </div>
       )}
