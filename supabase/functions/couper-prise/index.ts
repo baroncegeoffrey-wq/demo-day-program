@@ -46,16 +46,18 @@ Deno.serve(async (req) => {
   if (media.type !== "video") return repondre(400, { erreur: "Ce plan est une photo." });
 
   try {
-    const { data: fichier, error } = await admin.storage.from("medias").download(media.fichier);
-    if (error || !fichier) return repondre(404, { erreur: "Vidéo introuvable." });
-    if (fichier.size > TAILLE_MAX) return repondre(413, { erreur: "Ta vidéo est trop lourde pour être découpée." });
-    const mime = (fichier.type || "video/mp4").split(";")[0];
-    const uri = await deposerFichier(new Uint8Array(await fichier.arrayBuffer()), mime, 45_000);
+    // Un lien temporaire plutôt que download() : la vidéo (jusqu'à 50 Mo) n'est qu'une seule fois en mémoire
+    const { data: lien } = await admin.storage.from("medias").createSignedUrl(media.fichier, 300);
+    const r = lien?.signedUrl ? await fetch(lien.signedUrl, { signal: AbortSignal.timeout(30_000) }) : null;
+    if (!r?.ok) return repondre(404, { erreur: "Vidéo introuvable." });
+    if (Number(r.headers.get("content-length") ?? "0") > TAILLE_MAX) { await r.body?.cancel(); return repondre(413, { erreur: "Ta vidéo est trop lourde pour être découpée." }); }
+    const mime = (r.headers.get("content-type") || "video/mp4").split(";")[0];
+    const uri = await deposerFichier(new Uint8Array(await r.arrayBuffer()), mime, 60_000);
     if (!uri) return repondre(503, { erreur: "La vidéo n'a pas pu être analysée. Réessaie dans une minute." });
     // 4 images par seconde : assez pour trouver le changement d'exercice au quart de seconde
     const brut = await appelerGemini(
       [{ file_data: { mime_type: mime, file_uri: uri }, video_metadata: { fps: 4 } }, { text: construirePromptCoupes(duree) }],
-      SCHEMA_COUPES, { temperature: 0, budgetMs: 80_000 },
+      SCHEMA_COUPES, { temperature: 0, budgetMs: 70_000 },
     );
     const texte = brut.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
     return repondre(200, { passages: normaliserPassages(JSON.parse(texte), duree) });

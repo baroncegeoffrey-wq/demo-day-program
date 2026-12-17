@@ -183,7 +183,9 @@ function PostEcran() {
   const coupes = priseId && reglages.coupes?.clip === priseId ? reglages.coupes.passages : null;
   const coupesFaites = coupes !== null;
   const passages = (coupes?.length ?? 0) > 1 || coupes?.some((c) => !c.garde) ? coupes : null;
-  const statutPost = post?.statut ?? null, postId = post?.id ?? null;
+  const postId = post?.id ?? null;
+  // Brouillon, ou post programmé qu'on est en train de modifier (ex. une vidéo refilmée après coup)
+  const enEdition = post?.statut === "brouillon" || (post?.statut === "programme" && modifier);
   const analyserPrise = useCallback(async (actuels: Reglages) => {
     if (!priseId || !priseUrl || !postId) return;
     setAnalyseCoupes("en_cours");
@@ -199,14 +201,14 @@ function PostEcran() {
   }, [priseId, priseUrl, postId]);
   const analyseLancee = useRef<string | null>(null);
   useEffect(() => {
-    if (!priseId || !priseUrl || statutPost !== "brouillon" || analyseLancee.current === priseId) return;
+    if (!priseId || !priseUrl || !enEdition || analyseLancee.current === priseId) return;
     analyseLancee.current = priseId;
     const t = setTimeout(() => {
       if (coupesFaites) { setAnalyseCoupes("fait"); dureeClip(priseUrl).then(setDureePrise); } else analyserPrise(reglages);
     }, 0);
     return () => { clearTimeout(t); analyseLancee.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [priseId, priseUrl, statutPost]);
+  }, [priseId, priseUrl, enEdition]);
   async function validerCoupes(liste: Passage[]) {
     if (!post || !priseId) return;
     const r = { ...reglages, coupes: { clip: priseId, passages: liste } };
@@ -230,7 +232,7 @@ function PostEcran() {
   const originalMuet = audio?.id === "original" && sourceAudible === false;
   const datePrevueOk = quand ? dateAVenir(new Date(quand)) : false;
   const sonAChoisir = (!audio || originalMuet) && tousFilmes;
-  const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets || (!!prise && statutPost === "brouillon" && analyseCoupes === "en_cours");
+  const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets || (!!prise && enEdition && analyseCoupes === "en_cours");
   const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
 
   // « Texte plus gros, enlève le ralenti » : Gemini change les réglages, on les enregistre, le Reel se remonte
@@ -418,7 +420,7 @@ function PostEcran() {
       ) : (<>
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
         reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
-      {prise?.url && statutPost === "brouillon" && (analyseCoupes === "en_cours" || dureePrise !== null) && (
+      {prise?.url && enEdition && (analyseCoupes === "en_cours" || dureePrise !== null) && (
         <CoupesPrise src={prise.url} duree={dureePrise ?? 0} passages={coupes ?? []} analyse={analyseCoupes} occupe={retouche}
           surAnalyser={() => analyserPrise(reglages)} surValider={validerCoupes} />
       )}
