@@ -68,7 +68,9 @@ export async function envoyerMedia(sb: SupabaseClient, post: Post, ordre: number
   const chemin = `${post.creatrice_id}/${post.id}/${nom}-${ordre}-${Date.now()}.${ext}`;
 
   const { error: e1 } = await sb.storage.from("medias").upload(chemin, fichier, { contentType: fichier.type || undefined, upsert: false });
-  if (e1) throw new Error("Envoi impossible : " + e1.message);
+  if (e1) throw new Error(/maximum allowed size|too large|413/i.test(e1.message)
+    ? "Ta vidéo est trop lourde (50 Mo au plus). Filme plus court, ou en 1080p."
+    : "L'envoi n'a pas marché. Vérifie ton réseau et réessaie. (" + e1.message + ")");
 
   // On remplace l'ancien média du même plan (ligne et fichier)
   const { data: anciens } = await sb.from("media").select("id, fichier").eq("post_id", post.id).eq("ordre", ordre);
