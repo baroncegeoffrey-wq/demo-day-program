@@ -5,6 +5,7 @@
 //   - depuis Make ou pg_cron (toutes les 5 minutes), avec la clé secrète du serveur :
 //     sans post_id, publie tous les posts « programme » dont date_publication est passée (5 au plus par appel)
 //   - depuis l'app, avec le jeton de la créatrice : seulement son post_id, publié tout de suite
+//   - dans tous les cas, seul un post « programme » part : jamais un brouillon
 //   - "essai": true : ne publie rien, dit seulement ce qui partirait
 //
 // Étapes pour un post (API Instagram, Content Publishing) :
@@ -204,6 +205,8 @@ Deno.serve(async (req) => {
   const resultats = [];
   for (const post of posts) {
     if (post.statut === "publie") { resultats.push({ post_id: post.id, ok: true, deja: true }); continue; }
+    // Un brouillon ne part jamais, même si on donne son post_id : Léa doit avoir touché « Programmer »
+    if (post.statut !== "programme") { resultats.push({ post_id: post.id, ok: false, erreur: "Ce post est un brouillon : programme-le avant de le publier." }); continue; }
     try {
       const dossier = `${post.creatrice_id}/${post.id}`;
       const [{ data: fichiers }, { data: medias }] = await Promise.all([

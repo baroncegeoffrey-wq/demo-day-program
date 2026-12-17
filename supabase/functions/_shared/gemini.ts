@@ -12,32 +12,45 @@ const GEMINI_MODELES = [...new Set([GEMINI_MODEL, ...(Deno.env.get("GEMINI_MODEL
 
 // Gemini peut être saturé (503) ou limiter le débit (429) : on réessaie, sans dépasser le temps
 // qu'une fonction Supabase a pour répondre.
-const DELAI_ESSAI_MS = 60_000;   // un appel Gemini ne doit pas attendre plus
 const BUDGET_TOTAL_MS = 120_000; // au-delà, on abandonne et on répond proprement
 const ATTENTES_MS = [2_000, 6_000]; // pauses entre les essais sur un même modèle
+
+// Un modèle qui ne répond pas, ou dont le quota est épuisé, passe en dernier pendant 5 minutes : on ne l'attend pas à chaque appel.
+// Exemple du 17/12 : gemini-3.6-flash ne répondait plus. L'app l'attendait 3 fois 60 s au lieu de passer au suivant.
+const PAUSE_MODELE_MS = 5 * 60_000;
+const enPause = new Map<string, number>();
+export function ordreModeles(modeles: string[], pauses: Map<string, number>, maintenant: number, rapide = false): string[] {
+  const liste = rapide ? [...modeles.filter((m) => m.includes("lite")), ...modeles.filter((m) => !m.includes("lite"))] : modeles;
+  const occupe = (m: string) => (pauses.get(m) ?? 0) > maintenant;
+  return [...liste.filter((m) => !occupe(m)), ...liste.filter(occupe)];
+}
 
 export class GeminiSature extends Error {}
 // Gemini a répondu, mais sans texte (contenu bloqué ou réponse vide)
 export class GeminiVide extends Error {}
 
 // temperature : 0 pour observer (toujours la même réponse), 0,7 pour écrire. budgetMs : temps total accordé.
-export async function appelerGemini(parts: unknown[], schema: unknown, { temperature = 0.7, budgetMs = BUDGET_TOTAL_MS } = {}): Promise<string> {
+// rapide : pour un petit texte (une légende), les modèles légers d'abord, et 12 s au plus par essai.
+export async function appelerGemini(parts: unknown[], schema: unknown, { temperature = 0.7, budgetMs = BUDGET_TOTAL_MS, rapide = false } = {}): Promise<string> {
   const debut = Date.now();
   const resteMs = () => budgetMs - (Date.now() - debut);
   let derniere = "";
+  // Un seul essai ne prend jamais tout le temps : il en reste pour le modèle suivant
+  const delaiMs = rapide ? 12_000 : Math.min(60_000, Math.round(budgetMs * 0.55));
+  const minimumMs = rapide ? 4_000 : 15_000;
 
-  for (const modele of GEMINI_MODELES) {
+  for (const modele of ordreModeles(GEMINI_MODELES, enPause, debut, rapide)) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`;
     const envoyer = (config: Record<string, unknown>, morceaux: unknown[]) =>
       fetch(url, {
         method: "POST",
         headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts: morceaux }], generationConfig: config }),
-        signal: AbortSignal.timeout(Math.min(DELAI_ESSAI_MS, Math.max(resteMs(), 1_000))),
+        signal: AbortSignal.timeout(Math.min(delaiMs, Math.max(resteMs(), 1_000))),
       });
 
     for (let essai = 0; essai <= ATTENTES_MS.length; essai++) {
-      if (resteMs() < 15_000) throw new GeminiSature(derniere || "plus de temps pour réessayer");
+      if (resteMs() < minimumMs) throw new GeminiSature(derniere || "plus de temps pour réessayer");
       try {
         // JSON imposé par le schéma
         let r = await envoyer({ responseMimeType: "application/json", responseJsonSchema: schema, temperature }, parts);
@@ -57,6 +70,7 @@ export async function appelerGemini(parts: unknown[], schema: unknown, { tempera
         if (r.status === 429 || r.status === 404) {
           derniere = `${modele} : ${r.status === 429 ? "quota épuisé" : "modèle introuvable"}`;
           console.warn(`Gemini ${derniere}, modèle suivant`, (await r.text()).slice(0, 200));
+          enPause.set(modele, Date.now() + PAUSE_MODELE_MS);
           break;
         }
         if ([500, 503, 504].includes(r.status)) {
@@ -72,8 +86,11 @@ export async function appelerGemini(parts: unknown[], schema: unknown, { tempera
         }
       } catch (e) {
         if (!(e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError"))) throw e;
-        derniere = `${modele} : pas de réponse en ${DELAI_ESSAI_MS / 1000} s`;
-        console.warn(`Gemini trop lent (${derniere}), essai ${essai + 1}`);
+        // Il ne répond pas : insister ferait attendre pour rien, on passe au modèle suivant
+        derniere = `${modele} : pas de réponse à temps`;
+        console.warn(`Gemini trop lent (${derniere}), modèle suivant`);
+        enPause.set(modele, Date.now() + PAUSE_MODELE_MS);
+        break;
       }
       if (essai < ATTENTES_MS.length) await new Promise((ok) => setTimeout(ok, ATTENTES_MS[essai]));
     }
