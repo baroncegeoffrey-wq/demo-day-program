@@ -88,8 +88,8 @@ function PostEcran() {
         sb.from("creatrice").select("compte_instagram, nom_marque, activite").maybeSingle(),
       ]);
       // Le style de montage suit la niche (bijoux cadeau : émotion ; sport : dynamique...)
-      const { data: u } = await sb.from("univers_marque").select("niche, territoire").maybeSingle();
-      setStyle(styleDeNiche([u?.niche, u?.territoire, c?.activite, (i as Idee | null)?.titre].filter(Boolean).join(" ")));
+      const { data: u } = await sb.from("univers_marque").select("niche, territoire_marque").maybeSingle();
+      setStyle(styleDeNiche([u?.niche, u?.territoire_marque, c?.activite, (i as Idee | null)?.titre].filter(Boolean).join(" ")));
       const aide = i ? lireAide(i as Idee) : null;
       const { legende: l, tags: t } = decouper(post.description);
       setPost(post); setIdee(i as Idee); setMedias(m);

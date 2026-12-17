@@ -51,7 +51,11 @@ export async function genererAide(supabase: SupabaseClient, ideeId: string, forc
 export async function reecrireLegende(
   supabase: SupabaseClient, ideeId: string, consigne: string, legende: string,
 ): Promise<{ legende: string; hashtags: string[] }> {
-  const { data, error } = await supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "legende", consigne, legende } });
+  // Le serveur répond en 40 s au plus ; au-delà, on rend la main plutôt que de laisser le bouton sur « … »
+  const tropLong = new Promise<never>((_, non) => setTimeout(() => non(new Error("L'IA met trop de temps à répondre. Réessaie dans une minute.")), 50_000));
+  const { data, error } = await Promise.race([
+    supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "legende", consigne, legende } }), tropLong,
+  ]);
   if (error) {
     const reponse = (error as { context?: unknown }).context;
     if (reponse instanceof Response) {
