@@ -183,3 +183,7 @@ flowchart LR
 Le choix est rangé dans `post.audio` dès ce moment (le post brouillon est créé). Le montage ne redemande rien. On peut changer de musique pendant le tournage ou après : le Reel se remonte.
 
 Exemple avec Léa : pour le champagne, elle prend « Le son de la vidéo d'origine » et le guide lui explique comment jouer dessus. Avec un son tendance, elle filme à son rythme.
+
+## Mise à jour du 17/12 : une prise bien plus courte que l'original
+
+Avec le son de l'original, les effets tombent aux mêmes secondes que dans la vidéo d'origine. Si Léa ne filme que 8 s sur 31, ils tombaient tous après la fin : le Reel sortait sans une seule coupe. Maintenant, si la prise fait moins de 60 % de l'original et rate le dernier effet (`priseTropCourte`), les coupes se resserrent pour rentrer toutes, et l'app le dit. Elles ne tombent alors plus pile sur la musique.

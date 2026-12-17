@@ -18,7 +18,7 @@ import { RetoucheVoix } from "@/components/reel/RetoucheVoix";
 import { ChoixMusique } from "@/components/reel/ChoixMusique";
 import { ChoixSonRapide } from "@/components/reel/ChoixSonRapide";
 import { audioChoisi, cheminReel, enregistrerAudio, enregistrerReglages, lireReglages, retoucher, type Audio, type Son } from "@/lib/montage";
-import { appliquerReglages, calerSurTemps, decouperPrise, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
+import { appliquerReglages, calerSurTemps, decouperPrise, priseTropCourte, REGLAGES_DEFAUT, styleDeNiche, type Reglages, type Rythme, type StyleMontage } from "../../../../supabase/functions/_shared/montage";
 import { analyserRythme, aDuSon, calerSurOriginal, dureeClip } from "@/lib/rythme";
 import type { Effet } from "../../../../supabase/functions/_shared/aides";
 import type { PlanReel } from "@/components/reel/ReelComposition";
@@ -171,6 +171,9 @@ function PostEcran() {
   }, [prises, surOriginal, videoSource]);
   const calagesPrets = !surOriginal || prises.split("\n").filter(Boolean).every((s) => s in calages);
   const musiquePasEntendue = surOriginal && prises.split("\n").filter(Boolean).some((s) => calages[s] === null);
+
+  // Prise bien plus courte que l'original : on a resserré les coupes, on le dit
+  const priseCourte = surOriginal && plansBase.some((p) => p.src && p.effets?.length && priseTropCourte({ ...p, debut_s: calages[p.src] || 0 }, dureesClips[p.src]));
 
   const plansReel: PlanReel[] = useMemo(() => {
     const p = appliquerReglages(plansBase, reglages);
@@ -371,7 +374,10 @@ function PostEcran() {
       ) : (<>
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
         reglages={reglages} musique={musique} musiqueDebut={musiqueDebut} enAttente={attendreMontage} style={style} />
-      {musiquePasEntendue && (
+      {priseCourte && (
+        <p className="insight m-0 text-[13px]"><b>Ta vidéo est bien plus courte que l&apos;original.</b> On a resserré les coupes pour qu&apos;elles rentrent toutes. Pour un montage calé sur la musique, filme la scène en entier.</p>
+      )}
+      {musiquePasEntendue && !priseCourte && (
         <p className="insight m-0 text-[13px]"><b>On n&apos;entend pas la musique dans ta prise.</b> Les zooms et l&apos;arrêt sur image peuvent tomber à côté. Refilme en lançant le son fort sur un 2e téléphone, ou choisis un autre son.</p>
       )}
       {sonAChoisir && (
