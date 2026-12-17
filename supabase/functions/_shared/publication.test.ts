@@ -1,6 +1,6 @@
 // Tests de la publication : node --experimental-strip-types supabase/functions/_shared/publication.test.ts
 import assert from "node:assert/strict";
-import { choisirEnvoi, configurationAudio, messagePublication, nettoyerLegende, versSon } from "./publication.ts";
+import { choisirEnvoi, configurationAudio, dateAVenir, messagePublication, nettoyerLegende, prochaineDateAVenir, versSon } from "./publication.ts";
 
 let ok = 0;
 const test = (nom: string, f: () => void) => { f(); ok++; console.log("ok  " + nom); };
@@ -37,6 +37,26 @@ test("musique : format Instagram et post.audio", () => {
   const s = versSon({ audio_id: "1", title: "Birthday Wish", display_artist: "Shuba", duration_in_ms: 153760, audio_type: "music", download_url: "https://x" });
   assert.deepEqual([s.titre, s.artiste, s.duree_s, s.type], ["Birthday Wish", "Shuba", 154, "music"]);
   assert.equal(versSon({ audio_id: "2", ig_username: "gymshark", audio_type: "original_sound" }).artiste, "@gymshark");
+});
+
+// Dates en heure locale : le test marche quel que soit le fuseau de la machine
+const jeudi10h = new Date(2026, 11, 17, 10, 0);
+test("une date passée n'est pas à venir, ni une date dans 5 minutes", () => {
+  assert.equal(dateAVenir(new Date(2026, 11, 16, 18, 0), jeudi10h), false);
+  assert.equal(dateAVenir(new Date(2026, 11, 17, 10, 5), jeudi10h), false);
+  assert.equal(dateAVenir(new Date(2026, 11, 17, 18, 0), jeudi10h), true);
+  assert.equal(dateAVenir(new Date("pas une date"), jeudi10h), false);
+});
+
+test("brouillon ancien : la prochaine date à venir, à la même heure", () => {
+  assert.deepEqual(prochaineDateAVenir(new Date(2026, 11, 16, 18, 0), jeudi10h), new Date(2026, 11, 17, 18, 0));
+  assert.deepEqual(prochaineDateAVenir(new Date(2026, 11, 16, 18, 0), new Date(2026, 11, 17, 19, 0)), new Date(2026, 11, 18, 18, 0));
+  assert.deepEqual(prochaineDateAVenir(new Date(2026, 11, 1, 10, 5), jeudi10h), new Date(2026, 11, 18, 10, 5));
+});
+
+test("une date déjà à venir ne bouge pas", () => {
+  const samedi = new Date(2026, 11, 19, 9, 30);
+  assert.equal(prochaineDateAVenir(samedi, jeudi10h), samedi);
 });
 
 console.log(`\n${ok} tests de publication OK`);
