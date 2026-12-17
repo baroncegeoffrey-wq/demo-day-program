@@ -145,8 +145,8 @@ function Accueil() {
     ? {
         surtitre: `Pour ${jourDe(aFilmer.jour_prevu!)}`, titre: titreIdee(aFilmer),
         texte: aFilmer.format === "reel"
-          ? (lireAide(aFilmer) ? "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes." : "Gemini prépare ton plan de tournage. Ouvre-le dans une minute.")
-          : (lireAide(aFilmer) ? "Tes conseils photo sont prêts. Suis les 4 gestes et prends ta photo." : "Gemini prépare tes conseils photo. Ouvre-les dans une minute."),
+          ? (lireAide(aFilmer) ? "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes." : "Program prépare ton plan de tournage. Ouvre-le dans une minute.")
+          : (lireAide(aFilmer) ? "Tes conseils photo sont prêts. Suis les 4 gestes et prends ta photo." : "Program prépare tes conseils photo. Ouvre-les dans une minute."),
         bouton: aFilmer.format === "reel"
           ? (lireAide(aFilmer) ? "Filmer maintenant" : "Voir mon plan de tournage")
           : (lireAide(aFilmer) ? "Photographier maintenant" : "Voir mes conseils photo"),

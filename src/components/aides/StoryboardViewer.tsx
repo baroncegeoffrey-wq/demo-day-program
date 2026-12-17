@@ -311,7 +311,8 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, s
       )}
 
       {/* Navigation, sous le pouce */}
-      <input ref={camera} type="file" accept="video/*,image/*" capture="environment" className="hidden"
+      {/* La caméra : un seul type. Avec « video/*,image/* », Android ignore capture et ouvre la galerie. */}
+      <input ref={camera} type="file" accept="video/*" capture="environment" className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />
       <input ref={galerie} type="file" accept="video/*,image/*" className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f && etapeAffichee >= 0 && etapeAffichee < n) onAjouter(plans[etapeAffichee].numero, f); e.target.value = ""; }} />

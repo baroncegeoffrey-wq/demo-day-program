@@ -24,13 +24,19 @@ export function lireAide(idee: { storyboard: string | null; composition_image: s
   }
 }
 
+// À l'écran, on dit « Program », jamais le nom de l'IA. Les messages des fonctions Supabase passent par ici.
+// Ex. : « Gemini est saturé en ce moment » devient « Program est saturé en ce moment ».
+export function sansNomIA(message: string): string {
+  return message.replace(/Gemini/g, "Program");
+}
+
 // Ce qu'on dit quand une fonction Supabase échoue : son propre message s'il y en a un, sinon une phrase claire.
 // Jamais « Edge Function returned a non-2xx status code ».
 export async function messageErreur(error: unknown): Promise<string> {
   const reponse = (error as { context?: unknown } | null)?.context;
   if (reponse instanceof Response) {
     const corps = await reponse.clone().json().catch(() => null);
-    if (typeof corps?.erreur === "string") return corps.erreur;
+    if (typeof corps?.erreur === "string") return sansNomIA(corps.erreur);
     if ([504, 546].includes(reponse.status)) return "C'était trop long, la préparation s'est arrêtée. Réessaie dans une minute.";
     if (reponse.status === 429 || reponse.status === 503) return "Il y a beaucoup de monde en ce moment. Réessaie dans une minute.";
     return "Ça n'a pas marché de notre côté. Réessaie dans une minute.";
@@ -50,7 +56,7 @@ export async function genererAide(supabase: SupabaseClient, ideeId: string, forc
   if (error) {
     throw new Error(await messageErreur(error));
   }
-  if (data?.erreur) throw new Error(data.erreur);
+  if (data?.erreur) throw new Error(sansNomIA(data.erreur));
   return data.aide as Aide;
 }
 
@@ -67,7 +73,7 @@ export async function reecrireLegende(
   if (error) {
     throw new Error(await messageErreur(error));
   }
-  if (!data?.legende) throw new Error("Gemini n'a pas proposé de légende. Réessaie.");
+  if (!data?.legende) throw new Error("Program n'a pas proposé de légende. Réessaie.");
   return data;
 }
 
