@@ -128,6 +128,7 @@ export interface StoryboardViewerProps {
   urlPost: string;
   source: string | null;   // vidéo d'origine (lien temporaire)
   apercu?: string | null;  // miniature de l'original
+  sansVideo?: boolean;     // Instagram n'a pas donné la vidéo : il n'y a qu'une image
   medias: Record<number, Media>;
   envoi: number | null;
   onAjouter: (numeroPlan: number, fichier: File) => void;
@@ -136,7 +137,7 @@ export interface StoryboardViewerProps {
   sonChoisi?: string | null; // post.audio.id : « original », un son Instagram, « aucun », ou null (pas encore choisi)
 }
 
-export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, medias, envoi, onAjouter, onPost, quand, sonChoisi = null }: StoryboardViewerProps) {
+export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, sansVideo = false, medias, envoi, onAjouter, onPost, quand, sonChoisi = null }: StoryboardViewerProps) {
   const plans = storyboard.plans;
   const n = plans.length;
   const temps = bornes(plans);
@@ -192,7 +193,10 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
 
       {etapeAffichee === -1 && (
         <section className="apparait flex flex-col gap-3">
-          <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">D&apos;abord :</span> regarde l&apos;original en entier, avec le son.</p>
+          <p className="m-0 font-titre text-[21px] font-medium leading-snug"><span className="text-lagoon">D&apos;abord :</span>{" "}
+            {sansVideo ? "va voir l'original sur Instagram, en entier et avec le son." : "regarde l'original en entier, avec le son."}</p>
+          {sansVideo && <p className="m-0 text-[14px] text-muted">Instagram ne nous laisse pas montrer cette vidéo ici&nbsp;: on n&apos;a que son image de couverture.</p>}
+          {sansVideo && <a href={urlPost} target="_blank" rel="noreferrer" className="btn btn-ghost">▶ Voir la vidéo sur Instagram</a>}
           <div className="relative mx-auto aspect-[9/16] w-[64%] max-w-[250px] overflow-hidden rounded-[22px] bg-plum shadow-[0_18px_36px_-18px_rgba(43,27,61,.6)]">
             <Original src={source} image={apercu} entier surTemps={setT} />
           </div>
@@ -215,7 +219,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
           {n === 1 && !!plans[0].effets?.length && <AuMontage effets={plans[0].effets} />}
           <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pourquoi ça marche :</b> {storyboard.pourquoi_ca_marche}</p>
           {storyboard.adaptation && <p className="m-0 text-[13px] text-muted"><b className="text-plum">Pour ta marque :</b> {storyboard.adaptation}</p>}
-          <a href={urlPost} target="_blank" rel="noreferrer" className="lien self-start text-sm">Ouvrir sur Instagram ↗</a>
+          {!sansVideo && <a href={urlPost} target="_blank" rel="noreferrer" className="lien self-start text-sm">Ouvrir sur Instagram ↗</a>}
         </section>
       )}
 
@@ -246,7 +250,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, m
                   : <Original src={source} image={apercu} debut={temps[i].debut} fin={temps[i].fin} />}
                 {grille && <Grille />}
                 <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${montrerToi ? "bg-lagoon text-white" : "bg-plum/80 text-cream"}`}>
-                  {montrerToi ? "✓ Ton plan" : `Original ${mmss(temps[i].debut)}→${mmss(temps[i].fin)}`}
+                  {montrerToi ? "✓ Ton plan" : sansVideo ? "Image de couverture" : `Original ${mmss(temps[i].debut)}→${mmss(temps[i].fin)}`}
                 </span>
                 <button type="button" onClick={() => setGrille(!grille)} aria-pressed={grille}
                   className="absolute bottom-0 right-0 p-2">
