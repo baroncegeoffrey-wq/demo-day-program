@@ -19,6 +19,7 @@ import { audioChoisi, enregistrerAudio, enregistrerReglages, lireReglages, type 
 import { aDuSon } from "@/lib/rythme";
 import { PlutotUnePhoto } from "@/components/aides/PlutotUnePhoto";
 import { preparerPhoto } from "@/lib/photo";
+import { allegerVideo } from "@/lib/alleger";
 import { CompositionViewer } from "@/components/aides/CompositionViewer";
 
 export default function PageAide() {
@@ -32,6 +33,7 @@ function AideIdee() {
   const [aide, setAide] = useState<Aide | null>(null);
   const [medias, setMedias] = useState<Record<number, Media>>({});
   const [envoi, setEnvoi] = useState<number | null>(null);
+  const [allegement, setAllegement] = useState<number | null>(null); // 0 à 1 pendant qu'on allège la vidéo, sinon null
   const [etat, setEtat] = useState<"chargement" | "pret" | "generation" | "erreur">("chargement");
   const [erreur, setErreur] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null); // la vidéo d'origine, pour montrer chaque plan en boucle
@@ -91,7 +93,7 @@ function AideIdee() {
       const p = postRef.current ?? (await creerPost(sb, idee));
       postRef.current = p;
       // Une photo à publier : remise au format d'Instagram (JPEG, 4:5) et lumière corrigée
-      const m = idee.format === "reel" ? await envoyerMedia(sb, p, numero, fichier)
+      const m = idee.format === "reel" ? await envoyerMedia(sb, p, numero, await allegerVideo(fichier, setAllegement).finally(() => setAllegement(null)))
         : await envoyerMedia(sb, p, numero, await preparerPhoto(fichier), "photo");
       setMedias((avant) => ({ ...avant, [numero]: m }));
     } catch (e) {
@@ -173,7 +175,8 @@ function AideIdee() {
         </div>
       )}
 
-      {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
+      {/* Au storyboard, l'erreur s'affiche près du bouton « Filmer » : en haut de page, on ne la voyait pas */}
+      {erreur && !(aide?.type === "video" && etat === "pret" && vueReel === "storyboard") && <p className="insight m-0 !border-plum">{erreur}</p>}
 
       {idee && !aide && etat !== "generation" && etat !== "chargement" && (
         <div className="flex flex-1 flex-col gap-4">
@@ -201,7 +204,7 @@ function AideIdee() {
         <ChoixMusique audio={audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={vueReel === "musique"} />
       )}
       {idee && aide?.type === "video" && etat === "pret" && vueReel === "storyboard" && (
-        <StoryboardViewer sonChoisi={audio?.id ?? null} storyboard={aide} urlPost={idee.url_post} source={source} sansVideo={sourceAudible !== null && !source} apercu={apercu} medias={medias} envoi={envoi}
+        <StoryboardViewer sonChoisi={audio?.id ?? null} storyboard={aide} urlPost={idee.url_post} source={source} sansVideo={sourceAudible !== null && !source} apercu={apercu} medias={medias} envoi={envoi} allegement={allegement} erreur={erreur}
           onAjouter={ajouter} onPost={versLePost} quand={quand} />
       )}
       {idee && aide?.type === "photo" && etat === "pret" && (

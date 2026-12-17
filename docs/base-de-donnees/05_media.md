@@ -30,7 +30,7 @@ Le stockage des fichiers est un **bucket** Supabase nommé `medias`. C'est un do
 | Réglage | Valeur |
 |---|---|
 | Public | Non. On affiche les fichiers avec une URL signée (temporaire) |
-| Taille max | 100 Mo par fichier (une vidéo de Reel) |
+| Taille max | 50 Mo par fichier (limite de l'offre gratuite de Supabase, même si le bucket dit 100 Mo). L'app allège les vidéos de plus de 40 Mo avant l'envoi (`src/lib/alleger.ts`) |
 | Formats acceptés | jpeg, png, webp, heic, mp4, mov |
 | Rangement | `<id de la créatrice>/<id du post>/<nom du fichier>` |
 
