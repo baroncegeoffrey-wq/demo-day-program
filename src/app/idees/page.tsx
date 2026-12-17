@@ -62,7 +62,7 @@ function semaine(): { cle: string; date: Date }[] {
 type Etape = "preparation" | "a_filmer" | "en_cours" | "programme" | "publie";
 // Le message de Gemini saturé est long (4 lignes) : on le dit en 2 lignes pour garder la semaine à l'écran
 function messageCourt(e: string): string {
-  return /IA qui trie/.test(e) ? "Le tri des idées est saturé chez Google. Tes idées sont gardées : réessaie dans quelques minutes." : e;
+  return /IA qui trie/.test(e) ? "Program n'arrive pas à trier les idées en ce moment. Tes idées sont gardées : réessaie dans quelques minutes." : e;
 }
 
 interface Gardee { idee: Idee; etape: Etape; datePost: string | null; postId: string | null }
@@ -396,7 +396,7 @@ function Idees() {
 
       {/* Étape « Planifier » juste après ♥ (correction P0 du prototype V1) */}
       <Feuille ouverte={aPlanifier !== null} onFermer={() => planifier(null)} titre="Gardée ! Quel jour tu la postes ?">
-        <p className="m-0 text-sm text-muted">Pendant que tu choisis, Gemini prépare ton plan de tournage. Si tu fermes, on la pose sur ton premier jour libre.</p>
+        <p className="m-0 text-sm text-muted">Pendant que tu choisis, Program prépare ton plan de tournage. Si tu fermes, on la pose sur ton premier jour libre.</p>
         <div className="grid grid-cols-4 gap-2">
           {jours.map((j) => {
             const passe = j.cle < aujourdhui;

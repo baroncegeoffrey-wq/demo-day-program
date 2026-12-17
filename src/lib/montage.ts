@@ -7,7 +7,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Post } from "@/lib/posts";
-import { FONCTION_AIDES, messageErreur } from "@/lib/aides";
+import { FONCTION_AIDES, messageErreur, sansNomIA } from "@/lib/aides";
 import { normaliserReglages, type PlanPourRetouche, type Reglages } from "../../supabase/functions/_shared/montage";
 import type { Son } from "../../supabase/functions/_shared/publication";
 import { ReelComposition, dureeReel, FPS, LARGEUR, HAUTEUR, type ReelProps } from "@/components/reel/ReelComposition";
@@ -143,7 +143,7 @@ export async function retoucher(sb: SupabaseClient, ideeId: string, consigne: st
   Promise<{ reglages: Reglages; musique: string | null; reponse: string }> {
   const { data, error } = await sb.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "retouche", consigne, reglages, plans, musique } });
   if (error) throw await erreurDe(error);
-  if (data?.erreur) throw new Error(data.erreur);
+  if (data?.erreur) throw new Error(sansNomIA(data.erreur));
   return { reglages: normaliserReglages(data.reglages), musique: data.musique ?? null, reponse: data.reponse ?? "C'est fait." };
 }
 
@@ -151,7 +151,7 @@ export async function retoucher(sb: SupabaseClient, ideeId: string, consigne: st
 export async function chercherSons(sb: SupabaseClient, recherche?: string, type?: "music" | "original_sound"): Promise<Son[]> {
   const { data, error } = await sb.functions.invoke("publier-posts", { body: { action: "sons", recherche, type } });
   if (error) throw await erreurDe(error);
-  if (data?.erreur) throw new Error(data.erreur);
+  if (data?.erreur) throw new Error(sansNomIA(data.erreur));
   return (data?.sons ?? []) as Son[];
 }
 

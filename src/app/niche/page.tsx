@@ -13,7 +13,7 @@ import { Protege } from "@/components/Protege";
 import { Barre, Ecran } from "@/components/ui/Ecran";
 import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
-import { chercherIdees } from "@/lib/aides";
+import { chercherIdees, sansNomIA } from "@/lib/aides";
 import { FaireConnaissance } from "./FaireConnaissance";
 import { NicheDecryptee, type ResultatNiche } from "./NicheDecryptee";
 import { lireStats, type StatsInsta } from "@/lib/stats";
@@ -26,8 +26,8 @@ type Resultat = ResultatNiche;
 const FONCTION_NICHE = "analyser-compte-dev";
 const MANQUE = "L'analyse de niche n'est pas encore installée (fonction analyser-compte-dev introuvable). Préviens l'équipe.";
 
-const ETAPES = ["On lit ton compte Instagram", "Gemini cherche ta niche et des comptes à suivre", "On vérifie chaque compte sur Instagram", "On enregistre ton univers"];
-const ETAPES_IDEES = ["On regarde leurs derniers Reels", "On garde ceux qui font mieux que d'habitude", "Gemini trie ce que tu peux refaire"];
+const ETAPES = ["On lit ton compte Instagram", "Program cherche ta niche et des comptes à suivre", "On vérifie chaque compte sur Instagram", "On enregistre ton univers"];
+const ETAPES_IDEES = ["On regarde leurs derniers Reels", "On garde ceux qui font mieux que d'habitude", "Program trie ce que tu peux refaire"];
 
 
 export default function PageNiche() {
@@ -81,7 +81,7 @@ function Niche() {
       let msg = data?.erreur as string | undefined;
       const rep = (error as { context?: unknown } | null)?.context;
       if (!msg && rep instanceof Response) msg = (await rep.json().catch(() => null))?.erreur ?? (rep.status === 404 ? MANQUE : undefined);
-      if (error || msg) throw new Error(msg ?? "L'analyse n'a pas marché. Réessaie dans une minute.");
+      if (error || msg) throw new Error(msg ? sansNomIA(msg) : "L'analyse n'a pas marché. Réessaie dans une minute.");
       return data;
     };
     let data;

@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icone } from "@/components/ui/Icone";
 import { supabase } from "@/lib/supabase";
+import { sansNomIA } from "@/lib/aides";
 
 // La copie de test : la version en ligne d'analyser-compte ne connaît pas « lire »
 const FONCTION_LIRE = "analyser-compte-dev";
@@ -52,7 +53,7 @@ export function FaireConnaissance({ onAnalyser }: { onAnalyser: (instagram: stri
     // 404 sans notre message : la fonction de test n'est pas déployée. Pas de repli vers la version en ligne.
     else if (statut === 404) setEtat({ t: "erreur", message: "La connexion Instagram n'est pas encore installée (fonction analyser-compte-dev introuvable). Préviens l'équipe." });
     else if (statut === 401) setEtat({ t: "erreur", message: "Ta session a expiré : déconnecte-toi puis reconnecte-toi." });
-    else setEtat({ t: "erreur", message: corps?.erreur ?? "Instagram ne répond pas. Réessaie dans un instant." });
+    else setEtat({ t: "erreur", message: corps?.erreur ? sansNomIA(corps.erreur) : "Instagram ne répond pas. Réessaie dans un instant." });
   }, []);
 
   // Préremplissage : ce qu'elle a déjà donné (compte, rythme, site), en une seule lecture de sa ligne.
