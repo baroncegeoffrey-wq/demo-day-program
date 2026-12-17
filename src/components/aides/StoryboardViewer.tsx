@@ -131,13 +131,15 @@ export interface StoryboardViewerProps {
   sansVideo?: boolean;     // Instagram n'a pas donné la vidéo : il n'y a qu'une image
   medias: Record<number, Media>;
   envoi: number | null;
+  allegement?: number | null; // 0 à 1 pendant que la vidéo est allégée avant l'envoi
+  erreur?: string | null;     // affichée au-dessus des boutons, toujours visible
   onAjouter: (numeroPlan: number, fichier: File) => void;
   onPost: () => void;
   quand?: string;
   sonChoisi?: string | null; // post.audio.id : « original », un son Instagram, « aucun », ou null (pas encore choisi)
 }
 
-export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, sansVideo = false, medias, envoi, onAjouter, onPost, quand, sonChoisi = null }: StoryboardViewerProps) {
+export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, sansVideo = false, medias, envoi, allegement = null, erreur = null, onAjouter, onPost, quand, sonChoisi = null }: StoryboardViewerProps) {
   const plans = storyboard.plans;
   const n = plans.length;
   const temps = bornes(plans);
@@ -160,18 +162,19 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, s
   const ajoutes = plans.filter((q) => medias[q.numero]).length;
   const etapeAffichee = dejaCommence && ajoutes === n && etape === -1 ? n : etape;
 
-  // Après un ajout : on montre ton plan 1,5 s, puis plan suivant (ou la fin)
-  const avant = useRef(ajoutes);
+  // Après un ajout (ou un plan refilmé) : on montre ton plan 1,5 s, puis plan suivant (ou la fin).
+  // On compare les fichiers, pas leur nombre : refilmer un plan ne change pas le nombre.
+  const signature = plans.map((q) => medias[q.numero]?.id ?? "").join("|");
+  const avant = useRef(signature);
   useEffect(() => {
-    if (ajoutes > avant.current) {
+    if (signature !== avant.current) {
       const suivant = plans.findIndex((q) => !medias[q.numero]);
       const t1 = setTimeout(() => setVue("toi"), 0);
-      const t2 = setTimeout(() => { setEtape(suivant >= 0 ? suivant : n); setVue("original"); }, 1500);
-      avant.current = ajoutes;
+      const t2 = setTimeout(() => { setEtape(suivant >= 0 ? suivant : n); setVue("original"); window.scrollTo(0, 0); }, 1500);
+      avant.current = signature;
       return () => { clearTimeout(t1); clearTimeout(t2); };
     }
-    avant.current = ajoutes;
-  }, [ajoutes, medias, plans, n]);
+  }, [signature, medias, plans, n]);
 
   function aller(e: number) { setEtape(e); setVue(e >= 0 && e < n && medias[plans[e].numero] ? "toi" : "original"); }
 
@@ -256,7 +259,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, s
                   className="absolute bottom-0 right-0 p-2">
                   <span className={`block rounded-full px-2.5 py-1 text-[11px] font-extrabold ${grille ? "bg-cream text-plum" : "bg-plum/80 text-cream"}`}>Grille</span>
                 </button>
-                {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-xs font-extrabold text-cream">Envoi…</span>}
+                {envoi === p.numero && <span className="absolute inset-0 grid place-items-center bg-plum/70 text-xs font-extrabold text-cream">{allegement !== null ? `Préparation ${Math.round(allegement * 100)} %` : "Envoi…"}</span>}
               </div>
 
               {/* Comment le filmer, en 4 gestes */}
@@ -322,10 +325,11 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, s
           const m = medias[plans[etapeAffichee].numero];
           return (
             <>
+              {erreur && <p role="alert" className="insight m-0 !border-plum !bg-paper text-sm">{erreur}</p>}
               <div className="flex gap-2">
                 <button className="btn btn-ghost !w-auto flex-none" disabled={envoi !== null} onClick={() => galerie.current?.click()}>Galerie</button>
                 <button className="btn" disabled={envoi !== null} onClick={() => camera.current?.click()}>
-                  <Icone nom="camera" taille={20} /> {envoi !== null ? "Envoi en cours…" : m ? "Refilmer" : "Filmer ce plan"}
+                  <Icone nom="camera" taille={20} /> {allegement !== null ? `Préparation ${Math.round(allegement * 100)} %` : envoi !== null ? "Envoi en cours…" : m ? "Refilmer" : "Filmer ce plan"}
                 </button>
               </div>
               <div className="flex items-center justify-between px-1 text-sm">
@@ -337,6 +341,7 @@ export function StoryboardViewer({ storyboard, urlPost, source, apercu = null, s
         })()}
         {etapeAffichee === n && (
           <>
+            {erreur && <p role="alert" className="insight m-0 !border-plum !bg-paper text-sm">{erreur}</p>}
             <button className="btn" onClick={onPost}>Monter mon Reel <Icone nom="fleche" taille={18} /></button>
             {ajoutes < n && <p className="m-0 text-center text-xs text-muted">Il manque {n - ajoutes} plan{n - ajoutes > 1 ? "s" : ""} : tu peux monter quand même.</p>}
           </>
