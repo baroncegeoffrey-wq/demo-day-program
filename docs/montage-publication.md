@@ -218,3 +218,10 @@ Ensuite, `associer` (`_shared/coupes.ts`) donne à chaque créneau un moment de 
 Exemple : Geoffrey filme 43 s, l'original en dure 19. « Comme l'original » fait 19 s, piochées du début à la fin de sa vidéo. « Tout garder » fait environ 31 s.
 
 La fonction ne télécharge l'original que depuis les serveurs vidéo d'Instagram (`cdninstagram.com`, `fbcdn.net`).
+
+## Mise à jour du 17/12 (nuit) : quand le serveur de montage refuse
+
+Le serveur de montage (Vercel Sandbox) a un quota gratuit de **5 heures de calcul par mois**. Au-delà, Vercel répond 402 jusqu'au cycle suivant, ou jusqu'au passage à l'offre Pro. C'est arrivé le 17/12 après une journée d'essais.
+
+L'app monte alors **dans le téléphone**. Elle cherche d'abord un format que ce téléphone sait écrire (`choisirFormat` dans `src/lib/montage.ts`) : certains Android refusent le H.264 « High ». Sur mobile, le Reel de secours sort en 720 × 1280. Il faut garder l'écran ouvert.
+

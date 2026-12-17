@@ -31,11 +31,47 @@ export async function lireReel(sb: SupabaseClient, post: Pick<Post, "id" | "crea
   return { url: `${lien.signedUrl}&v=${encodeURIComponent(fait)}`, fait_le: fait };
 }
 
+// ---------- Le secours : monter dans le téléphone ----------
+// Il sert quand le serveur de montage refuse. Exemple du 17/12 : quota gratuit de Vercel épuisé (erreur 402),
+// et un Android qui ne sait pas écrire le H.264 « High » demandé par défaut : aucun Reel ne sortait.
+// On cherche donc un format que CE téléphone sait écrire, du meilleur au plus simple.
+
+const FORMATS_H264 = [
+  { echelle: 1, codecs: ["avc1.640028", "avc1.4d0028", "avc1.42e028", "avc1.420028"] },      // 1080 × 1920
+  { echelle: 2 / 3, codecs: ["avc1.64001f", "avc1.4d001f", "avc1.42e01f", "avc1.42001f"] },  // 720 × 1280, accepté par Instagram
+];
+
+async function choisirFormat(): Promise<{ codec: string; echelle: number; debit: number } | null> {
+  if (typeof VideoEncoder === "undefined") return null;
+  // Sur un téléphone, 720p d'abord : deux fois moins de calcul, donc moins d'attente et moins de plantages
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  for (const f of mobile ? [...FORMATS_H264].reverse() : FORMATS_H264) {
+    const debit = f.echelle === 1 ? 8_000_000 : 5_000_000;
+    for (const codec of f.codecs) {
+      const r = await VideoEncoder.isConfigSupported({ codec, width: LARGEUR * f.echelle, height: HAUTEUR * f.echelle, bitrate: debit, framerate: FPS }).catch(() => null);
+      if (r?.supported) return { codec, echelle: f.echelle, debit };
+    }
+  }
+  return null;
+}
+
+// Le moteur de Remotion demande toujours le H.264 « High ». Pendant le montage, on lui donne le format choisi.
+async function avecFormat<T>(codec: string, travail: () => Promise<T>): Promise<T> {
+  const { configure } = VideoEncoder.prototype, { isConfigSupported } = VideoEncoder;
+  const adapter = (c: VideoEncoderConfig) => (c.codec.startsWith("avc1.") ? { ...c, codec } : c);
+  VideoEncoder.prototype.configure = function (c) { return configure.call(this, adapter(c)); };
+  VideoEncoder.isConfigSupported = (c) => isConfigSupported.call(VideoEncoder, adapter(c));
+  try { return await travail(); }
+  finally { VideoEncoder.prototype.configure = configure; VideoEncoder.isConfigSupported = isConfigSupported; }
+}
+
 // Le téléphone sait-il monter ? (il faut WebCodecs : Chrome, Edge, Safari récent)
 export async function peutMonter(): Promise<{ ok: boolean; raison: string | null }> {
   try {
+    const f = await choisirFormat();
+    if (!f) return { ok: false, raison: "Ce téléphone ne sait pas créer de vidéo." };
     const { canRenderMediaOnWeb } = await import("@remotion/web-renderer");
-    const r = await canRenderMediaOnWeb({ container: "mp4", videoCodec: "h264", audioCodec: "aac", width: LARGEUR, height: HAUTEUR });
+    const r = await avecFormat(f.codec, () => canRenderMediaOnWeb({ container: "mp4", videoCodec: "h264", audioCodec: "aac", width: LARGEUR * f.echelle, height: HAUTEUR * f.echelle, videoBitrate: f.debit }));
     return { ok: r.canRender, raison: r.canRender ? null : r.issues.filter((i) => i.severity === "error").map((i) => i.message).join(" ") };
   } catch (e) {
     return { ok: false, raison: (e as Error).message };
@@ -44,26 +80,31 @@ export async function peutMonter(): Promise<{ ok: boolean; raison: string | null
 
 // Monte le Reel et renvoie le fichier MP4 (H.264 + AAC, le format qu'Instagram accepte)
 export async function monterReel(props: ReelProps, surProgres: (p: number) => void, signal?: AbortSignal): Promise<Blob> {
+  const f = await choisirFormat();
+  if (!f) throw new Error("Ce téléphone ne sait pas créer de vidéo.");
   const { renderMediaOnWeb } = await import("@remotion/web-renderer");
-  const rendu = await renderMediaOnWeb({
-    composition: {
-      id: "reel",
-      component: ReelComposition,
-      width: LARGEUR,
-      height: HAUTEUR,
-      fps: FPS,
-      durationInFrames: dureeReel(props.plans, props.reglages, props.style),
-      defaultProps: props,
-    },
-    inputProps: props,
-    container: "mp4",
-    videoCodec: "h264",
-    audioCodec: "aac",
-    videoBitrate: "high",
-    signal: signal ?? null,
-    onProgress: (p) => surProgres(Math.min(1, p.progress)),
+  return avecFormat(f.codec, async () => {
+    const rendu = await renderMediaOnWeb({
+      composition: {
+        id: "reel",
+        component: ReelComposition,
+        width: LARGEUR,
+        height: HAUTEUR,
+        fps: FPS,
+        durationInFrames: dureeReel(props.plans, props.reglages, props.style),
+        defaultProps: props,
+      },
+      inputProps: props,
+      container: "mp4",
+      videoCodec: "h264",
+      audioCodec: "aac",
+      videoBitrate: f.debit,
+      scale: f.echelle,
+      signal: signal ?? null,
+      onProgress: (p) => surProgres(Math.min(1, p.progress)),
+    });
+    return rendu.getBlob();
   });
-  return rendu.getBlob();
 }
 
 // Monte le Reel sur le serveur (Vercel Sandbox) : rendu fluide, même sur un vieux téléphone.
