@@ -26,7 +26,9 @@ const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
 const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
 const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const MODELES = [Deno.env.get("GEMINI_MODEL") ?? "gemini-3.6-flash", ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()).filter(Boolean)];
+// Chaque modèle a son propre quota gratuit (20 appels par jour pour 3.6 Flash, 500 pour les Lite) : à sec, on passe au suivant.
+const RELAIS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const MODELES = [...new Set([Deno.env.get("GEMINI_MODEL") ?? "", ...(Deno.env.get("GEMINI_MODEL_SECOURS") ?? "").split(",").map((m) => m.trim()), ...RELAIS].filter(Boolean))];
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -126,26 +128,41 @@ async function gagnes7Jours(username: string): Promise<number | null> {
 
 // Gemini avec la recherche Google (pour proposer de vrais comptes) ; sans recherche si elle est refusée
 async function demanderGemini(prompt: string): Promise<string> {
+  // Dès qu'un modèle coince (saturé, muet, réponse inutilisable), on passe au suivant. Si tous coincent, un second tour.
+  // Une fonction Supabase a 150 s : on garde une marge.
+  const fin = Date.now() + 130_000;
   let derniere = "";
-  for (const modele of MODELES) {
-    for (const avecRecherche of [true, false]) {
-      try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, {
-          method: "POST",
-          headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            ...(avecRecherche ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: "application/json" } }),
-          }),
-          signal: AbortSignal.timeout(avecRecherche ? 100_000 : 40_000),
-        });
-        if (!r.ok) { derniere = `${modele} ${r.status} : ${(await r.text()).slice(0, 200)}`; continue; }
-        const j = await r.json();
-        const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-        if (t.includes("{")) return t;
-        derniere = `${modele} : réponse sans JSON`;
-      } catch (e) {
-        derniere = `${modele} : ${e instanceof Error ? e.message : e}`;
+  for (const tour of [1, 2]) {
+    if (tour === 2) await new Promise((ok) => setTimeout(ok, 3_000));
+    for (const modele of MODELES) {
+      // Avec la recherche Google d'abord ; si elle est refusée (quota à part), le même modèle sans elle
+      for (const avecRecherche of [true, false]) {
+        const reste = fin - Date.now();
+        if (reste < 8_000) break;
+        let passerAuSuivant = true;
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, {
+            method: "POST",
+            headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              ...(avecRecherche ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: "application/json" } }),
+            }),
+            signal: AbortSignal.timeout(Math.min(avecRecherche ? 55_000 : 30_000, reste)),
+          });
+          if (r.ok) {
+            const j = await r.json();
+            const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+            try { lireJson(t); return t; } catch { derniere = `${modele} : réponse sans JSON lisible`; }
+          } else {
+            derniere = `${modele} ${r.status} : ${(await r.text()).slice(0, 200)}`;
+            passerAuSuivant = r.status >= 500;
+          }
+        } catch (e) {
+          derniere = `${modele} : ${e instanceof Error ? e.message : e}`;
+        }
+        console.warn("analyser-compte, Gemini coince :", derniere);
+        if (passerAuSuivant) break;
       }
     }
   }

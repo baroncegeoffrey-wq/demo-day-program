@@ -86,8 +86,6 @@ Pas de montage, pas de musique : la page du post montre les photos comme sur Ins
 - Une idée de Reel part en photo si Léa a touché « Publier plutôt une photo ». On le reconnaît au nom des fichiers : `photo-1-….jpg` (à publier) au lieu de `plan-1-….mp4` (à monter). Voir `estPostPhoto` dans `src/lib/posts.ts`.
 - Si un `reel.mp4` existait déjà, il est retiré au moment de programmer : sinon c'est lui qui partirait.
 
-**Avec une musique** (facultatif) : l'API d'Instagram n'accepte une musique que sur un Reel, pas sur une photo ni un carrousel. Dès que Léa choisit un son, ses photos deviennent donc un diaporama : chaque photo en entier sur fond flouté, changement sur les temps de la musique, publié en Reel. « Enlever la musique » redonne le carrousel. Source : [Instagram Audio API](https://developers.facebook.com/documentation/instagram-platform/content-publishing/audio-api).
-
 Exemple : Léa n'a pas le temps de filmer. Elle prend 2 photos de sa bague, l'app les recadre en 4:5, et son carrousel part jeudi à 18 h.
 
 ## Ce qu'il reste à faire pour publier pour de vrai

@@ -1,8 +1,7 @@
 "use client";
 // E5-E6 Post (étape 2 sur 2) : le Reel monté tout seul à partir des clips de Léa (Remotion), la légende et les 5 hashtags
 // (proposés par Gemini, modifiables), la date et l'heure, puis « Programmer ».
-// Pour une photo ou un carrousel : pas de montage, juste les photos comme sur Instagram.
-// Si elle ajoute une musique, les photos deviennent un diaporama : un Reel (Instagram refuse la musique sur un carrousel).
+// Pour une photo ou un carrousel : pas de montage ni de musique, juste les photos comme sur Instagram.
 //
 // Les hashtags sont rangés à la fin de post.description, comme sur Instagram :
 //   « Le duel de l'échauffement, vous votez pour qui ?\n\n#sportencouple #tenuesassorties ... »
@@ -25,7 +24,8 @@ import type { Effet } from "../../../../supabase/functions/_shared/aides";
 import type { PlanReel } from "@/components/reel/ReelComposition";
 import { supabase, type Idee } from "@/lib/supabase";
 import { lireAide, lireSource, reecrireLegende } from "@/lib/aides";
-import { dureePhoto, estPostPhoto, lireMedias, type Media, type Post } from "@/lib/posts";
+import { estPostPhoto, lireMedias, type Media, type Post } from "@/lib/posts";
+import { dateAVenir, prochaineDateAVenir } from "../../../../supabase/functions/_shared/publication";
 import { ApercuPhotos } from "@/components/post/ApercuPhotos";
 
 export default function PagePost() {
@@ -89,15 +89,17 @@ function PostEcran() {
         sb.from("creatrice").select("compte_instagram, nom_marque, activite").maybeSingle(),
       ]);
       // Le style de montage suit la niche (bijoux cadeau : émotion ; sport : dynamique...)
-      const { data: u } = await sb.from("univers_marque").select("niche, territoire").maybeSingle();
-      setStyle(styleDeNiche([u?.niche, u?.territoire, c?.activite, (i as Idee | null)?.titre].filter(Boolean).join(" ")));
+      const { data: u } = await sb.from("univers_marque").select("niche, territoire_marque").maybeSingle();
+      setStyle(styleDeNiche([u?.niche, u?.territoire_marque, c?.activite, (i as Idee | null)?.titre].filter(Boolean).join(" ")));
       const aide = i ? lireAide(i as Idee) : null;
       const { legende: l, tags: t } = decouper(post.description);
       setPost(post); setIdee(i as Idee); setMedias(m);
       setCompte(c?.compte_instagram || (c?.nom_marque ? "@" + c.nom_marque.toLowerCase() : "@toi"));
       setLegende(l || aide?.legende_suggeree || "");
       setTags(t.length ? t : (aide?.hashtags ?? []).slice(0, 5));
-      setQuand(versChamp(post.date_publication));
+      // Un brouillon ancien a une date passée : on propose la prochaine date à venir, à la même heure
+      const prevue = new Date(post.date_publication);
+      setQuand(versChamp((post.statut === "publie" ? prevue : prochaineDateAVenir(prevue)).toISOString()));
       const r = lireReglages(post.montage);
       setReglages(r.reglages); setMajMontage(r.maj);
       setAudio((post.audio as Audio | null) ?? null);
@@ -109,16 +111,11 @@ function PostEcran() {
   }, [id]);
 
   const aide = idee ? lireAide(idee) : null;
-  const contenuPhoto = !!idee && estPostPhoto(idee.format, medias);
-  const diaporama = contenuPhoto && medias.length > 0 && !!audio && audio.id !== "aucun"; // des photos en musique : un Reel
-  const photo = contenuPhoto && !diaporama;
+  const photo = !!idee && estPostPhoto(idee.format, medias);
 
   // Le plan de montage : un plan du storyboard = un clip de Léa (ou une photo de 3 s)
   const plansBase: (PlanReel & { effets?: Effet[] })[] = useMemo(() => {
     if (photo) return []; // rien à monter
-    if (diaporama) return medias.map((m, i) => ({
-      src: m.url ?? null, type: "photo", duree_s: dureePhoto(medias.length), texte_ecran: null, role: i === 0 ? "accroche" : "coeur", photo_entiere: true,
-    }));
     if (aide?.type === "video") {
       const n = aide.plans.length;
       return aide.plans.map((p, i) => {
@@ -130,7 +127,7 @@ function PostEcran() {
       });
     }
     return medias.map((m, i) => ({ src: m.url ?? null, type: m.type, duree_s: 3, texte_ecran: null, role: i === 0 ? "accroche" : "coeur" }));
-  }, [aide, medias, photo, diaporama]);
+  }, [aide, medias, photo]);
   // Le son de la vidéo d'origine : les plans reprennent déjà son découpage, donc le montage tombe juste dessus
   const debutOriginal = useMemo(() => {
     const m = aide?.type === "video" ? aide.plans[0]?.debut_source?.match(/^(\d+):(\d{1,2})/) : null;
@@ -185,6 +182,7 @@ function PostEcran() {
   const tousFilmes = plansBase.length > 0 && plansBase.every((p) => p.src);
   // Son de l'original choisi mais muet (musique retirée par Instagram) : on redemande un son
   const originalMuet = audio?.id === "original" && sourceAudible === false;
+  const datePrevueOk = quand ? dateAVenir(new Date(quand)) : false;
   const sonAChoisir = (!audio || originalMuet) && tousFilmes;
   const attendreMontage = sonAChoisir || !dureesPretes || !calagesPrets;
   const dernierClip = [majMontage, ...medias.map((m) => m.created_at ?? null)].reduce<string | null>((d, x) => (x && (!d || x > d) ? x : d), null);
@@ -194,7 +192,7 @@ function PostEcran() {
     if (!post || !idee) return;
     setRetouche(true); setErreur(null); setReponse(null);
     try {
-      const etapes = aide?.type === "video" && !contenuPhoto ? aide.plans : [];
+      const etapes = aide?.type === "video" ? aide.plans : [];
       const plansPourGemini = plansBase.map((p, i) => {
         const q = reglages.plans.find((x) => x.numero === i + 1);
         return {
@@ -215,8 +213,6 @@ function PostEcran() {
     const a: Audio = audioChoisi(son, debutOriginal);
     try {
       await enregistrerAudio(supabase(), post.id, a);
-      // Musique enlevée d'un diaporama : le Reel part, les photos redeviennent une photo ou un carrousel
-      if (contenuPhoto && !son) await supabase().storage.from("medias").remove([cheminReel(post)]);
       const maj = await enregistrerReglages(supabase(), post.id, reglages); // le Reel se remonte avec le nouveau son
       setAudio(a); setMajMontage(maj); setRechercheSon(null);
     }
@@ -244,6 +240,8 @@ function PostEcran() {
 
   async function programmer() {
     if (!post) return;
+    // Une date passée ferait partir le post dans les 5 minutes : on refuse
+    if (!dateAVenir(new Date(quand))) { setErreur("Cette date est passée. Choisis une date à venir."); return; }
     setEnvoi(true); setErreur(null);
     // Des photos à la place d'un Reel déjà monté : on retire l'ancien Reel, sinon c'est lui qui partirait
     if (photo) {
@@ -304,12 +302,12 @@ function PostEcran() {
       titre={aConfirmer === "annuler" ? "Annuler la programmation ?" : "Supprimer ce post ?"}>
       {aConfirmer === "annuler" ? (
         <>
-          <p className="m-0 text-[15px]">Ton post ne partira pas {dateTexte}. Il redevient un brouillon, {contenuPhoto ? "tes photos" : "tes vidéos"} sont gardées.</p>
+          <p className="m-0 text-[15px]">Ton post ne partira pas {dateTexte}. Il redevient un brouillon, {photo ? "tes photos" : "tes vidéos"} sont gardées.</p>
           <button className="btn" disabled={enCours} onClick={annulerProgrammation}>{enCours ? "Un instant…" : "Oui, annuler la programmation"}</button>
         </>
       ) : (
         <>
-          <p className="m-0 text-[15px]">Supprimer ce post et ses {contenuPhoto ? "photos" : "vidéos"} ? C&apos;est définitif.</p>
+          <p className="m-0 text-[15px]">Supprimer ce post et ses {photo ? "photos" : "vidéos"} ? C&apos;est définitif.</p>
           <p className="m-0 text-[13px] text-muted">Ton idée reste dans ta semaine : tu pourras la refaire, ou la retirer depuis l&apos;écran Idées.</p>
           <button className="btn !bg-[#B3261E]" disabled={enCours} onClick={supprimerPost}>{enCours ? "Un instant…" : "Oui, supprimer"}</button>
         </>
@@ -361,7 +359,7 @@ function PostEcran() {
       <p className="m-0 -mt-1 text-[13px] font-bold text-muted"><b className="text-lagoon">Étape 2 sur 2</b> · Vérifie et programme</p>
 
       <div>
-        <p className="eyebrow">{photo ? (medias.length > 1 ? "Ton carrousel" : "Ta photo") : diaporama ? "Tes photos en musique" : reelPret ? "Ton Reel est prêt" : "Ton Reel"}</p>
+        <p className="eyebrow">{photo ? (medias.length > 1 ? "Ton carrousel" : "Ta photo") : reelPret ? "Ton Reel est prêt" : "Ton Reel"}</p>
         <h1 className="mt-1 text-[26px] leading-tight">{aide?.titre ?? idee.titre}</h1>
       </div>
 
@@ -369,7 +367,6 @@ function PostEcran() {
         <>
           <ApercuPhotos medias={medias} compte={compte} legende={legende} />
           <Link href={`/idees/${idee.id}`} className="btn btn-ghost"><Icone nom="camera" taille={18} /> {medias.length ? (medias.length > 1 ? "Changer mes photos" : "Changer ma photo") : "Prendre ma photo"}</Link>
-          {medias.length > 0 && <ChoixMusique photos audio={null} compteSource={idee.compte_source} surChoix={choisirSon} sonOriginal={sonOriginal} />}
         </>
       ) : (<>
       <MonteurReel post={post} plans={plansReel} compte={compte} dernierClip={dernierClip} surPret={surPret}
@@ -381,11 +378,7 @@ function PostEcran() {
         <ChoixSonRapide sonOriginal={sonOriginal} verificationEnCours={sourceAudible === null && !!videoSource}
           surChoix={choisirSon} autresSons={() => setRechercheSon(`${idee.titre} `.slice(0, 40))} />
       )}
-      <ChoixMusique photos={diaporama} audio={audio?.id === "aucun" ? null : audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={sonAChoisir} />
-      {diaporama && (
-        <p className="insight m-0 text-[14px]">Avec une musique, tes photos partent en Reel et défilent toutes seules.{" "}
-          <button type="button" className="lien" onClick={() => choisirSon(null)}>Enlever la musique</button> pour garder {medias.length > 1 ? "le carrousel" : "la photo"}.</p>
-      )}
+      <ChoixMusique audio={audio?.id === "aucun" ? null : audio} compteSource={idee.compte_source} surChoix={choisirSon} ouvrirAvec={rechercheSon} sonOriginal={sonOriginal} cache={sonAChoisir} />
       <RetoucheVoix surDemande={demanderRetouche} occupe={retouche} reponse={reponse} />
       {manquants > 0 && (
         <p className="insight m-0">Il manque {manquants} plan{manquants > 1 ? "s" : ""}. Tu peux programmer quand même, ou{" "}
@@ -395,8 +388,16 @@ function PostEcran() {
 
       <label className="flex flex-col gap-1.5">
         <span className="flex justify-between text-[15px] font-extrabold">Ta légende <span className="text-[13px] font-semibold text-muted">proposée, à ta façon</span></span>
-        <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4} disabled={reecriture !== null}
-          className={`champ !min-h-28 resize-y py-3 leading-snug ${reecriture ? "animate-pulse" : ""}`} />
+        <span className="relative block">
+          <textarea value={legende} onChange={(e) => setLegende(e.target.value)} rows={4} disabled={reecriture !== null}
+            className="champ !min-h-28 w-full resize-y py-3 leading-snug" />
+          {reecriture !== null && (
+            <span role="status" className="absolute inset-0 flex items-center justify-center gap-3 rounded-2xl bg-paper/90 text-[15px] font-extrabold text-lagoon">
+              <span aria-hidden className="h-6 w-6 animate-spin rounded-full border-[3px] border-line border-t-lagoon" />
+              L&apos;IA réécrit ta légende…
+            </span>
+          )}
+        </span>
       </label>
       <div className="-mt-2 flex flex-col gap-1.5">
         <span className="text-xs font-extrabold text-muted">✦ Réécrire avec l&apos;IA</span>
@@ -404,7 +405,7 @@ function PostEcran() {
           {[["plus_court", "Plus court"], ["plus_drole", "Plus drôle"], ["question", "Avec une question"], ["plus_pro", "Plus pro"]].map(([c, l]) => (
             <button key={c} disabled={reecriture !== null} onClick={() => reecrire(c)}
               className={`chip chip-o !min-h-9 !px-3 !text-[13px] ${reecriture === c ? "!border-lagoon !text-lagoon" : ""}`}>
-              {reecriture === c ? "…" : l}
+              {l}
             </button>
           ))}
         </div>
@@ -430,7 +431,9 @@ function PostEcran() {
 
       <label className="flex flex-col gap-1.5">
         <span className="text-[15px] font-extrabold">Quand le publier</span>
-        <input type="datetime-local" value={quand} onChange={(e) => setQuand(e.target.value)} className="champ" />
+        <input type="datetime-local" value={quand} min={versChamp(new Date().toISOString())}
+          onChange={(e) => { setQuand(e.target.value); setErreur(null); }} className="champ" />
+        {quand && !datePrevueOk && <span className="text-[13px] font-bold text-[#B3261E]">Cette date est passée. Choisis une date à venir.</span>}
       </label>
 
       {erreur && <p className="insight m-0 !border-plum">{erreur}</p>}
@@ -440,8 +443,8 @@ function PostEcran() {
       {/* Tant que la musique n'est pas choisie, le Reel n'est pas monté : on ne programme pas encore,
           et le bouton du bas ne cache plus la carte des sons */}
       <div className={`${sonAChoisir ? "hidden" : "sticky"} bottom-24 z-20 -mx-5 mt-auto flex flex-col bg-[linear-gradient(rgba(255,248,236,0),var(--cream)_38%)] px-5 pb-2 pt-5`}>
-        <button className="btn" disabled={envoi || !legende.trim() || !quand || (photo && !medias.length) || (diaporama && !reelPret)} onClick={programmer}>
-          {envoi ? "Un instant…" : diaporama && !reelPret ? "On monte tes photos…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
+        <button className="btn" disabled={envoi || !legende.trim() || !quand || !datePrevueOk || (photo && !medias.length)} onClick={programmer}>
+          {envoi ? "Un instant…" : "Programmer mon post"} {!envoi && <Icone nom="coche" taille={18} />}
         </button>
         {post.statut !== "brouillon" && (
           <button onClick={() => setModifier(false)} className="lien self-center py-2 text-sm">Annuler les modifications</button>

@@ -120,7 +120,7 @@ function Niche() {
           <div>
             <p className="eyebrow !text-lagoon">✦ {phase === "analyse" ? "Trouve ma niche" : "Tes premières idées"}</p>
             <h1 className="mt-1 text-[30px] leading-tight">{phase === "analyse" ? <>On apprend à <em>te connaître</em></> : <>On fouille <em>ta niche</em></>}</h1>
-            <p className="mt-1 text-sm text-muted">Environ {phase === "analyse" ? "1 minute 30" : "40 secondes"}. Reste sur cet écran.</p>
+            <p className="mt-1 text-sm text-muted">Environ {phase === "analyse" ? "1 minute 30" : "2 minutes"}. Reste sur cet écran.</p>
             {phase === "analyse" && siteEnAttente && <p className="m-0 mt-1 text-[12px] text-muted">Ton site n&apos;a pas pu être enregistré pour l&apos;instant : tu pourras l&apos;ajouter plus tard.</p>}
           </div>
           <ol className="m-0 flex list-none flex-col gap-3 p-0">

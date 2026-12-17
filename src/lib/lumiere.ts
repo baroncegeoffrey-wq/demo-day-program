@@ -54,7 +54,7 @@ async function mesurer(plan: PlanReel): Promise<Correction> {
 // Ajoute sa correction à chaque plan. Un clip qu'on n'arrive pas à mesurer garde son image telle quelle.
 export function corrigerPlans(plans: PlanReel[]): Promise<PlanReel[]> {
   return Promise.all(plans.map(async (p) => {
-    if (!p.src || p.photo_entiere) return p; // une photo à publier est déjà corrigée (src/lib/photo.ts)
+    if (!p.src) return p;
     // Les morceaux d'une même prise partagent une seule mesure, sinon la lumière saute à chaque zoom
     const cle = p.prise ? `${p.src}|prise` : `${p.src}|${p.debut_s ?? 0}|${p.duree_s}|${p.vitesse ?? 1}`;
     if (!cache.has(cle)) {

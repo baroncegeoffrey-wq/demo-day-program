@@ -102,7 +102,6 @@ export interface PlanReel {
   fige?: boolean;                // image arrêtée
   noir_et_blanc?: boolean;
   paysage?: boolean;             // clip filmé à l'horizontale : cadré au carré sur fond flouté
-  photo_entiere?: boolean;       // photo 4:5 d'un diaporama : montrée en entier sur fond flouté (en plein écran, on perdrait les côtés)
 }
 
 export interface ReelProps extends Record<string, unknown> {
@@ -227,7 +226,6 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
   const plein: React.CSSProperties = { width: "100%", height: "100%", ...(filtre !== "none" ? { filter: filtre } : {}) };
   // Avec une musique, le son des clips passe en fond (sinon le bruit du tournage couvre la musique)
   const volume = (reglages.son_video / 100) * (sousMusique ? 0.25 : 1);
-  const hauteurCadre = plan.photo_entiere ? 1350 : 1080;
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#120B1A", overflow: "hidden" }}>
@@ -235,7 +233,7 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
         <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", border: "6px dashed rgba(255,255,255,.25)" }}>
           <div style={{ fontFamily: OUTFIT, color: "rgba(255,255,255,.6)", fontSize: 56, fontWeight: 600 }}>Plan {numero} à filmer</div>
         </AbsoluteFill>
-      ) : plan.paysage || plan.photo_entiere ? (
+      ) : plan.paysage ? (
         <>
           {/* Fond : le même clip en tout petit, flouté puis agrandi (un grand flou direct fait des artefacts) */}
           <AbsoluteFill>
@@ -243,11 +241,11 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
               <Media plan={plan} style={{ width: "100%", height: "100%" }} muet serveur={serveur} />
             </div>
           </AbsoluteFill>
-          {/* Devant : le clip cadré au carré, ou la photo entière en 4:5 */}
+          {/* Devant : le clip cadré au carré */}
           <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
-            <div style={{ width: 1080, height: hauteurCadre, overflow: "hidden", borderRadius: plan.photo_entiere ? 0 : 8, boxShadow: "0 30px 80px rgba(0,0,0,.5)" }}>
+            <div style={{ width: 1080, height: 1080, overflow: "hidden", borderRadius: 8, boxShadow: "0 30px 80px rgba(0,0,0,.5)" }}>
               <div style={{ width: "100%", height: "100%", transform: `scale(${zoom})` }}>
-                <Media plan={plan} style={plein} serveur={serveur} volume={volume} etalonnage={etalonnage} hauteur={hauteurCadre} />
+                <Media plan={plan} style={plein} serveur={serveur} volume={volume} etalonnage={etalonnage} hauteur={1080} />
               </div>
             </div>
           </AbsoluteFill>
@@ -263,7 +261,7 @@ function Plan({ plan, numero, serveur, reglages, sousMusique, sortie, poussee: z
         </AbsoluteFill>
       )}
       {/* Dégradés haut et bas pour que le texte reste lisible sur n'importe quelle image */}
-      {!(plan.photo_entiere && !plan.texte_ecran) && <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 32%, rgba(0,0,0,0) 80%, rgba(0,0,0,.35) 100%)" }} />}
+      <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 32%, rgba(0,0,0,0) 80%, rgba(0,0,0,.35) 100%)" }} />
       {plan.texte_ecran ? (
         // Le texte s'efface juste avant le fondu : il ne se mélange pas avec celui du plan suivant
         <AbsoluteFill style={{ opacity: interpolate(f, [durationInFrames - sortie - 5, durationInFrames - sortie], [1, sortie ? 0 : 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>

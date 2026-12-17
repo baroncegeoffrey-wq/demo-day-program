@@ -174,7 +174,7 @@ function Calendrier() {
                 </span>
                 <span className="flex flex-1 flex-col items-start gap-1.5">
                   <b className="font-titre text-[15px] leading-tight">{e.titre}</b>
-                  <span className={`chip !text-[11px] ${STATUT[e.etat].classe}`}>{STATUT[e.etat].label}</span>
+                  <span className={`chip !text-[11px] ${STATUT[e.etat].classe}`}>{e.etat === "a_filmer" && e.format !== "reel" ? "À photographier" : STATUT[e.etat].label}</span>
                 </span>
                 <Icone nom="droite" taille={16} />
               </span>

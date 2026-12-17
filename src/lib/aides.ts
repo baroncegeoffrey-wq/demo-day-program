@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Composition, Storyboard } from "../../supabase/functions/_shared/aides";
+import { corrigerAide } from "../../supabase/functions/_shared/francais";
 
 // Branche dev/refonte : on appelle la copie « -dev » de la fonction, pour ne pas toucher à celle en ligne.
 // À la fusion dans main : redéployer generer-aides avec ce code, puis remettre "generer-aides" ici.
@@ -17,10 +18,24 @@ export function lireAide(idee: { storyboard: string | null; composition_image: s
   if (!brut) return null;
   try {
     const a = JSON.parse(brut);
-    return a && (a.type === "video" || a.type === "photo") ? a : null;
+    return a && (a.type === "video" || a.type === "photo") ? corrigerAide(a as Aide) : null;
   } catch {
     return null;
   }
+}
+
+// Ce qu'on dit quand une fonction Supabase échoue : son propre message s'il y en a un, sinon une phrase claire.
+// Jamais « Edge Function returned a non-2xx status code ».
+export async function messageErreur(error: unknown): Promise<string> {
+  const reponse = (error as { context?: unknown } | null)?.context;
+  if (reponse instanceof Response) {
+    const corps = await reponse.clone().json().catch(() => null);
+    if (typeof corps?.erreur === "string") return corps.erreur;
+    if ([504, 546].includes(reponse.status)) return "C'était trop long, la préparation s'est arrêtée. Réessaie dans une minute.";
+    if (reponse.status === 429 || reponse.status === 503) return "Il y a beaucoup de monde en ce moment. Réessaie dans une minute.";
+    return "Ça n'a pas marché de notre côté. Réessaie dans une minute.";
+  }
+  return "La connexion a coupé. Vérifie ton réseau et réessaie.";
 }
 
 // Demande à Gemini (via la fonction Supabase) de générer l'aide d'une idée gardée.
@@ -33,13 +48,7 @@ export async function genererAide(supabase: SupabaseClient, ideeId: string, forc
     ({ data, error } = await supabase.functions.invoke("generer-aides", { body: { idee_id: ideeId, forcer } }));
   }
   if (error) {
-    // La fonction renvoie { erreur } en JSON : on affiche ce message plutôt que « non-2xx status code »
-    const reponse = (error as { context?: unknown }).context;
-    if (reponse instanceof Response) {
-      const corps = await reponse.json().catch(() => null);
-      if (corps?.erreur) throw new Error(corps.erreur);
-    }
-    throw new Error(error.message);
+    throw new Error(await messageErreur(error));
   }
   if (data?.erreur) throw new Error(data.erreur);
   return data.aide as Aide;
@@ -50,14 +59,13 @@ export async function genererAide(supabase: SupabaseClient, ideeId: string, forc
 export async function reecrireLegende(
   supabase: SupabaseClient, ideeId: string, consigne: string, legende: string,
 ): Promise<{ legende: string; hashtags: string[] }> {
-  const { data, error } = await supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "legende", consigne, legende } });
+  // Le serveur répond en 40 s au plus ; au-delà, on rend la main plutôt que de laisser le bouton sur « … »
+  const tropLong = new Promise<never>((_, non) => setTimeout(() => non(new Error("L'IA met trop de temps à répondre. Réessaie dans une minute.")), 50_000));
+  const { data, error } = await Promise.race([
+    supabase.functions.invoke(FONCTION_AIDES, { body: { idee_id: ideeId, action: "legende", consigne, legende } }), tropLong,
+  ]);
   if (error) {
-    const reponse = (error as { context?: unknown }).context;
-    if (reponse instanceof Response) {
-      const corps = await reponse.json().catch(() => null);
-      if (corps?.erreur) throw new Error(corps.erreur);
-    }
-    throw new Error(error.message);
+    throw new Error(await messageErreur(error));
   }
   if (!data?.legende) throw new Error("Gemini n'a pas proposé de légende. Réessaie.");
   return data;
@@ -72,12 +80,7 @@ export async function chercherIdees(supabase: SupabaseClient): Promise<{ idees_c
     ({ data, error } = await supabase.functions.invoke("chercher-idees", { body: {} }));
   }
   if (error) {
-    const reponse = (error as { context?: unknown }).context;
-    if (reponse instanceof Response) {
-      const corps = await reponse.json().catch(() => null);
-      if (corps?.erreur) throw new Error(corps.erreur);
-    }
-    throw new Error(error.message);
+    throw new Error(await messageErreur(error));
   }
   return { idees_creees: data?.idees_creees ?? 0, erreurs: data?.erreurs ?? {} };
 }

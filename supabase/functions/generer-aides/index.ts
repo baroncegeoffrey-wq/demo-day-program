@@ -2,6 +2,7 @@
 // Écrit le storyboard (idée vidéo) ou la composition (idée photo) d'une idée gardée, avec Gemini.
 //
 // Appel : POST /functions/v1/generer-aides   corps : { "idee_id": "<uuid>", "forcer": false }
+// "essai": true (avec "forcer") : rend le résultat sans l'enregistrer, pour tester
 // Réécrire une légende : corps : { "idee_id": "<uuid>", "action": "legende", "consigne": "plus_court", "legende": "..." }
 //   -> { legende, hashtags } (rien n'est enregistré : l'app enregistre quand Léa programme)
 //   - depuis l'app, avec le jeton de la créatrice connectée (elle ne peut viser que ses idées)
@@ -24,7 +25,7 @@ import {
   ReponseInvalide, SCHEMA_COMPOSITION, SCHEMA_STORYBOARD, trouverMedia, type Contexte, type MediaSource,
   CONSIGNES_LEGENDE, construirePromptLegende, normaliserLegende, SCHEMA_LEGENDE, type ConsigneLegende,
 } from "../_shared/aides.ts";
-import { appelerGemini, GEMINI_API_KEY, GeminiSature, GeminiVide } from "../_shared/gemini.ts";
+import { appelerGemini, deposerFichier, GEMINI_API_KEY, GeminiSature, GeminiVide } from "../_shared/gemini.ts";
 import { construirePromptRetouche, normaliserReglages, normaliserRetouche, SCHEMA_RETOUCHE, type PlanPourRetouche } from "../_shared/montage.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -43,7 +44,9 @@ const META_TOKEN = Deno.env.get("META_ACCESS_TOKEN") ?? "";
 const IG_USER_ID = Deno.env.get("INSTAGRAM_USER_ID") ?? "";
 const GRAPH_VERSION = Deno.env.get("META_GRAPH_VERSION") ?? "v25.0";
 
-const TAILLE_MAX_VIDEO = 18 * 1024 * 1024; // au-delà, on n'envoie que la miniature (envoi direct limité à ~20 Mo)
+const TAILLE_MAX_VIDEO = 40 * 1024 * 1024; // au-delà, on n'envoie que la miniature
+// Une fonction Supabase doit répondre en 150 s : on s'arrête avant, avec un message clair
+const TEMPS_TOTAL_MS = 140_000;
 
 // Par défaut, Gemini ne regarde qu'une image par seconde : il rate les zooms de montage, qui durent souvent moins d'une seconde
 const IMAGES_PAR_SECONDE = 5;
@@ -86,16 +89,16 @@ function encodeBase64(octets: Uint8Array): string {
   return btoa(bin);
 }
 
-async function telecharger(url: string, max: number): Promise<{ data: string; mime: string } | null> {
+async function telecharger(url: string, max: number): Promise<{ octets: Uint8Array<ArrayBuffer>; mime: string } | null> {
   try {
-    const r = await fetch(url);
+    const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
     if (!r.ok) return null;
     const taille = Number(r.headers.get("content-length") ?? "0");
-    if (taille > max) return null;
+    if (taille > max) { await r.body?.cancel(); return null; }
     const octets = new Uint8Array(await r.arrayBuffer());
     if (octets.byteLength > max) return null;
     const mime = (r.headers.get("content-type") ?? "").split(";")[0] || "application/octet-stream";
-    return { data: encodeBase64(octets), mime };
+    return { octets, mime };
   } catch {
     return null;
   }
@@ -110,7 +113,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return repondre(405, { erreur: "Utilise POST." });
   if (!GEMINI_API_KEY) return repondre(500, { erreur: "Le secret GEMINI_API_KEY n'est pas défini." });
 
-  let corps: { idee_id?: string; forcer?: boolean; action?: string; consigne?: string; legende?: string; reglages?: unknown; plans?: PlanPourRetouche[]; musique?: string | null };
+  let corps: { idee_id?: string; forcer?: boolean; essai?: boolean; action?: string; consigne?: string; legende?: string; reglages?: unknown; plans?: PlanPourRetouche[]; musique?: string | null };
   try { corps = await req.json(); } catch { return repondre(400, { erreur: "Corps JSON attendu : { idee_id }." }); }
   if (!corps.idee_id) return repondre(400, { erreur: "idee_id manquant." });
 
@@ -136,7 +139,7 @@ Deno.serve(async (req) => {
     const { data: cr } = await admin.from("creatrice").select("nom_marque, activite, cible, ton").eq("id", idee.creatrice_id).maybeSingle();
     const marque = { nom_marque: cr?.nom_marque ?? null, activite: cr?.activite ?? null, cible: cr?.cible ?? null, ton: cr?.ton ?? null, niche: null, territoire_marque: null };
     try {
-      const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE);
+      const brut = await appelerGemini([{ text: construirePromptLegende(marque, idee.titre, String(corps.legende ?? ""), consigne) }], SCHEMA_LEGENDE, { rapide: true, budgetMs: 40_000 });
       return repondre(200, normaliserLegende(lireJson(brut)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -151,7 +154,7 @@ Deno.serve(async (req) => {
     if (!consigne) return repondre(400, { erreur: "Dis ce que tu veux changer." });
     const plans = (Array.isArray(corps.plans) ? corps.plans : []).slice(0, 8);
     try {
-      const brut = await appelerGemini([{ text: construirePromptRetouche(consigne, normaliserReglages(corps.reglages), plans, corps.musique ?? null) }], SCHEMA_RETOUCHE);
+      const brut = await appelerGemini([{ text: construirePromptRetouche(consigne, normaliserReglages(corps.reglages), plans, corps.musique ?? null) }], SCHEMA_RETOUCHE, { rapide: true, budgetMs: 40_000 });
       return repondre(200, normaliserRetouche(lireJson(brut)));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -167,6 +170,7 @@ Deno.serve(async (req) => {
     return repondre(200, { video: s?.media_url && /VIDEO|REELS/i.test(s.media_type ?? "") ? s.media_url : null, image: s?.thumbnail_url ?? s?.media_url ?? null });
   }
 
+  const debut = Date.now();
   if (idee.statut !== "gardee" && !corps.forcer) return repondre(409, { erreur: "Garde l'idée avant de générer ses aides." });
 
   const video = estVideo(idee.format);
@@ -186,12 +190,14 @@ Deno.serve(async (req) => {
   let aLaVideo = false, aLImage = false;
   if (source && video && source.media_url) {
     const vid = await telecharger(source.media_url, TAILLE_MAX_VIDEO);
-    if (vid) { parts.push({ inline_data: { mime_type: vid.mime.startsWith("video/") ? vid.mime : "video/mp4", data: vid.data }, video_metadata: { fps: IMAGES_PAR_SECONDE } }); aLaVideo = true; }
+    const mime = vid?.mime.startsWith("video/") ? vid.mime : "video/mp4";
+    const uri = vid ? await deposerFichier(vid.octets, mime) : null;
+    if (uri) { parts.push({ file_data: { mime_type: mime, file_uri: uri }, video_metadata: { fps: IMAGES_PAR_SECONDE } }); aLaVideo = true; }
   }
   if (source && !aLaVideo) {
     const urlImage = video ? source.thumbnail_url : (source.media_url ?? source.thumbnail_url);
     const img = urlImage ? await telecharger(urlImage, 8 * 1024 * 1024) : null;
-    if (img && img.mime.startsWith("image/")) { parts.push({ inline_data: { mime_type: img.mime, data: img.data } }); aLImage = true; }
+    if (img && img.mime.startsWith("image/")) { parts.push({ inline_data: { mime_type: img.mime, data: encodeBase64(img.octets) } }); aLImage = true; }
   }
 
   const contexte: Contexte = {
@@ -210,19 +216,21 @@ Deno.serve(async (req) => {
   let prises: Prise[] | null = null;
   if (aLaVideo) {
     try {
-      const vu = normaliserDecoupage(lireJson(await appelerGemini([...parts, { text: PROMPT_DECOUPAGE }], SCHEMA_DECOUPAGE, { temperature: 0, budgetMs: 65_000 })));
+      const vu = normaliserDecoupage(lireJson(await appelerGemini([...parts, { text: PROMPT_DECOUPAGE }], SCHEMA_DECOUPAGE, { temperature: 0, budgetMs: 55_000 })));
       if (decoupageImposable(vu)) prises = vu;
     } catch (e) { console.warn("Découpage non mesuré :", e instanceof Error ? e.message : e); }
     // Le découpage est connu : pour écrire l'idée, une image par seconde suffit (plus rapide, moins de quota)
-    if (prises) parts[0] = { inline_data: (parts[0] as { inline_data: unknown }).inline_data };
+    if (prises) parts[0] = { file_data: (parts[0] as { file_data: unknown }).file_data };
   }
   parts.push({ text: construirePrompt(contexte, prises) });
 
   // 3b et 4. Gemini écrit l'idée, vérification, enregistrement
   try {
-    const brut = await appelerGemini(parts, video ? SCHEMA_STORYBOARD : SCHEMA_COMPOSITION, { budgetMs: aLaVideo ? 80_000 : 120_000 });
+    const brut = await appelerGemini(parts, video ? SCHEMA_STORYBOARD : SCHEMA_COMPOSITION, { budgetMs: Math.min(aLaVideo ? 80_000 : 115_000, TEMPS_TOTAL_MS - (Date.now() - debut)) });
     const storyboard = video ? normaliserStoryboard(lireJson(brut), aLaVideo) : null;
     const aide = storyboard ? (prises ? appliquerDecoupage(storyboard, prises) : storyboard) : normaliserComposition(lireJson(brut));
+    // Essai : on montre le résultat sans toucher à ce qui est enregistré
+    if (corps.essai) return repondre(200, { essai: true, type: aide.type, aide, media_source: aLaVideo ? "video" : aLImage ? "image" : "aucun", decoupage: !!prises, secondes: Math.round((Date.now() - debut) / 1000) });
     const { error: eMaj } = await admin.from("idee").update({ [colonne]: JSON.stringify(aide) }).eq("id", idee.id);
     if (eMaj) return repondre(500, { erreur: "Aide générée mais pas enregistrée : " + eMaj.message });
     return repondre(200, { type: aide.type, aide, media_source: aLaVideo ? "video" : aLImage ? "image" : "aucun" });

@@ -168,6 +168,8 @@ Enregistré en texte JSON dans `idee.composition_image`. Une image pour une phot
 | `supabase/functions/_shared/aides.ts` | Les formats, le prompt, le nettoyage de la réponse de Gemini, la recherche du post source |
 | `supabase/functions/_shared/aides.test.ts` | Les tests (11) : `node --experimental-strip-types supabase/functions/_shared/aides.test.ts` |
 | `supabase/functions/generer-aides/index.ts` | La fonction Supabase : lit, appelle Meta et Gemini, enregistre |
+| `supabase/functions/_shared/gemini.ts` | L'appel à Gemini. Si un modèle est saturé, à sec, muet ou vide, on passe tout de suite au suivant (3.6 Flash, 3.5 Flash, 3.5 Flash Lite, 3.1 Flash Lite), puis on refait un tour |
+| `supabase/functions/_shared/francais.ts` | Remet les accents et les apostrophes oubliés par Gemini (« charge d emotions » devient « chargé d'émotions »), à la génération et à l'affichage |
 | `src/lib/aides.ts` | Côté app : `lireAide(idee)` et `genererAide(supabase, ideeId)` |
 | `src/components/aides/StoryboardViewer.tsx` | L'écran « Comment filmer » |
 | `src/components/aides/CompositionViewer.tsx` | L'écran « À photographier » : le modèle en grand avec la grille, puis 4 gestes (décor, lumière, pose, cadre) et ce qu'il faut éviter |

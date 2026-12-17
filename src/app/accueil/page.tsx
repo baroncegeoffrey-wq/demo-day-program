@@ -5,7 +5,7 @@
 //   [Ta prochaine action]  ← calculée : filmer le post de demain, finir un post, swiper, ou chercher des idées
 //   Cette semaine : 6 idées tirées de ce qui marche dans ta niche  [Voir mes idées]
 //   À préparer : 3   |   Prochain post : jeudi 18:00
-//   TON COMPTE · TES 7 DERNIERS POSTS   @atelierlea, +12 % de vues (7 derniers posts contre les 7 d'avant), 4 tuiles, une barre par post
+//   TON COMPTE · TES 7 DERNIERS POSTS   @atelierlea, +12 % de vues (médianes : 7 derniers posts contre les 7 d'avant, seulement en hausse), 4 tuiles, une barre par post
 //   CE QUI A LE MIEUX MARCHÉ            ses 4 posts les plus vus parmi les 24 derniers, et une phrase (Reels contre photos)
 // Ces blocs ne dépendent pas du calendrier : un compte qui n'a pas publié depuis 3 semaines les voit en entier.
 //   TA SEMAINE                     ses prochains posts (jour, heure, à filmer / programmé)
@@ -30,7 +30,7 @@ export default function PageAccueil() {
   return <Protege>{() => <Accueil />}</Protege>;
 }
 
-interface PostCourt { id: string; idee_id: string; date_publication: string; statut: string; idee: { titre: string } | null }
+interface PostCourt { id: string; idee_id: string; date_publication: string; statut: string; idee: { titre: string; storyboard: string | null; composition_image: string | null } | null }
 interface Action { surtitre: string; titre: string; texte: string; bouton: string; lien: string }
 interface PostSemaine { id: string; idee_id: string; date_publication: string; statut: string; idee: Idee | null }
 interface Ligne { cle: string; quand: Date; heure: boolean; idee: Idee; statut: "programme" | "a_filmer" | "a_photographier"; lien: string }
@@ -57,10 +57,11 @@ function Bloc({ surtitre, pastille, titre, lien, texteLien, children }: {
 }) {
   return (
     <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-paper p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      {/* Le titre n'est jamais coupé : s'il n'y a pas la place, la pastille passe en dessous */}
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <div className="min-w-0 max-w-full">
           <p className="eyebrow">{surtitre}</p>
-          <p className="m-0 mt-0.5 truncate font-serif text-[26px] italic leading-tight text-plum">{titre}</p>
+          <p className="m-0 mt-0.5 break-words font-serif text-[26px] italic leading-tight text-plum">{titre}</p>
         </div>
         {pastille}
       </div>
@@ -69,6 +70,7 @@ function Bloc({ surtitre, pastille, titre, lien, texteLien, children }: {
     </section>
   );
 }
+// fonce : une hausse (lagon plein). Une baisse n'a pas de pastille.
 const Pastille = ({ children, fonce = false }: { children: ReactNode; fonce?: boolean }) => (
   <span className={`flex-none rounded-full px-2.5 py-1 text-[12px] font-extrabold ${fonce ? "bg-lagoon text-white" : "bg-soft text-lagoon"}`}>{children}</span>
 );
@@ -99,7 +101,7 @@ function Accueil() {
     const [{ count }, { data: g }, { data: p }, { data: tous }, { data: cr }, { data: ps }] = await Promise.all([
       sb.from("idee").select("id", { count: "exact", head: true }).eq("statut", "proposee"),
       sb.from("idee").select("*").eq("statut", "gardee"),
-      sb.from("post").select("id, idee_id, date_publication, statut, idee(titre)").neq("statut", "publie")
+      sb.from("post").select("id, idee_id, date_publication, statut, idee(titre, storyboard, composition_image)").neq("statut", "publie")
         .gte("date_publication", new Date(Date.now() - 86_400_000).toISOString()).order("date_publication"),
       sb.from("post").select("idee_id"),
       sb.from("creatrice").select("compte_instagram, posts_par_semaine").maybeSingle(),
@@ -142,11 +144,16 @@ function Accueil() {
   const action: Action | null = aFilmer
     ? {
         surtitre: `Pour ${jourDe(aFilmer.jour_prevu!)}`, titre: titreIdee(aFilmer),
-        texte: lireAide(aFilmer) ? "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes." : "Gemini prépare ton plan de tournage. Ouvre-le dans une minute.",
-        bouton: lireAide(aFilmer) ? "Filmer maintenant" : "Voir mon plan de tournage", lien: `/idees/${aFilmer.id}`,
+        texte: aFilmer.format === "reel"
+          ? (lireAide(aFilmer) ? "Ton plan de tournage est prêt. Filme les plans un par un, c'est 10 minutes." : "Gemini prépare ton plan de tournage. Ouvre-le dans une minute.")
+          : (lireAide(aFilmer) ? "Tes conseils photo sont prêts. Suis les 4 gestes et prends ta photo." : "Gemini prépare tes conseils photo. Ouvre-les dans une minute."),
+        bouton: aFilmer.format === "reel"
+          ? (lireAide(aFilmer) ? "Filmer maintenant" : "Voir mon plan de tournage")
+          : (lireAide(aFilmer) ? "Photographier maintenant" : "Voir mes conseils photo"),
+        lien: `/idees/${aFilmer.id}`,
       }
     : brouillon
-      ? { surtitre: "Presque fini", titre: brouillon.idee?.titre ?? "Ton post", texte: "Tes clips sont là. Relis la légende et programme-le.", bouton: "Finir mon post", lien: `/posts/${brouillon.id}` }
+      ? { surtitre: "Presque fini", titre: brouillon.idee ? titreIdee(brouillon.idee) : "Ton post", texte: "Tes clips sont là. Relis la légende et programme-le.", bouton: "Finir mon post", lien: `/posts/${brouillon.id}` }
       : gardees.some((i) => !i.jour_prevu && !ideesAvecPost.has(i.id))
         ? { surtitre: "À planifier", titre: `${gardees.filter((i) => !i.jour_prevu && !ideesAvecPost.has(i.id)).length} idée(s) sans jour`, texte: "Choisis quand tu les postes : ta semaine se remplit toute seule.", bouton: "Planifier ma semaine", lien: "/calendrier" }
         : aSwiper > 0
@@ -215,7 +222,7 @@ function Accueil() {
         ].filter((x): x is Tuile => !!x);
         return (
           <Bloc surtitre="Ton compte · tes 7 derniers posts" titre={compte.startsWith("@") ? compte : "@" + compte} lien="/stats" texteLien="Voir toutes mes stats"
-            pastille={evo !== null ? <Pastille fonce={evo >= 0}>{evo >= 0 ? "+" : "−"}{Math.abs(Math.round(evo * 100))} % de vues</Pastille> : undefined}>
+            pastille={evo !== null && Math.round(evo * 100) >= 1 ? <Pastille fonce>+{Math.round(evo * 100)} % de vues</Pastille> : undefined}>
             <div className="grid grid-cols-2 gap-2">
               {tuiles.map((x) => {
                 const classe = `flex flex-col rounded-2xl p-3 ${x.fonce ? "bg-[#2B1B3D] text-cream" : "bg-cream"}`;
